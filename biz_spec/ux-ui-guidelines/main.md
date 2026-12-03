@@ -1,0 +1,100 @@
+# UI/UX Guidelines
+
+## General UX Best Practices
+- Consistency
+  - ใช้ design tokens เดียวกันทั่วทั้งระบบ
+  - รักษา interaction patterns ให้เหมือนกันในทุกหน้าจอ
+- Clarity
+  - ใช้ข้อความที่เข้าใจง่าย ไม่กำกวม
+  - แสดง labels และ instructions ที่ชัดเจน
+- User Control
+  - ให้ผู้ใช้สามารถ undo/redo actions ได้
+  - หลีกเลี่ยงการบังคับ flow ที่ไม่จำเป็น
+- Error Prevention & Recovery
+  - ใช้ inline validation เพื่อลดข้อผิดพลาด
+  - แสดง error messages ที่ช่วยแก้ปัญหาได้จริง
+- Feedback
+  - ให้ feedback ทันทีเมื่อผู้ใช้ทำ action
+  - ใช้ visual cues เช่น loading indicators, success toasts
+- Performance
+  - ลดเวลาโหลดด้วยการ optimize assets
+  - ใช้ skeleton screens เพื่อให้ perceived performance ดีขึ้น
+- Simplicity
+  - ลดจำนวน clicks ที่ไม่จำเป็น
+  - ใช้ progressive disclosure สำหรับข้อมูลซับซ้อน
+- Learnability
+  - ใช้ familiar patterns ที่ผู้ใช้คุ้นเคย
+  - มี onboarding หรือ tooltips สำหรับผู้ใช้ใหม่
+- Delight
+  - ใช้ microinteractions เพื่อสร้างความรู้สึกสนุก
+  - เพิ่ม animations ที่ subtle และไม่รบกวน
+- Cross-platform Consistency
+  - รักษาประสบการณ์ที่ใกล้เคียงกันบน web, mobile, tablet
+  - ปรับ UI ให้เหมาะสมกับแต่ละอุปกรณ์
+- Security & Privacy
+  - แจ้งผู้ใช้เมื่อมีการเก็บข้อมูลส่วนตัว
+  - ใช้ secure patterns เช่น masked input สำหรับ sensitive data
+- Accessibility
+  - รองรับ keyboard navigation และ screen readers
+  - Contrast ratio ที่เหมาะสมตาม WCAG
+
+
+
+## Mobile-first Principles
+- Responsive Layout
+  - ใช้ fluid grids และ flexible containers ที่ปรับตามหน้าจอ
+  - เริ่มจาก mobile viewport (≤ 375px) แล้วค่อยขยายไป tablet และ desktop
+- Touch-friendly Design
+  - ขนาดปุ่มและ interactive elements ≥ 44px
+  - ระยะห่างระหว่าง elements เพื่อลดการกดผิด
+- Progressive enhancementOptimization
+  - โหลด assets ที่จำเป็นก่อน (critical CSS, JS)
+  - ใช้ image optimization (WebP, responsive images)
+  - ลด network requests ด้วย bundling และ caching
+
+## Interaction Patterns
+- Navigation:
+  - Breadcrumbs: ใช้ breadcrumbs สำหรับ multi-level navigation เพื่อช่วยผู้ใช้เข้าใจตำแหน่งปัจจุบัน Sticky Navigation: ทำให้เมนูหลักติดอยู่ด้านบนเมื่อ scroll เพื่อการเข้าถึงที่รวดเร็ว
+  - Sticky Navigation: ทำให้เมนูหลักติดอยู่ด้านบนเมื่อ scroll เพื่อการเข้าถึงที่รวดเร็ว
+- Form:
+  - Inline Validation: แสดง error message ทันทีเมื่อผู้ใช้กรอกข้อมูลผิด
+  - Error จาก server (422) แสดงใต้ช่องที่ผิดเหมือน inline validation; ถ้ามี field ที่ไม่มีช่องในฟอร์ม ให้แจ้งด้วย toast ด้วย ห้ามให้ error หายไปเงียบ ๆ (`useApiFormErrors`, design-system.md §5.7)
+  - บันทึกไม่สำเร็จต้องอยู่หน้าเดิมพร้อมข้อมูลที่กรอกไว้ — ไม่ redirect ไปหน้า error
+  - Progressive Disclosure: ซ่อน fields ที่ไม่จำเป็นจนกว่าจะมีการเลือก option ที่เกี่ยวข้อง
+  - Autosave: บันทึกข้อมูลอัตโนมัติใน background เพื่อลดการสูญหาย
+- Modal dialogs: accessible focus management
+- Feedback & Status
+  - Loading Indicators: ใช้ skeleton screens หรือ spinners เพื่อบอกสถานะการโหลด
+  - Success/Failure Toasts: แจ้งผลการทำงานด้วย toast notifications ที่ไม่รบกวน flow
+  - Undo Option: ให้ผู้ใช้สามารถย้อนกลับ action ได้ เช่น delete
+- Overview boards (read-first): สำหรับหน้าภาพรวมที่ใช้ "อ่าน" มากกว่า "ย้ายการ์ด" เช่น Overview Pipeline (FR-CRM-123)
+  - ไม่รองรับ drag-and-drop — ให้ลิงก์ไปยังบอร์ดของแต่ละ entity แทน และให้เปลี่ยนขั้นตอนได้จาก side panel (พร้อม Undo)
+  - คอลัมน์ปลายทาง (Won/Lost/Disqualified/Converted) แสดงเฉพาะรายการในช่วงเวลาที่เลือก ใช้เส้นขอบแบบ dashed และป้าย "In period" เพื่อแยกจากคอลัมน์ที่เปิดอยู่
+  - สถานะที่ต้องสังเกตต้องแสดงด้วยรูปแบบ ไม่ใช่แค่ตัวเลข: ขอบซ้ายสีเหลือง = ค้าง (เกิน 14 วัน), ชิป "Moved" = เปลี่ยนขั้นตอนในช่วงเวลานี้
+  - ตัวกรองเก็บไว้ใน URL เพื่อแชร์มุมมองได้; การพับ/ขยายโซนเป็นค่าของผู้ใช้แต่ละคน (localStorage)
+  - บนมือถือ แสดงทีละโซนด้วย segmented control แทนบอร์ดแนวนอน
+  - ช่วยการรีวิว: ใช้การ "ไฮไลต์" (ทำให้การ์ดที่ไม่ตรงเงื่อนไขจางลง) แทนการซ่อน เพื่อคงรูปทรงของบอร์ดไว้; แสดงแบนเนอร์เตือนเมื่อมีรายการค้างที่มีมูลค่า พร้อมปุ่มไฮไลต์ในคลิกเดียว; มีปุ่ม "ไปที่" สำหรับโซนที่อยู่นอกจอ
+  - หน้าตาของ lane/การ์ดต้องเหมือนบอร์ด Kanban ของแต่ละ entity: ใช้ `usePipelineStageColors()` ร่วมกัน (สีหัวคอลัมน์ตามขั้นตอน + คำอธิบาย + ตัวเลขจำนวน, พื้นหลังโปร่งแสงสีเดียวกัน) และโครงการ์ดเดียวกัน (ชื่อ, บริษัท, มูลค่า, footer ผู้รับผิดชอบ) เพื่อให้ขั้นตอนเดียวกันดูเหมือนกันทุกหน้า
+  - หมวดที่คำนวณจากเวลา (เช่น "ค้าง", "ขยับ") ต้องมี tooltip อธิบายเกณฑ์: นับจากวันไหน เกณฑ์กี่วัน และช่วงเวลาที่ใช้ (แสดงวันที่จริง) ส่วนบนการ์ดให้ tooltip แสดงวันที่ของรายการนั้นเอง; ใช้ข้อความชุดเดียวกันทั้งใน tooltip และ legend; tooltip ที่เป็นประโยคให้ใช้ `MULTILINE_TOOLTIP_UI` (`constants/ui.ts`) เพราะ UTooltip ปกติตัดข้อความเหลือบรรทัดเดียว
+  - ห้ามให้รายการหายไปจากบอร์ดแบบเงียบ ๆ: รายการที่ขั้นตอนไม่ตรงกับคอลัมน์ใด (ว่าง/ถูกปิดใช้งาน/ถูกเปลี่ยนชื่อ) ต้องไปอยู่ในคอลัมน์ "ขั้นตอนอื่น" (สีเทา แสดงเฉพาะเมื่อมีรายการ) พร้อมบอกขั้นตอนจริงบนการ์ด และให้เลือกขั้นตอนใหม่ได้จาก side panel
+  - ชื่อขั้นตอนเดียวกันของคนละ entity (เช่น "New" ของ Prospect กับ Lead) ต้องระบุ `entity` ให้ `usePipelineStageColors()` เพื่อให้สี/คำอธิบายเป็นของ entity นั้นเอง
+  - ตัวเลขสรุป (เช่น จำนวนที่ค้าง/ขยับ) ต้องเป็นยอดจริงจาก API ไม่ใช่นับจากการ์ดที่โหลดมา (ซึ่งมีจำกัดต่อคอลัมน์); อัตรา conversion ต้องเป็นแบบ cohort (ไม่เกิน 100%) และการขยับต้องบอกทิศทาง (เดินหน้า/ถอยหลัง)
+  - คำอธิบายสัญลักษณ์ (legend) ที่ยาว ให้ย้ายไปไว้ใน popover "วิธีอ่าน" แทนการวางเป็นแถวข้อความบนหน้า
+  - แบนเนอร์เตือนใช้ token ของแอปเอง (`--color-warning-bg` + ขอบซ้าย `--color-warning-hover`) แทน `UAlert` warning/subtle ซึ่งแสดงผลคอนทราสต์ต่ำในธีมนี้
+- Content Display
+  - Accordion/Expandable Sections: สำหรับข้อมูลที่ยาวหรือซับซ้อน
+  - Infinite Scroll vs Pagination: เลือกตาม use case (content feed → infinite scroll, data table → pagination)
+  - Empty States: แสดงข้อความ/illustration ที่ชัดเจนเมื่อไม่มีข้อมูล
+- Hover/focus states: visible and consistent
+- Accessibility-Oriented Patterns
+  - Skip to Content: ปุ่มลัดสำหรับ screen reader users
+  - Keyboard Shortcuts: รองรับ navigation ด้วย keyboard
+  - Focus Management: ย้าย focus ไปยัง element ที่เกี่ยวข้องหลัง action เช่นเปิด modal
+- Mobile Interaction
+  - Swipe Gestures: ใช้ swipe สำหรับ actions เช่น delete, archive
+  - Bottom Navigation: สำหรับ mobile apps ที่มี ≤5 main destinations
+  - Pull-to-Refresh: ใช้ gesture ที่ผู้ใช้คุ้นเคยในการโหลดข้อมูลใหม่
+- Advanced Patterns
+  - Progress Indicators: สำหรับ multi-step processes เช่น checkout flow
+  - Contextual Help: tooltips หรือ inline help สำหรับ fields ที่ซับซ้อน
+  - Microinteractions: animation เล็ก ๆ ที่ช่วยสื่อสาร state เช่น toggle switch

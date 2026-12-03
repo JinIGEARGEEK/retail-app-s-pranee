@@ -1,0 +1,25 @@
+export default {
+  staffBadge: 'พนักงาน',
+  appName: 'ส.ปราณี',
+  nav: {
+    branch: 'สาขา',
+    shop: 'เลือกสินค้า',
+    myOrders: 'คำสั่งซื้อของฉัน',
+    manageOrders: 'คำสั่งซื้อ',
+    home: 'หน้าแรก',
+    profile: 'โปรไฟล์',
+    items: 'สินค้าและสต็อก',
+    branches: 'จัดการสาขา',
+  },
+  navigationMenu: 'เมนูนำทาง',
+  userMenu: 'เมนูบัญชี',
+  openCart: 'เปิดตะกร้า มี {count} ชิ้น',
+  changeBranch: 'กำลังสั่งซื้อจาก {name} เปลี่ยนสาขา',
+  chooseBranch: 'เลือกสาขา',
+  language: 'ภาษา',
+  logout: 'ออกจากระบบ',
+  changePassword: 'เปลี่ยนรหัสผ่าน',
+  user: {
+    defaultName: 'ลูกค้า',
+  },
+}

@@ -1,0 +1,295 @@
+<template>
+  <div>
+    <PageHeader :title="t('checkout.heading')" @back="navigateTo('/shop')" />
+
+    <Form v-if="branch && !cartStore.isEmpty" v-slot="{ meta }" :on-invalid-submit="onInvalidSubmit" @submit="onSubmit">
+      <!-- Stock/price changed since the items were picked: say so up top and
+      make "review cart" the main action. -->
+      <div
+        v-if="cartProblem"
+        class="mb-4 rounded-xl border border-(--color-danger-toast) bg-(--color-danger-toast-bg) px-4 py-3 text-(--color-danger-text)"
+        role="alert"
+        data-cy="checkout-cart-problem"
+      >
+        {{ cartProblem }}
+      </div>
+
+      <div class="grid gap-4 lg:grid-cols-[1fr_22rem] lg:gap-5">
+        <div class="flex min-w-0 flex-col gap-4">
+          <!-- Where from / how many -->
+          <div class="flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring ring-(--color-card-border)">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-(--color-primary-bg)">
+              <UIcon name="material-symbols:location-on-outline" class="size-5 text-(--color-primary)" />
+            </span>
+            <div class="min-w-0">
+              <p class="text-xs text-(--color-gray)">{{ t('checkout.orderingFrom') }}</p>
+              <p class="truncate">{{ branch.name }}</p>
+            </div>
+            <span class="ml-auto shrink-0 text-sm text-(--color-gray)">{{ t('checkout.itemCount', { count: cartStore.lines.length }) }}</span>
+          </div>
+
+          <!-- 1. Items -->
+          <UCard>
+            <template #header>
+              <div class="flex items-center justify-between">
+                <p class="font-medium">{{ t('checkout.sections.items') }}</p>
+                <UButton size="sm" variant="link" class="p-0" :label="t('checkout.editCart')" @click="openCart" />
+              </div>
+            </template>
+            <ul class="divide-y divide-(--color-light-gray-2)" data-cy="checkout-items">
+              <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 py-3 first:pt-0 last:pb-0">
+                <div class="size-16 shrink-0 overflow-hidden rounded-xl">
+                  <ShopProductImage :src="line.product.image_url" :alt="line.product.name" />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="line-clamp-2">{{ line.product.name }}</p>
+                  <p class="text-sm text-(--color-gray)">{{ line.quantity }} {{ line.product.unit }} × {{ currency(line.product.price) }}</p>
+                </div>
+                <span class="shrink-0 font-medium">{{ currency(roundSatang(line.product.price * line.quantity)) }}</span>
+              </li>
+            </ul>
+          </UCard>
+
+          <!-- 2. Contact -->
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('checkout.sections.contact') }}</p>
+            </template>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <InputText v-model="form.contact_name" :label="t('checkout.fields.contactName')" name="contact_name" rules="required" size="lg" data-cy="checkout-contact-name" />
+              <InputText v-model="form.contact_tel" :label="t('checkout.fields.contactTel')" name="contact_tel" type="tel" inputmode="tel" rules="required|phone" size="lg" data-cy="checkout-contact-tel" />
+            </div>
+          </UCard>
+
+          <!-- 3. Receiving -->
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('checkout.sections.fulfillment') }}</p>
+            </template>
+            <p class="mb-2 text-sm">{{ t('checkout.fields.fulfillment') }} <span class="text-(--color-danger-text)">*</span></p>
+            <URadioGroup
+              v-model="form.fulfillment"
+              :items="fulfillmentOptions"
+              variant="card"
+              orientation="horizontal"
+              indicator="end"
+              :ui="{ fieldset: 'grid gap-3 sm:grid-cols-2', item: 'w-full rounded-lg has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-(--color-primary) has-data-[state=checked]:bg-(--color-primary-bg)' }"
+              data-cy="checkout-fulfillment"
+            />
+
+            <div class="mt-4 grid gap-4">
+              <InputTextarea
+                v-if="form.fulfillment === 'delivery'"
+                v-model="form.delivery_address"
+                :label="t('checkout.fields.deliveryAddress')"
+                :placeholder="t('checkout.fields.deliveryAddressPlaceholder')"
+                name="delivery_address"
+                rules="required"
+                rows="3"
+                data-cy="checkout-address"
+              />
+              <InputDatePicker
+                v-model="form.preferred_date"
+                :label="form.fulfillment === 'delivery' ? t('checkout.fields.deliveryDate') : t('checkout.fields.pickupDate')"
+                name="preferred_date"
+                rules="not_past_date"
+                class="sm:max-w-xs"
+                data-cy="checkout-date"
+              />
+              <InputTextarea
+                v-model="form.note"
+                :label="t('checkout.fields.note')"
+                :placeholder="t('checkout.fields.notePlaceholder')"
+                name="note"
+                rows="2"
+                maxlength="500"
+                data-cy="checkout-note"
+              />
+            </div>
+          </UCard>
+
+          <!-- 4. Payment -->
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('checkout.sections.payment') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('checkout.payment.instructions') }}</p>
+            </template>
+            <div class="grid gap-4 md:grid-cols-2">
+              <div class="flex flex-col gap-3">
+                <OrderPaymentAccount :account="branch.payment" />
+                <div class="flex items-baseline justify-between rounded-xl bg-(--color-secondary-bg) px-4 py-3">
+                  <span class="text-sm">{{ t('checkout.payment.amount') }}</span>
+                  <span class="text-xl font-medium text-(--color-primary)" data-cy="checkout-amount">{{ currency(cartStore.total) }}</span>
+                </div>
+              </div>
+              <div>
+                <p class="mb-2 text-sm">{{ t('checkout.slip.label') }} <span class="text-(--color-danger-text)">*</span></p>
+                <OrderSlipUpload v-model="slip" :error="slipError" @update:model-value="slipError = ''" @invalid="slipError = $event" />
+              </div>
+            </div>
+          </UCard>
+        </div>
+
+        <!-- Price details + actions (sticky beside the form on desktop). -->
+        <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--layout-header-height)+1.25rem)] lg:self-start">
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('checkout.sections.price') }}</p>
+            </template>
+            <dl class="flex flex-col gap-2" data-cy="checkout-price">
+              <div class="flex justify-between gap-3">
+                <dt>{{ t('checkout.price.subtotal', { count: cartStore.count }) }}</dt>
+                <dd>{{ currency(cartStore.total) }}</dd>
+              </div>
+              <div v-if="form.fulfillment === 'delivery'" class="flex justify-between gap-3 text-(--color-gray)">
+                <dt>{{ t('checkout.price.delivery') }}</dt>
+                <dd>{{ t('checkout.price.deliveryLater') }}</dd>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between gap-3 border-t border-(--color-light-gray-2) pt-3">
+                <dt class="font-medium">{{ t('checkout.price.total') }}</dt>
+                <dd class="text-xl font-medium text-(--color-primary)">{{ currency(cartStore.total) }}</dd>
+              </div>
+              <p class="text-right text-xs text-(--color-gray)">{{ t('cart.vatIncluded') }}</p>
+            </dl>
+          </UCard>
+
+          <!-- Mobile: a fixed bottom action bar. Desktop: sits under the price card. -->
+          <div class="fixed inset-x-0 bottom-0 z-20 border-t border-(--color-light-gray-2) bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0">
+            <p v-if="meta.touched && !meta.valid" class="mb-2 text-center text-xs text-(--color-danger-text)">{{ t('checkout.fixErrors') }}</p>
+            <div class="mx-auto grid max-w-3xl grid-cols-2 gap-3 lg:grid-cols-1">
+              <ButtonPrimary
+                :cancel="!cartProblem"
+                block
+                :label="cartProblem ? t('checkout.errors.bannerAction') : t('checkout.editCart')"
+                :loading-auto="false"
+                data-cy="checkout-edit-cart"
+                @click="openCart"
+              />
+              <ButtonPrimary
+                type="submit"
+                block
+                class="lg:order-first"
+                :outline="!!cartProblem"
+                :label="t('checkout.placeOrder')"
+                :loading="submitting"
+                :loading-auto="false"
+                data-cy="checkout-submit"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Room for the fixed action bar on mobile. -->
+      <div class="h-24 lg:hidden" aria-hidden="true" />
+    </Form>
+
+    <DetailSkeleton v-else-if="loading" :header="false" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import type { SubmissionContext } from 'vee-validate'
+
+// Step 3: key in contact/fulfillment details, transfer to the branch's
+// account and attach the slip, then place the order (POST /orders).
+const { t } = useI18n()
+
+definePageMeta({ hideTabBar: true })
+useHead({ title: t('checkout.pageTitle') })
+
+const { currency } = useFormatter()
+const { error } = useNotify()
+const { notifyApiError } = useApiErrorNotifier()
+const showFieldErrors = useApiFieldErrors()
+const userStore = useUserStore()
+const branchStore = useBranchStore()
+const cartStore = useCartStore()
+const ordersStore = useOrdersStore()
+
+// The cart's own branch is authoritative — that's where its prices came from.
+const branch = computed(() => branchStore.items.find(b => b.id === cartStore.branchId) ?? null)
+const loading = ref(true)
+
+const form = reactive({
+  contact_name: userStore.fullName,
+  contact_tel: userStore.tel,
+  fulfillment: 'pickup' as FulfillmentMethod,
+  delivery_address: '',
+  preferred_date: '',
+  note: '',
+})
+const slip = ref<File | null>(null)
+const slipError = ref('')
+
+const fulfillmentOptions = computed(() => [
+  { value: 'pickup', label: t('checkout.fulfillment.pickup'), description: t('checkout.fulfillment.pickupHint') },
+  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: t('checkout.fulfillment.deliveryHint') },
+])
+
+// Set when the API says the cart no longer matches stock/prices; cleared
+// as soon as the cart changes.
+const cartProblem = ref('')
+watch(() => cartStore.lines, () => { cartProblem.value = '' }, { deep: true })
+
+const openCart = () => {
+  cartStore.drawerOpen = true
+}
+
+const { markClean } = useUnsavedChangesGuard(() => ({ ...form, slip: slip.value?.name ?? null }))
+
+onMounted(async () => {
+  try {
+    await branchStore.ensureLoaded()
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    loading.value = false
+  }
+  if (cartStore.isEmpty || !branch.value) navigateTo('/shop', { replace: true })
+})
+
+const requireSlip = () => {
+  if (!slip.value) slipError.value = t('checkout.slip.errors.required')
+  return !!slip.value
+}
+
+const onInvalidSubmit = () => {
+  requireSlip()
+}
+
+const submitting = ref(false)
+const onSubmit = async (values: Record<string, unknown>, context: SubmissionContext) => {
+  if (submitting.value || !branch.value || !requireSlip()) return
+  submitting.value = true
+  try {
+    const order = await ordersStore.create({
+      branch_id: branch.value.id,
+      contact_name: form.contact_name.trim(),
+      contact_tel: form.contact_tel.replace(/\D/g, ''),
+      fulfillment: form.fulfillment,
+      delivery_address: form.fulfillment === 'delivery' ? form.delivery_address.trim() : null,
+      preferred_date: form.preferred_date || null,
+      note: form.note.trim(),
+      items: cartStore.lines.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+    }, slip.value!)
+    markClean()
+    cartStore.clear()
+    await navigateTo({ path: '/checkout/success', query: { order: order.id } }, { replace: true })
+  } catch (err) {
+    const fields = getApiErrorFields(err) ?? {}
+    if (fields.slip) slipError.value = t(`checkout.slip.errors.${fields.slip[0] === 'required' ? 'required' : 'type'}`)
+    if (fields.items) {
+      // Stock or prices changed since the items were picked.
+      cartProblem.value = t(fields.items[0] === 'out_of_stock' ? 'checkout.errors.outOfStock' : fields.items[0] === 'insufficient_stock' ? 'checkout.errors.insufficientStock' : 'checkout.errors.items')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    const { slip: _slip, ...formFields } = fields
+    const shown = showFieldErrors(err, context.setErrors, values)
+    if (!shown && !(fields.slip && !Object.keys(formFields).length)) error(getApiErrorMessage(err, t('global.genericError')))
+  } finally {
+    submitting.value = false
+  }
+}
+</script>

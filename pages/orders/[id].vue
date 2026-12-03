@@ -1,0 +1,503 @@
+<template>
+  <div>
+    <DetailSkeleton v-if="loading" />
+    <NotFoundState v-else-if="!order" :message="t('orders.detail.notFound')" back-to="/orders" />
+
+    <template v-else>
+      <PageHeader :title="order.number" :subtitle="t('orders.detail.placedAt', { at: dateTimeFormat(order.created_at) })" @back="goBack">
+        <OrderStatusBadge :status="order.status" size="lg" />
+        <template #actions>
+          <ButtonPrimary
+            v-if="!isStaff && customerCanCancel(order.status)"
+            outline
+            color="error"
+            small
+            icon="material-symbols:cancel-outline"
+            :label="t('orders.detail.cancel')"
+            :loading-auto="false"
+            data-cy="order-cancel"
+            @click="cancelOpen = true"
+          />
+        </template>
+      </PageHeader>
+
+      <div class="flex flex-col gap-4">
+        <UAlert
+          v-if="order.status === 'payment_rejected'"
+          color="error"
+          variant="subtle"
+          icon="material-symbols:error-outline"
+          :title="t('orders.detail.rejectedTitle')"
+          :description="latestNote ? t('orders.detail.reason', { reason: latestNote }) : t('orders.detail.rejectedDescription')"
+          data-cy="order-rejected-alert"
+        />
+        <UAlert
+          v-else-if="order.status === 'cancelled'"
+          color="neutral"
+          variant="subtle"
+          icon="material-symbols:cancel-outline"
+          :title="t('orders.detail.cancelledTitle')"
+          :description="latestNote ? t('orders.detail.reason', { reason: latestNote }) : undefined"
+        />
+
+        <UCard>
+          <template #header>
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-medium">{{ t('orders.detail.tracking') }}</p>
+              <span v-if="!isTerminal" class="flex items-center gap-1 text-xs text-(--color-gray)">
+                <UIcon name="material-symbols:sync" class="size-4" />{{ t('orders.detail.autoRefresh') }}
+              </span>
+            </div>
+          </template>
+          <OrderStatusTracker :order="order" />
+        </UCard>
+
+        <!-- Staff: move the order along — one compact action row. The usual
+        next step is one click; reject/cancel open a reason row to confirm. -->
+        <section
+          v-if="isStaff && nextStatuses.length"
+          class="overflow-hidden rounded-xl border-l-4 border-(--color-brand-orange) bg-white ring ring-(--color-card-border)"
+          data-cy="staff-status-panel"
+        >
+          <Form v-slot="{ meta }" @submit="onConfirmWithReason">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
+              <div class="min-w-0 flex-1 basis-56">
+                <p class="text-sm font-medium">{{ t('orders.staff.heading') }}</p>
+                <p class="text-xs text-(--color-gray)">{{ t(`orders.staff.hints.${order.status}`) }}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('orders.staff.newStatus')">
+                <UButton
+                  v-if="!noteOpen && !pendingReasonStatus && !dispatchOpen"
+                  variant="ghost"
+                  color="neutral"
+                  icon="material-symbols:chat-outline"
+                  :label="t('orders.staff.addNote')"
+                  data-cy="staff-status-add-note"
+                  @click="() => { noteOpen = true }"
+                />
+                <UButton
+                  v-for="status in reasonStatuses"
+                  :key="status"
+                  color="error"
+                  :variant="pendingReasonStatus === status ? 'soft' : 'outline'"
+                  :label="t(`orders.staff.actions.${status}`)"
+                  :aria-pressed="pendingReasonStatus === status"
+                  :disabled="updating"
+                  :data-cy="`staff-status-${status}`"
+                  @click="() => askReason(status)"
+                />
+                <UButton
+                  v-for="status in forwardStatuses"
+                  :key="status"
+                  color="primary"
+                  :trailing-icon="'material-symbols:arrow-forward'"
+                  :label="t(`orders.staff.actions.${status}`)"
+                  :loading="updating && statusForm.status === status"
+                  :disabled="updating || !!pendingReasonStatus || dispatchOpen"
+                  :data-cy="`staff-status-${status}`"
+                  @click="() => (status === 'out_for_delivery' ? openDispatch() : moveTo(status))"
+                />
+              </div>
+            </div>
+
+            <!-- Out for delivery: who's taking it (store vehicle or a carrier + tracking). -->
+            <div v-if="dispatchOpen" class="flex flex-col gap-3 border-t border-(--color-light-gray-2) bg-(--color-light-gray-1)/50 px-4 py-3" data-cy="dispatch-panel">
+              <URadioGroup
+                v-model="dispatch.method"
+                :items="dispatchMethodOptions"
+                variant="card"
+                orientation="horizontal"
+                indicator="start"
+                :legend="t('orders.shipment.howLabel')"
+                :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', item: 'w-full rounded-lg bg-white py-2.5 has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-(--color-primary) has-data-[state=checked]:bg-(--color-primary-bg)' }"
+                data-cy="dispatch-method"
+              />
+              <div v-if="dispatch.method === 'store'" class="grid gap-3 sm:grid-cols-2">
+                <InputText
+                  v-model="dispatch.driver_name"
+                  :label="t('orders.shipment.driver')"
+                  :placeholder="t('orders.shipment.driverPlaceholder')"
+                  name="shipment.driver_name"
+                  rules="max:80"
+                  data-cy="dispatch-driver"
+                />
+              </div>
+              <div v-else class="grid gap-3 sm:grid-cols-2">
+                <InputSelect
+                  v-model="dispatch.carrier"
+                  :label="t('orders.shipment.carrier')"
+                  :placeholder="t('orders.shipment.carrierPlaceholder')"
+                  :options="carrierOptions()"
+                  name="shipment.carrier"
+                  rules="required"
+                  data-cy="dispatch-carrier"
+                />
+                <InputText
+                  v-if="dispatch.carrier === 'other'"
+                  v-model="dispatch.carrier_name"
+                  :label="t('orders.shipment.carrierName')"
+                  name="shipment.carrier_name"
+                  rules="required|max:60"
+                  data-cy="dispatch-carrier-name"
+                />
+                <InputText
+                  v-model="dispatch.tracking_number"
+                  :class="{ 'sm:col-span-2': dispatch.carrier === 'other' }"
+                  :label="t('orders.shipment.tracking')"
+                  :placeholder="t('orders.shipment.trackingPlaceholder')"
+                  name="shipment.tracking_number"
+                  rules="required|min:6|max:40"
+                  data-cy="dispatch-tracking"
+                />
+              </div>
+              <InputTextarea
+                v-model="statusForm.note"
+                :label="t('orders.staff.note')"
+                :placeholder="t('orders.staff.notePlaceholder')"
+                name="note"
+                rows="2"
+                data-cy="staff-status-note"
+              />
+              <div class="flex flex-wrap justify-end gap-2">
+                <UButton variant="ghost" color="neutral" :label="t('orders.staff.back')" data-cy="dispatch-dismiss" @click="closeNoteRow" />
+                <UButton
+                  type="submit"
+                  color="primary"
+                  trailing-icon="material-symbols:local-shipping-outline"
+                  :label="t('orders.shipment.confirm')"
+                  :loading="updating"
+                  :disabled="meta.touched && !meta.valid"
+                  data-cy="dispatch-save"
+                />
+              </div>
+            </div>
+
+            <!-- Reason (reject/cancel, required) or an optional note for the next step. -->
+            <div v-else-if="pendingReasonStatus || noteOpen" class="flex flex-col gap-3 border-t border-(--color-light-gray-2) bg-(--color-light-gray-1)/50 px-4 py-3">
+              <InputTextarea
+                v-model="statusForm.note"
+                :label="pendingReasonStatus ? t('orders.staff.reason') : t('orders.staff.note')"
+                :placeholder="pendingReasonStatus ? t('orders.staff.reasonPlaceholder') : t('orders.staff.notePlaceholder')"
+                name="note"
+                :rules="pendingReasonStatus ? 'required' : ''"
+                rows="2"
+                data-cy="staff-status-note"
+              />
+              <div class="flex flex-wrap justify-end gap-2">
+                <UButton
+                  variant="ghost"
+                  color="neutral"
+                  :label="pendingReasonStatus ? t('orders.staff.back') : t('orders.staff.removeNote')"
+                  data-cy="staff-status-dismiss"
+                  @click="closeNoteRow"
+                />
+                <UButton
+                  v-if="pendingReasonStatus"
+                  type="submit"
+                  color="error"
+                  :label="t('orders.staff.confirmAction', { action: t(`orders.staff.actions.${pendingReasonStatus}`) })"
+                  :loading="updating"
+                  :disabled="meta.touched && !meta.valid"
+                  data-cy="staff-status-save"
+                />
+              </div>
+            </div>
+          </Form>
+        </section>
+
+        <!-- Customer: attach a new slip after a rejection. -->
+        <UCard v-if="!isStaff && customerCanReuploadSlip(order.status)" data-cy="reupload-panel">
+          <template #header>
+            <p class="font-medium">{{ t('orders.detail.reuploadHeading') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('orders.detail.reuploadDescription') }}</p>
+          </template>
+          <div class="grid gap-4 md:grid-cols-2">
+            <OrderPaymentAccount v-if="branch" :account="branch.payment" />
+            <div class="flex flex-col gap-3">
+              <OrderSlipUpload v-model="newSlip" :error="newSlipError" @update:model-value="newSlipError = ''" @invalid="newSlipError = $event" />
+              <ButtonPrimary :label="t('orders.detail.reuploadSubmit')" :disabled="!newSlip" :loading="reuploading" :loading-auto="false" data-cy="reupload-submit" @click="onReupload" />
+            </div>
+          </div>
+        </UCard>
+
+        <div class="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('orders.detail.items') }}</p>
+            </template>
+            <OrderItemsList :items="order.items" :total="order.total" />
+          </UCard>
+
+          <div class="flex flex-col gap-4">
+            <OrderInternalPanel v-if="isStaff" :order-id="order.id" />
+
+            <UCard>
+              <template #header>
+                <p class="font-medium">{{ t('orders.detail.details') }}</p>
+              </template>
+              <dl class="grid gap-3 text-sm">
+                <div>
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.branch') }}</dt>
+                  <dd>{{ order.branch_name }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.fulfillment') }}</dt>
+                  <dd>{{ t(`global.fulfillment.${order.fulfillment}`) }}<template v-if="order.preferred_date"> · {{ dateFormat(order.preferred_date) }}</template></dd>
+                </div>
+                <div v-if="order.shipment" data-cy="order-shipment">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.shipment.heading') }}</dt>
+                  <dd>
+                    <template v-if="order.shipment.method === 'store'">
+                      {{ t('orders.shipment.methods.store') }}<template v-if="order.shipment.driver_name"> · {{ order.shipment.driver_name }}</template>
+                    </template>
+                    <template v-else>
+                      <p>{{ carrierLabel(order.shipment) }}</p>
+                      <p class="mt-1 flex items-center gap-1.5">
+                        <span class="rounded bg-(--color-light-gray-1) px-1.5 py-0.5 font-mono text-xs tracking-wide ring ring-(--color-light-gray-2)" data-cy="order-tracking-number">{{ order.shipment.tracking_number }}</span>
+                        <UButton
+                          icon="material-symbols:content-copy-outline"
+                          variant="ghost"
+                          color="neutral"
+                          size="xs"
+                          :aria-label="t('orders.shipment.copy')"
+                          data-cy="order-tracking-copy"
+                          @click="copyTracking(order.shipment.tracking_number)"
+                        />
+                      </p>
+                    </template>
+                    <p class="text-xs text-(--color-gray)">{{ t('orders.shipment.shippedAt', { time: dateTimeFormat(order.shipment.shipped_at) }) }}</p>
+                  </dd>
+                </div>
+                <div v-if="order.delivery_address">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.address') }}</dt>
+                  <dd class="whitespace-pre-line">{{ order.delivery_address }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.contact') }}</dt>
+                  <dd>{{ order.contact_name }} · <a :href="`tel:${order.contact_tel}`" class="text-(--color-primary)">{{ phoneFormat(order.contact_tel) }}</a></dd>
+                </div>
+                <div v-if="order.note">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.note') }}</dt>
+                  <dd class="whitespace-pre-line">{{ order.note }}</dd>
+                </div>
+              </dl>
+            </UCard>
+
+            <UCard v-if="order.slip">
+              <template #header>
+                <p class="font-medium">{{ t('orders.detail.slip') }}</p>
+              </template>
+              <OrderSlipView :slip="order.slip" />
+            </UCard>
+
+            <UCard>
+              <template #header>
+                <p class="font-medium">{{ t('orders.detail.history') }}</p>
+              </template>
+              <ol class="flex flex-col gap-3" data-cy="order-history">
+                <li v-for="(event, index) in historyNewestFirst" :key="index" class="flex gap-3 text-sm">
+                  <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="index === 0 ? 'bg-(--color-brand-orange)' : 'bg-(--color-light-gray-2)'" />
+                  <div class="min-w-0">
+                    <p>{{ orderStatusLabel(event.status) }}</p>
+                    <p v-if="event.note" class="text-(--color-dark-gray)">“{{ event.note }}”</p>
+                    <p class="text-xs text-(--color-gray)">{{ dateTimeFormat(event.created_at) }} · {{ event.created_by_name }}</p>
+                  </div>
+                </li>
+              </ol>
+            </UCard>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDeleteModal
+        v-model:open="cancelOpen"
+        :title="t('orders.detail.cancelTitle')"
+        :body="t('orders.detail.cancelBody', { number: order.number })"
+        :confirm-label="t('orders.detail.cancelConfirm')"
+        :cancel-label="t('orders.detail.cancelKeep')"
+        @confirm="onCancel"
+      />
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import type { SubmissionContext } from 'vee-validate'
+
+// Order tracking: progress, details and slip for the customer; Staff also
+// verify the slip and move the order through its statuses here.
+const { t } = useI18n()
+const route = useRoute()
+
+const { dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
+const { success, error } = useNotify()
+const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
+const showFormErrors = useApiFormErrors()
+const goBack = useBackNavigation('/orders')
+const { isStaff } = storeToRefs(useUserStore())
+const ordersStore = useOrdersStore()
+const branchStore = useBranchStore()
+
+const orderId = computed(() => Number(route.params.id))
+const order = ref<Order | null>(null)
+const loading = ref(true)
+
+useHead({ title: computed(() => order.value?.number ?? t('orders.detail.pageTitle')) })
+
+const branch = computed(() => branchStore.items.find(b => b.id === order.value?.branch_id) ?? null)
+const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
+const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
+const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
+const nextStatuses = computed(() => (order.value ? staffNextStatuses(order.value) : []))
+
+const load = async (silent = false) => {
+  if (!silent) loading.value = true
+  try {
+    order.value = await ordersStore.fetchOne(orderId.value)
+  } catch (err) {
+    if (!silent) {
+      order.value = null
+      if (getApiErrorStatus(err) !== 404) notifyLoadError(err, () => load())
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  load()
+  branchStore.ensureLoaded().catch(() => {})
+})
+
+// Keep the tracker live while the order is still moving.
+const POLL_MS = 20_000
+const poll = setInterval(() => {
+  if (order.value && !isTerminal.value && document.visibilityState === 'visible' && !updating.value && !reuploading.value) load(true)
+}, POLL_MS)
+onBeforeUnmount(() => clearInterval(poll))
+
+// ── Staff: status update ───────────────────────────────────────────────
+// Moves that need a reason the customer reads (reject/cancel) confirm in a
+// second row; every other next step is a single click.
+const reasonStatuses = computed(() => nextStatuses.value.filter(statusRequiresNote))
+const forwardStatuses = computed(() => nextStatuses.value.filter(s => !statusRequiresNote(s)))
+const statusForm = reactive({ status: null as OrderStatus | null, note: '' })
+const pendingReasonStatus = ref<OrderStatus | null>(null)
+const noteOpen = ref(false)
+const dispatchOpen = ref(false)
+const dispatch = reactive({
+  method: 'store' as ShipmentMethod,
+  driver_name: '',
+  carrier: null as ShippingCarrier | null,
+  carrier_name: '',
+  tracking_number: '',
+})
+const { carrierOptions, carrierLabel } = useShipment()
+const dispatchMethodOptions = computed(() => [
+  { value: 'store', label: t('orders.shipment.methods.store'), description: t('orders.shipment.methods.storeHint') },
+  { value: 'courier', label: t('orders.shipment.methods.courier'), description: t('orders.shipment.methods.courierHint') },
+])
+const openDispatch = () => {
+  pendingReasonStatus.value = null
+  noteOpen.value = false
+  dispatchOpen.value = true
+}
+const updating = ref(false)
+
+const closeNoteRow = () => {
+  pendingReasonStatus.value = null
+  noteOpen.value = false
+  dispatchOpen.value = false
+  statusForm.note = ''
+}
+
+watch(nextStatuses, () => {
+  statusForm.status = null
+  closeNoteRow()
+})
+
+const askReason = (status: OrderStatus) => {
+  pendingReasonStatus.value = pendingReasonStatus.value === status ? null : status
+  if (pendingReasonStatus.value) noteOpen.value = false
+}
+
+const applyStatus = async (status: OrderStatus, onFieldErrors?: (err: unknown) => void, shipment?: OrderShipmentInput) => {
+  if (!order.value || updating.value) return
+  updating.value = true
+  statusForm.status = status
+  try {
+    order.value = await ordersStore.updateStatus(order.value.id, { status, note: statusForm.note.trim(), ...(shipment ? { shipment } : {}) })
+    success(t('orders.staff.updated', { status: orderStatusLabel(order.value.status) }))
+  } catch (err) {
+    if (getApiErrorStatus(err) === 409) {
+      error(t('orders.staff.conflict'))
+      load(true)
+    } else if (onFieldErrors) {
+      onFieldErrors(err)
+    } else {
+      notifyApiError(err)
+    }
+  } finally {
+    updating.value = false
+    statusForm.status = null
+  }
+}
+
+const moveTo = (status: OrderStatus) => applyStatus(status)
+
+const copyTracking = async (value: string | null) => {
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    success(t('orders.shipment.copied'))
+  } catch {
+    error(t('orders.shipment.copyFailed'))
+  }
+}
+
+const onConfirmWithReason = (values: Record<string, unknown>, context: SubmissionContext) => {
+  if (dispatchOpen.value) {
+    const shipment: OrderShipmentInput = dispatch.method === 'store'
+      ? { method: 'store', driver_name: dispatch.driver_name.trim() || null }
+      : { method: 'courier', carrier: dispatch.carrier, carrier_name: dispatch.carrier === 'other' ? dispatch.carrier_name.trim() : null, tracking_number: dispatch.tracking_number.trim() }
+    return applyStatus('out_for_delivery', err => showFormErrors(err, context.setErrors, values), shipment)
+  }
+  if (!pendingReasonStatus.value) return
+  return applyStatus(pendingReasonStatus.value, err => showFormErrors(err, context.setErrors, values))
+}
+
+// ── Customer: new slip after a rejection ──────────────────────────────
+const newSlip = ref<File | null>(null)
+const newSlipError = ref('')
+const reuploading = ref(false)
+
+const onReupload = async () => {
+  if (!order.value || !newSlip.value) return
+  reuploading.value = true
+  try {
+    order.value = await ordersStore.uploadSlip(order.value.id, newSlip.value)
+    newSlip.value = null
+    success(t('orders.detail.reuploaded'))
+  } catch (err) {
+    if (getApiErrorFields(err)?.slip) newSlipError.value = t('checkout.slip.errors.type')
+    else notifyApiError(err)
+  } finally {
+    reuploading.value = false
+  }
+}
+
+// ── Customer: cancel ──────────────────────────────────────────────────
+const cancelOpen = ref(false)
+const onCancel = async () => {
+  if (!order.value) return
+  try {
+    order.value = await ordersStore.cancel(order.value.id, '')
+    cancelOpen.value = false
+    success(t('orders.detail.cancelled'))
+  } catch (err) {
+    notifyApiError(err)
+    load(true)
+  }
+}
+</script>

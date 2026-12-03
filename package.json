@@ -1,0 +1,62 @@
+{
+  "name": "retail-app-s-pranee",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "lint-fix": "eslint --fix .",
+    "typecheck": "nuxi typecheck"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.2.3",
+    "@commitlint/config-conventional": "21.2.3",
+    "@iconify-json/material-symbols": "1.2.93",
+    "@nuxt/eslint": "1.17.0",
+    "@nuxt/test-utils": "4.3.2",
+    "@playwright/test": "1.63.0",
+    "@types/numeral": "2.0.5",
+    "@vue/test-utils": "2.5.1",
+    "eslint": "10.11.0",
+    "happy-dom": "20.14.5",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3",
+    "vitest": "5.0.3",
+    "vue-tsc": "3.3.12"
+  },
+  "dependencies": {
+    "@internationalized/date": "3.12.4",
+    "@nuxt/ui": "3.3.7",
+    "@nuxtjs/i18n": "10.6.0",
+    "@pinia/nuxt": "1.0.2",
+    "@sentry/vue": "11.2.0",
+    "@vee-validate/i18n": "4.15.1",
+    "@vee-validate/rules": "4.15.1",
+    "awesome-phonenumber": "7.8.0",
+    "axios": "1.20.0",
+    "dayjs": "1.11.23",
+    "numeral": "2.0.6",
+    "nuxt": "4.5.2",
+    "pinia": "4.0.3",
+    "reka-ui": "2.10.5",
+    "vee-validate": "4.15.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "resolutions": {
+    "wrap-ansi": "7.0.0",
+    "tar": ">=7.5.19",
+    "shell-quote": ">=1.8.4",
+    "seroval": ">=1.5.3",
+    "@babel/core": ">=7.29.6"
+  }
+}

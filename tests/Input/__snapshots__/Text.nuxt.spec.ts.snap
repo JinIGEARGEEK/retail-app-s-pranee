@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`InputText Component Test > should match with snapshot 1`] = `
+"<div>
+  <div>
+    <!--v-if-->
+    <!--v-if-->
+    <div class="relative inline-flex items-center w-full"><input id="input-v-0-0-0" type="text" name="" placeholder="" class="w-full border-0 appearance-none placeholder:text-dimmed focus:outline-none disabled:cursor-not-allowed disabled:opacity-75 transition-colors rounded-lg px-2.5 py-1.5 text-sm gap-1.5 text-highlighted bg-default ring ring-inset ring-accented focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" autocomplete="off" data-cy="" maxlength="" aria-invalid="false" value="">
+      <!--v-if-->
+      <!--v-if-->
+    </div>
+    <!--v-if-->
+  </div>
+</div>"
+`;

@@ -1,0 +1,256 @@
+import { expect, test } from '@playwright/test'
+import { CUSTOMER_EMAIL, SLIP_PNG, STAFF_EMAIL, login, logout, useEnglish } from './support'
+
+test.beforeEach(async ({ page }) => {
+  await useEnglish(page)
+})
+
+test('customer orders with a slip, staff confirms, customer sees the new status', async ({ page }) => {
+  // Authentication → branch selection
+  await login(page, CUSTOMER_EMAIL)
+  await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
+  await page.getByTestId('branch-select-1').click()
+
+  // Items selection
+  await expect(page).toHaveURL(/\/shop/)
+  await page.getByTestId('product-add-1').click()
+  await page.getByTestId('product-add-1').click()
+  await page.getByTestId('product-add-5').click()
+  await expect(page.getByTestId('cart-total')).toHaveText('฿405.00')
+
+  // Checkout: key information + slip
+  await page.getByTestId('cart-checkout').click()
+  await expect(page).toHaveURL(/\/checkout/)
+  await expect(page.getByTestId('checkout-amount')).toHaveText('฿405.00')
+  await page.getByText('Delivery', { exact: true }).click()
+  await page.getByLabel('Delivery address').fill('1 Moo 1, Ban Phue, Udon Thani')
+  await page.getByLabel('Note to the store (optional)').fill('Call before delivery')
+  await page.getByTestId('slip-input').setInputFiles(SLIP_PNG)
+  await expect(page.getByTestId('slip-preview')).toBeVisible()
+  await page.getByTestId('checkout-submit').click()
+
+  // Order placed → tracking
+  await expect(page).toHaveURL(/\/checkout\/success/)
+  await expect(page.getByTestId('order-placed')).toBeVisible()
+  await expect(page.getByTestId('order-placed-number')).toHaveText(/^SP/)
+  await page.getByTestId('order-placed-track').click()
+  await expect(page).toHaveURL(/\/orders\/\d+$/)
+  await expect(page.getByTestId('order-status-pending_review')).toBeVisible()
+  await expect(page.getByTestId('tracker-step-out_for_delivery')).toHaveAttribute('data-state', 'todo')
+  const orderUrl = page.url()
+  const orderNumber = (await page.getByRole('heading', { level: 2 }).textContent())!.trim()
+
+  // Staff confirms the payment
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await expect(page).toHaveURL(/\/orders$/)
+  await page.getByRole('link', { name: orderNumber }).first().click()
+  await page.getByTestId('staff-status-confirmed').click()
+  await expect(page.getByTestId('order-status-confirmed')).toBeVisible()
+
+  // Customer sees it
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.goto(orderUrl)
+  await expect(page.getByTestId('order-status-confirmed')).toBeVisible()
+  await expect(page.getByTestId('tracker-step-confirmed')).toHaveAttribute('data-state', 'current')
+})
+
+test('a rejected payment shows the reason and accepts a new slip', async ({ page }) => {
+  // Seeded order SP-DEMO-0002 is preparing; place a fresh one to reject.
+  await login(page, CUSTOMER_EMAIL)
+  await page.getByTestId('branch-select-1').click()
+  await page.getByTestId('product-add-2').click()
+  await page.getByTestId('cart-checkout').click()
+  await page.getByTestId('slip-input').setInputFiles(SLIP_PNG)
+  await page.getByTestId('checkout-submit').click()
+  await page.getByTestId('order-placed-track').click()
+  await expect(page).toHaveURL(/\/orders\/\d+$/)
+  const orderUrl = page.url()
+
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto(orderUrl)
+  await page.getByTestId('staff-status-payment_rejected').click()
+  await page.getByLabel('Reason (shown to the customer)').fill('Amount does not match')
+  await page.getByTestId('staff-status-save').click()
+  await expect(page.getByTestId('order-status-payment_rejected')).toBeVisible()
+
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.goto(orderUrl)
+  await expect(page.getByTestId('order-rejected-alert')).toContainText('Amount does not match')
+  await page.getByTestId('reupload-panel').getByTestId('slip-input').setInputFiles(SLIP_PNG)
+  await page.getByTestId('reupload-submit').click()
+  await expect(page.getByTestId('order-status-pending_review')).toBeVisible()
+})
+
+test('the branch bar switches branch and asks before emptying the cart', async ({ page }) => {
+  await login(page, CUSTOMER_EMAIL)
+  await page.getByTestId('branch-select-1').click()
+  await page.getByTestId('product-add-1').click()
+
+  await page.getByTestId('branch-bar-toggle').click()
+  await page.getByTestId('branch-bar-option-2').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByTestId('confirm-delete-confirm').click()
+
+  await expect(page.getByTestId('branch-bar-toggle')).toContainText('สาขาหนองนกเขียน')
+  await expect(page.getByTestId('header-cart')).toHaveAccessibleName(/0/)
+})
+
+test('checkout requires a slip', async ({ page }) => {
+  await login(page, CUSTOMER_EMAIL)
+  await page.getByTestId('branch-select-1').click()
+  await page.getByTestId('product-add-1').click()
+  await page.getByTestId('cart-checkout').click()
+  await page.getByTestId('checkout-submit').click()
+  await expect(page.getByTestId('slip-error')).toHaveText('Please attach the transfer slip')
+  await expect(page).toHaveURL(/\/checkout/)
+})
+
+test('a new customer can register', async ({ page }) => {
+  await page.goto('/register')
+  await page.getByLabel('First name').fill('Test')
+  await page.getByLabel('Last name').fill('Buyer')
+  await page.getByLabel('Phone number').fill('0891234567')
+  await page.getByLabel('Email', { exact: true }).fill('buyer@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('password123')
+  await page.getByLabel('Confirm New Password').fill('password123')
+  await page.getByTestId('register-submit').click()
+  await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
+})
+
+test('staff adds an item with stock, and the customer can buy only what is in stock', async ({ page }) => {
+  const input = (cy: string) => page.locator(`input[data-cy="${cy}"]`)
+  const visible = (cy: string) => page.getByTestId(cy).filter({ visible: true })
+  await login(page, STAFF_EMAIL)
+  await page.getByTestId('nav-items').click()
+  await page.getByTestId('items-add').click()
+  await expect(page).toHaveURL(/\/items\/new$/)
+
+  await input('item-name').fill('E2E work lamp')
+  await input('item-sku').fill('e2e-lamp')
+  await page.getByTestId('item-category').first().click()
+  await page.getByRole('option').first().click()
+  await input('item-unit').fill('pc')
+  await input('item-price').fill('250')
+  await input('item-stock-1').fill('2')
+  await page.getByTestId('item-save').click()
+
+  await expect(page).toHaveURL(/\/items$/)
+  await input('items-search').fill('E2E-LAMP')
+  await expect(visible('item-link-19')).toBeVisible()
+  await expect(visible('item-stock-19-2')).toContainText('Out')
+
+  // Receive stock at branch 2 through the quick adjust.
+  await visible('item-stock-19-2').click()
+  await input('stock-adjust-quantity').fill('4')
+  await page.getByTestId('stock-adjust-save').click()
+  await expect(visible('item-stock-19-2')).toHaveText('4')
+
+  // Customer at branch 1 sees 2 left and can't add a third.
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.getByTestId('branch-select-1').click()
+  await expect(page).toHaveURL(/\/shop/)
+  await expect(page.getByTestId('product-remaining-19')).toHaveText('2 pc left')
+  await page.getByTestId('product-add-19').click()
+  await page.getByTestId('product-add-19').click()
+  await expect(page.getByTestId('product-add-19')).toBeDisabled()
+  await expect(page.getByTestId('product-add-19')).toHaveText(/All in your cart/)
+  await expect(page.getByTestId('header-cart-count')).toHaveText('2')
+})
+
+test('staff adds a branch with weekly hours; customers see it until it is closed', async ({ page }) => {
+  const input = (cy: string) => page.locator(`input[data-cy="${cy}"], textarea[data-cy="${cy}"]`)
+  await login(page, STAFF_EMAIL)
+  await page.getByTestId('nav-branches').click()
+  await page.getByTestId('branches-add').click()
+  await expect(page).toHaveURL(/\/branches\/new$/)
+
+  await input('branch-name').fill('E2E Udon branch')
+  await input('branch-code').fill('udn')
+  await input('branch-tel').fill('042111222')
+  await input('branch-address').fill('1 Udon Thani')
+  // Monday: 07:30–17:30 with a lunch break, copied to every day; Sunday closed.
+  await page.getByTestId('hours-from-1').fill('07:30')
+  await page.getByTestId('hours-to-1').fill('17:30')
+  // Two breaks: lunch, then a suggested 15-minute one an hour later.
+  await page.getByTestId('hours-break-add-1').click()
+  await page.getByTestId('hours-break-add-1').click()
+  await expect(page.locator('input[data-cy="hours-break-from-1-1"]')).toHaveValue('14:00')
+  await page.getByTestId('hours-copy-all').click()
+  await page.getByTestId('hours-open-7').click()
+  // Overlapping breaks are caught before saving.
+  await page.getByTestId('hours-break-from-6-1').fill('12:30')
+  await expect(page.getByTestId('hours-error-6')).toBeVisible()
+  await page.getByTestId('hours-break-remove-6-1').click()
+  await page.getByTestId('hours-break-remove-6-0').click()
+  await expect(page.getByTestId('hours-error-6')).toHaveCount(0)
+
+  await input('branch-bank').fill('Demo Bank')
+  await input('branch-account-number').fill('0000000003')
+  await input('branch-account-name').fill('S-Pranee Udon')
+  await page.getByTestId('branch-save').click()
+
+  await expect(page).toHaveURL(/\/branches$/)
+  await expect(page.getByTestId('branch-hours-3')).toHaveText(
+    'Mon–Fri 07:30–17:30 (break 12:00–13:00, 14:00–14:15)Sat 07:30–17:30Sun Closed',
+  )
+
+  // The customer can pick it.
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await expect(page.getByTestId('branch-select-3')).toBeVisible()
+
+  // Staff closes it; it disappears for customers.
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto('/branches/3')
+  await page.getByTestId('branch-active').click()
+  await page.getByTestId('branch-save').click()
+  await expect(page.getByTestId('branch-status-3')).toHaveText('Closed for orders')
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await expect(page.getByTestId('branch-select-1')).toBeVisible()
+  await expect(page.getByTestId('branch-select-3')).toHaveCount(0)
+})
+
+test('staff keep team notes, ship by carrier; the customer sees tracking but not the notes', async ({ page }) => {
+  const input = (cy: string) => page.locator(`input[data-cy="${cy}"]`)
+  await login(page, STAFF_EMAIL)
+  // Seed order 2: a delivery being prepared, with a pinned note already.
+  await page.goto('/orders/2')
+  await expect(page.getByTestId('order-internal')).toBeVisible()
+  await expect(page.getByTestId('internal-note-body')).toBeVisible()
+
+  await page.getByTestId('internal-note-edit').click()
+  await page.getByTestId('internal-note-input').fill('Regular customer: deliver to the back gate')
+  await page.getByTestId('internal-note-save').click()
+  await expect(page.getByTestId('internal-note-body')).toHaveText('Regular customer: deliver to the back gate')
+
+  await page.getByTestId('internal-comment-input').fill('Loaded on the Flash pickup')
+  await page.getByTestId('internal-comment-send').click()
+  await expect(page.getByTestId('internal-comments')).toContainText('Loaded on the Flash pickup')
+  await expect(page.getByTestId('internal-comment-input')).toHaveValue('')
+
+  // Dispatch through a carrier: the tracking number is required.
+  await page.getByTestId('staff-status-out_for_delivery').click()
+  await page.getByText('Parcel carrier', { exact: true }).click()
+  await page.getByTestId('dispatch-carrier').first().click()
+  await page.getByRole('option', { name: 'Flash Express' }).click()
+  await expect(page.getByTestId('dispatch-save')).toBeDisabled()
+  await input('dispatch-tracking').fill('TH0123456789')
+  await page.getByTestId('dispatch-save').click()
+  await expect(page.getByTestId('order-status-out_for_delivery')).toBeVisible()
+  await expect(page.getByTestId('order-tracking-number')).toHaveText('TH0123456789')
+
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.goto('/orders/2')
+  await expect(page.getByTestId('order-shipment')).toContainText('Flash Express')
+  await expect(page.getByTestId('order-tracking-number')).toHaveText('TH0123456789')
+  await expect(page.getByTestId('order-internal')).toHaveCount(0)
+  await expect(page.getByText('back gate')).toHaveCount(0)
+})

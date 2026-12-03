@@ -1,0 +1,22 @@
+import global from './global/th'
+import layout from './layout/th'
+import branches from './branches/th'
+import shop from './shop/th'
+import cart from './cart/th'
+import checkout from './checkout/th'
+import orders from './orders/th'
+import account from './account/th'
+import items from './items/th'
+
+// One folder per area, mirroring pages/ — t('checkout.slip.label') etc.
+export default {
+  global,
+  layout,
+  branches,
+  shop,
+  cart,
+  checkout,
+  orders,
+  account,
+  items,
+}

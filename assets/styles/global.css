@@ -1,0 +1,529 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/*
+ * `scrollbar-hide` — hides the native scrollbar on a scrollable element
+ * across Firefox, IE/legacy Edge, and WebKit/Chromium, while leaving it
+ * scrollable (wheel/touch/keyboard scroll all keep working; only the
+ * browser-drawn scrollbar chrome is suppressed). For chrome-like scroll
+ * containers — a nav panel, a horizontally-scrolling tab strip — where a
+ * default scrollbar reads as visual clutter rather than useful affordance.
+ * Not meant for scrollable data (tables, long lists) where the scrollbar is
+ * itself a signal that more content exists — see usages of this utility for
+ * the split.
+ */
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * `scrollbar-thin` — the app's own scrollbar for scrollable data that should
+ * keep a visible scrollbar (a wide board, a lane of cards): a slim rounded
+ * gray thumb on a transparent track, instead of the browser's default chrome
+ * (a white/gray track box that doesn't match the glass panels it sits on).
+ */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-light-gray-2) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+    background-color: var(--color-light-gray-2);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-gray);
+  }
+}
+
+/*
+ * `scroll-edge-rounded` — for a sideways-scrolling Kanban board's scroller
+ * (with useScrollCues' `edgeStyle` on its :style). Overflow clips lanes/zones
+ * square where they run past the left/right edge mid-scroll; this masks the
+ * scroller to a rounded rect instead, radius `--scroll-edge-radius` (default
+ * 0.75rem, a zone's rounded-xl; PipelineBoard's lanes set 0.5rem, rounded-lg),
+ * so a cut-off lane keeps rounded corners. Below the rect:
+ * - the bottom padding (`--scroll-edge-pad`), where lane shadows show, fades
+ *   out over the radius at each side, so a clipped lane's shadow tapers off
+ *   instead of ending in a square edge;
+ * - the scrollbar (`--scroll-edge-bar`) stays fully visible.
+ * Built from gradients (four corner dots, two crossing bands, the padding
+ * fade, the scrollbar strip) so the radius can be a variable.
+ */
+@utility scroll-edge-rounded {
+  --edge-r: var(--scroll-edge-radius, 0.75rem);
+  --edge-bar: var(--scroll-edge-bar, 0px);
+  --edge-pad: var(--scroll-edge-pad, 0px);
+  --edge-s: calc(var(--edge-bar) + var(--edge-pad));
+
+  mask-image:
+    radial-gradient(circle at 100% 100%, #000 calc(var(--edge-r) - 0.5px), transparent var(--edge-r)),
+    radial-gradient(circle at 0 100%, #000 calc(var(--edge-r) - 0.5px), transparent var(--edge-r)),
+    radial-gradient(circle at 100% 0, #000 calc(var(--edge-r) - 0.5px), transparent var(--edge-r)),
+    radial-gradient(circle at 0 0, #000 calc(var(--edge-r) - 0.5px), transparent var(--edge-r)),
+    linear-gradient(#000, #000),
+    linear-gradient(#000, #000),
+    linear-gradient(to right, transparent, #000 var(--edge-r), #000 calc(100% - var(--edge-r)), transparent),
+    linear-gradient(#000, #000);
+  mask-position:
+    left 0 top 0,
+    right 0 top 0,
+    left 0 bottom var(--edge-s),
+    right 0 bottom var(--edge-s),
+    left 0 top var(--edge-r),
+    left var(--edge-r) top 0,
+    left 0 bottom var(--edge-bar),
+    left 0 bottom 0;
+  mask-size:
+    var(--edge-r) var(--edge-r),
+    var(--edge-r) var(--edge-r),
+    var(--edge-r) var(--edge-r),
+    var(--edge-r) var(--edge-r),
+    100% calc(100% - var(--edge-s) - 2 * var(--edge-r)),
+    calc(100% - 2 * var(--edge-r)) calc(100% - var(--edge-s)),
+    100% var(--edge-pad),
+    100% var(--edge-bar);
+  mask-repeat: no-repeat;
+}
+
+/*
+ * 400 (Regular), not 300 (Light): Light Prompt at the app's 12–14px sizes
+ * renders thin enough to hurt legibility, on the gray secondary text most of
+ * all. Set on body (inherited) rather than `*`, so it no longer overrides
+ * the browser's own bold for <b>/<strong>/<th> and only applies where
+ * nothing else sets a weight.
+ */
+* {
+  font-family: "Prompt", sans-serif;
+}
+
+body {
+  font-weight: 400;
+}
+
+/*
+ * The app's heaviest text weight is `--font-weight-medium` (see @theme
+ * below). The browser draws <b>/<strong>/<th> at 700 (bolder), which in
+ * Prompt reads far heavier than the rest of the UI (Thai glyphs most of
+ * all), so cap them here instead of per element (design-system §3.4).
+ */
+b,
+strong,
+th {
+  font-weight: var(--font-weight-medium);
+}
+
+button,
+a,
+[role="button"],
+input[type="submit"],
+input[type="button"],
+input[type="reset"],
+select,
+summary {
+  cursor: pointer;
+}
+
+@theme {
+  --font-family-prompt: "Prompt", sans-serif;
+
+  /*
+   * `font-medium` (titles, labels, buttons — ours and Nuxt UI's own) draws
+   * Prompt Regular, the same weight as body text: Prompt Medium (500) read
+   * too heavy, and Prompt ships only static weights, so there is nothing
+   * between 400 and 500 (a 450 would still pick the Medium file).
+   * Emphasis comes from size and colour instead. This one value sets the
+   * app's heaviest weight — the title/link tokens in :root follow it.
+   */
+  --font-weight-medium: 400;
+
+  --color-primary-bg: color-mix(in srgb, #2E3192 10%, transparent);
+  --color-secondary-bg: color-mix(in srgb, #F07F3C 10%, transparent);
+  --color-success-bg: #E6F8EB;
+  --color-info-bg: #EAF1F6;
+  --color-warning-bg: #FEF9E7;
+  --color-error-bg: #FAEEEF;
+
+  --shadow-1: 0px 0px 4px 0px rgba(40, 40, 40, 0.04);
+  --shadow-2: 0px 0px 16px 0px rgba(40, 40, 40, 0.12);
+}
+
+:root {
+  /** COLOR SECTION **/
+  /*
+   * S-Pranee corporate identity (ส.ปราณี อ.บ้านผือ logo):
+   *   --color-brand-blue   #2E3192 — logo indigo (buildings, house, wordmark)
+   *   --color-brand-orange #F07F3C — logo orange (arrow, swoosh, underline)
+   * Primary = brand blue (~10:1 on white, safe for text and filled buttons).
+   * Secondary = brand orange, an ACCENT: only ~2.7:1 on white, so never use it
+   * for body text or white-on-orange labels — use --color-secondary-700
+   * (darkened) for orange text, or orange fills with dark text.
+   */
+  --color-brand-blue: #2E3192;
+  --color-brand-orange: #F07F3C;
+  /* Tertiary accent (the storefront's yellow pillars/signs). Small touches
+     only — a stripe, an icon on blue, a highlight badge. Never text on white
+     (~1.7:1); yellow fills take the dark ink below. */
+  --color-brand-yellow: #FFC20E;
+  --color-brand-ink: #15164a;
+
+  /* Primary Color Kit */
+  --color-primary: var(--color-brand-blue);
+  --color-secondary: var(--color-brand-orange);
+
+  /*
+   * Nuxt UI's runtime color plugin reads app.config's `ui.colors.primary`/
+   * `secondary` ('primary'/'secondary' — self-referencing, since these are
+   * custom brand colors, not one of Tailwind's built-in palette names) and
+   * generates `--ui-color-primary-{shade}: var(--color-primary-{shade})` /
+   * `--ui-secondary-{shade}` for each shade at runtime. That lookup needs
+   * these as plain CSS custom properties — declaring them inside `@theme`
+   * instead makes Tailwind treat "primary"/"secondary" as inline-sourced
+   * theme keys owned by Nuxt UI, and it silently drops this scale rather
+   * than emitting it, leaving every `--ui-primary`/`--ui-secondary`-backed
+   * utility (bg-primary, text-primary, ring-primary, bg-secondary, …)
+   * with no value app-wide. Keep the scale here, not in `@theme`.
+   */
+  --color-primary-50: color-mix(in oklab, white 95%, #2E3192 5%);
+  --color-primary-100: color-mix(in oklab, white 90%, #2E3192 10%);
+  --color-primary-200: color-mix(in oklab, white 75%, #2E3192 25%);
+  --color-primary-300: color-mix(in oklab, white 60%, #2E3192 40%);
+  --color-primary-400: color-mix(in oklab, white 30%, #2E3192 70%);
+  --color-primary-500: #2E3192;
+  --color-primary-600: color-mix(in oklab, #2E3192 85%, black 15%);
+  --color-primary-700: color-mix(in oklab, #2E3192 70%, black 30%);
+  --color-primary-800: color-mix(in oklab, #2E3192 55%, black 45%);
+  --color-primary-900: color-mix(in oklab, #2E3192 40%, black 60%);
+  --color-primary-950: color-mix(in oklab, #2E3192 25%, black 75%);
+
+  --color-secondary-50: color-mix(in oklab, white 95%, #F07F3C 5%);
+  --color-secondary-100: color-mix(in oklab, white 90%, #F07F3C 10%);
+  --color-secondary-200: color-mix(in oklab, white 75%, #F07F3C 25%);
+  --color-secondary-300: color-mix(in oklab, white 55%, #F07F3C 45%);
+  --color-secondary-400: color-mix(in oklab, white 25%, #F07F3C 75%);
+  --color-secondary-500: #F07F3C;
+  --color-secondary-600: color-mix(in oklab, #F07F3C 85%, black 15%);
+  --color-secondary-700: color-mix(in oklab, #F07F3C 70%, black 30%);
+  --color-secondary-800: color-mix(in oklab, #F07F3C 55%, black 45%);
+  --color-secondary-900: color-mix(in oklab, #F07F3C 40%, black 60%);
+  --color-secondary-950: color-mix(in oklab, #F07F3C 25%, black 75%);
+
+  /* Accent green — used for "other" non-semantic hover/shadow/gradient tones */
+  --color-accent-green: #1F9D6B;
+
+  /*
+   * Chart-only categorical accents (Pipeline by Stage, Win Rate by Industry,
+   * dashboard stat-card icon chips). Validated together with the existing
+   * accent/info/warning/success tokens above via the dataviz skill's
+   * validate_palette.js (light mode, all 6 checks pass in display order:
+   * accent-green, info-toast, warning-hover, chart-violet, success-toast,
+   * chart-lost). --color-chart-lost is a hue-shifted rust-red, not
+   * --color-danger-toast — plain green-vs-coral fails CVD separation
+   * (ΔE 5.5, below the safe floor) when a Won bar sits directly next to a
+   * Lost bar in a stage-ordered list, which is exactly how these render.
+   */
+  --color-chart-violet: #6B5CA5;
+  --color-chart-lost: #C65D3B;
+
+  /* Computed Primary Color Kit - True Inversion */
+  --color-inverted-primary: #FFFFFF;
+  --color-inverted-secondary: #2E3192;
+
+  /* Secondary Color Kit — neutrals carry a blue undertone to match the brand */
+  --color-white: #FFFFFF;
+  --color-light-gray-1: #F4F7FD;
+  --color-light-gray-2: #D7DEF0;
+  /*
+   * Secondary text color. #5F6B88 (was #7C89A8, ~3.5:1) keeps the same blue
+   * hue but reaches ~5.4:1 on white and ~4.9:1 on --color-content-bg — WCAG AA
+   * for body-size text. --color-card-border is mixed from this token, so card
+   * edges got slightly firmer with it.
+   */
+  --color-gray: #5F6B88;
+  --color-dark-gray: #4B5875;
+  --color-black: #1B2233;
+
+  /* Sidebar Color Kit — the brand indigo, deepened so white nav text stays crisp */
+  --color-sidebar-bg: color-mix(in oklab, var(--color-brand-blue) 60%, black 40%);
+
+  /*
+   * Shared row height for the sidebar's brand header (layouts/default.vue's
+   * aside brand NuxtLink) and the topbar (layouts/default.vue's <main> header
+   * div). Both sit side by side at the top of the app shell and their
+   * border-bottom lines must land on the same pixel row — reference this
+   * token via `h-(--layout-header-height)` in both places instead of
+   * hardcoding `h-14` twice, so they can't drift out of sync if one changes.
+   */
+  --layout-header-height: 3.5rem;
+
+  /*
+   * Authenticated-app content background (layouts/default.vue's <main>). Kept as
+   * its own token — not --color-light-gray-1 — because it's been hand-tuned
+   * lighter/darker several times on request and shouldn't drag that shared
+   * token (used for hover states and progress-bar tracks elsewhere) along with it.
+   */
+  --color-content-bg: #F3F3FC;
+
+  /*
+   * Card/panel border color used wherever a UCard or hand-built card-like
+   * container (Kanban columns/cards, stat tiles) needs a clearly visible edge
+   * against the light content background above. Centralized here instead of
+   * repeating `var(--color-gray)/35` inline across every card usage.
+   */
+  --color-card-border: color-mix(in srgb, var(--color-gray) 35%, transparent);
+
+  /* Background Color Kit */
+  --color-primary-bg: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  --color-secondary-bg: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+  --color-success-bg: #E6F8EB;
+  --color-info-bg: #EAF1F6;
+  --color-warning-bg: #FEF9E7;
+  --color-error-bg: #FAEEEF;
+
+  /* Gradient Color Kit */
+  --color-primary-gradient: var(--color-primary);
+  --color-secondary-gradient: var(--color-secondary);
+
+  /*
+   * App-shell background gradient (layouts/default.vue's outer flex wrapper).
+   * <main> is translucent so this shows through everywhere — it's the backdrop
+   * the glass panels (filters, tabs, pipeline lanes) blur/tint against, so it
+   * needs real color variation, not just a near-white tint.
+   */
+  --color-app-shell-gradient-from: #D2D4F2;
+  --color-app-shell-gradient-via: #BCC0EC;
+  --color-app-shell-gradient-to: #F6DCCB;
+
+  /* Opacity Color Kit */
+  --color-primary-opacity: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  --color-secondary-opacity: color-mix(in srgb, var(--color-secondary) 10%, transparent);
+
+  /* Button Hover Color Kit */
+  --color-primary-hover: color-mix(in oklab, var(--color-primary) 85%, black 15%);
+  --color-secondary-hover: color-mix(in oklab, var(--color-secondary) 85%, black 15%);
+  --color-success-hover: #6E9358;
+  --color-info-hover: #587393;
+  --color-warning-hover: #C69E52;
+  --color-danger-hover: #B87373;
+
+  /* Shadow Color Kit */
+  --color-shadow-1: var(--color-primary);
+  --color-shadow-2: var(--color-accent-green);
+
+  /*
+   * Nuxt UI defaults body text to `--ui-text` (neutral-700, a gray) and
+   * headings/emphasized text to `--ui-text-highlighted` (neutral-900, near
+   * but not true black). Nothing in this app overrides those, so unstyled
+   * text — including the top bar and page titles, which set no color
+   * class of their own — renders gray instead of black. Force both to the
+   * app's true black on this light-only (no dark mode) design system.
+   */
+  --ui-text: var(--color-black);
+  --ui-text-highlighted: var(--color-black);
+
+  /*
+   * Focus/Hover Color Kit. The focus ring must reach 3:1 against what's
+   * around it (WCAG 1.4.11): the brand orange is only ~2.7:1 on white, so
+   * light surfaces use the info blue (~5:1 on white, ~4.6:1 on
+   * --color-content-bg). The dark sidebar/topbar use the orange, which is
+   * what reads there — they opt in with the `.dark-surface` class below,
+   * which re-points these tokens for everything inside them.
+   */
+  --color-focus: var(--color-info-toast);
+  --color-focus-light: color-mix(in srgb, var(--color-info-toast) 45%, white);
+
+  /* Toast Color Kit */
+  --color-success-toast: #07B53B;
+  --color-info-toast: #2D72A7;
+  --color-warning-toast: #F8C40E;
+  --color-danger-toast: #F17575;
+  --color-success-toast-bg: #E6F8EB;
+  --color-info-toast-bg: #EAF1F6;
+  --color-warning-toast-bg: #FEF9E7;
+  --color-danger-toast-bg: #FAEEEF;
+
+  /*
+   * Text-safe variants of the toast colors. The toast greens/reds are
+   * accents (icons, chips, bars) and fall short as text: #07B53B is ~2.9:1
+   * and #F17575 ~2.8:1 on white. Use these for any status-colored *text*
+   * (error messages, a healthy/below-target KPI value) — same hues, ≥4.5:1
+   * on white and --color-content-bg.
+   */
+  --color-success-text: #0A7A2F;
+  --color-danger-text: #C0392B;
+
+  /** FONT SECTION **/
+  /* Desktop Font Style */
+  --font-text-dt-title-1-size: 34px;
+  --font-text-dt-title-1-line-height: 50px;
+  --font-text-dt-title-1-weight: var(--font-weight-medium);
+  --font-text-dt-title-2-size: 26px;
+  --font-text-dt-title-2-line-height: 40px;
+  --font-text-dt-title-2-weight: var(--font-weight-medium);
+  --font-text-dt-title-3-size: 22px;
+  --font-text-dt-title-3-line-height: 32px;
+  --font-text-dt-title-3-weight: var(--font-weight-medium);
+  --font-text-dt-title-4-size: 20px;
+  --font-text-dt-title-4-line-height: 30px;
+  --font-text-dt-title-4-weight: var(--font-weight-medium);
+  --font-text-dt-title-5-size: 18px;
+  --font-text-dt-title-5-line-height: 28px;
+  --font-text-dt-title-5-weight: var(--font-weight-medium);
+  --font-text-dt-title-6-size: 16px;
+  --font-text-dt-title-6-line-height: 24px;
+  --font-text-dt-title-6-weight: var(--font-weight-medium);
+
+  /* Mobile Font Style */
+  --font-text-mb-title-1-size: 26px;
+  --font-text-mb-title-1-line-height: 40px;
+  --font-text-mb-title-1-weight: var(--font-weight-medium);
+  --font-text-mb-title-2-size: 24px;
+  --font-text-mb-title-2-line-height: 36px;
+  --font-text-mb-title-2-weight: var(--font-weight-medium);
+  --font-text-mb-title-3-size: 20px;
+  --font-text-mb-title-3-line-height: 30px;
+  --font-text-mb-title-3-weight: var(--font-weight-medium);
+  --font-text-mb-title-4-size: 18px;
+  --font-text-mb-title-4-line-height: 28px;
+  --font-text-mb-title-4-weight: var(--font-weight-medium);
+  --font-text-mb-title-5-size: 16px;
+  --font-text-mb-title-5-line-height: 24px;
+  --font-text-mb-title-5-weight: var(--font-weight-medium);
+  --font-text-mb-title-6-size: 14px;
+  --font-text-mb-title-6-line-height: 20px;
+  --font-text-mb-title-6-weight: var(--font-weight-medium);
+
+  /* Static Font Style */
+  --font-text-static-body-size: 16px;
+  --font-text-static-body-line-height: 24px;
+  --font-text-static-body-weight: 400;
+  --font-text-static-body-sm-size: 14px;
+  --font-text-static-body-sm-line-height: 20px;
+  --font-text-static-body-sm-weight: 400;
+  --font-text-static-body-xs-size: 12px;
+  --font-text-static-body-xs-line-height: 18px;
+  --font-text-static-body-xs-weight: 400;
+  --font-text-static-body-2xs-size: 10px;
+  --font-text-static-body-2xs-line-height: 16px;
+  --font-text-static-body-2xs-weight: 400;
+  --font-text-static-link-size: 16px;
+  --font-text-static-link-line-height: 24px;
+  --font-text-static-link-weight: var(--font-weight-medium);
+  --font-text-static-link-sm-size: 14px;
+  --font-text-static-link-sm-line-height: 20px;
+  --font-text-static-link-sm-weight: var(--font-weight-medium);
+  --font-text-static-button-size: 16px;
+  --font-text-static-button-line-height: 24px;
+  --font-text-static-button-weight: 400;
+  --font-text-static-button-sm-size: 16px;
+  --font-text-static-button-sm-line-height: 24px;
+  --font-text-static-button-sm-weight: 400;
+}
+
+/*
+ * Nuxt UI always pairs "secondary" surfaces with light text: `text-inverted`
+ * (white) on the "solid" variant, and `text-secondary` itself on "soft"/
+ * "subtle"/"outline" variants. Since brand secondary (#E8EBEF) is near-white,
+ * both patterns render illegible light-on-light text. Force dark text
+ * wherever a secondary-colored surface appears. This app has no dark mode,
+ * so this override is safe globally.
+ */
+[class*="bg-secondary"],
+.text-secondary {
+  color: var(--color-black) !important;
+}
+
+/*
+ * Nuxt UI bakes every focus ring/outline into its component classes as
+ * `focus-visible:ring-{color}` / `focus-visible:outline-{color}`, and this
+ * app's components default to `color="primary"` — a dark navy that barely
+ * stands out against the light backgrounds used throughout. Retarget only
+ * the primary-colored ring/outline utilities to --color-focus (blue on
+ * light surfaces, brand orange inside `.dark-surface`) on focus, instead of touching every component file individually.
+ * Scoped to `ring-primary`/`outline-primary` specifically (substring match,
+ * so it still catches opacity modifiers like `ring-primary/70`) so that
+ * error/success/warning rings — form validation, destructive actions —
+ * keep their own color and meaning.
+ */
+[class*="focus-visible:ring-primary"]:focus-visible,
+[class*="focus-visible:outline-primary"]:focus-visible {
+  --tw-ring-color: var(--color-focus) !important;
+  outline-color: var(--color-focus) !important;
+}
+
+/*
+ * Dark chrome (layouts/default.vue's sidebar and topbar): the brand-orange
+ * focus ring reads best on the deep indigo background, so re-point the focus
+ * tokens for everything inside. Custom properties inherit, so every
+ * `ring-(--color-focus)` and the primary-ring retarget above follow it.
+ */
+.dark-surface {
+  --color-focus: var(--color-brand-orange);
+  --color-focus-light: #F8B98F;
+}
+
+/*
+ * Same reasoning for hover: some primary-colored rings (outline/subtle
+ * buttons, `highlight` inputs) stay visible outside of focus. Lighten them
+ * on hover so the interaction still reads, without touching non-primary
+ * (error/success/warning) rings.
+ */
+[class*="ring-primary"]:hover {
+  --tw-ring-color: var(--color-focus-light) !important;
+}
+
+/*
+ * Safety net for the inverse case: wherever a solid dark/primary-toned
+ * background is used for a card, section, or area (not the light 10%/15%
+ * tint variants used for soft badges/active nav states), text must be
+ * white for contrast. Nuxt UI's own solid-variant buttons/badges already
+ * get white text via `text-inverted`, untouched by the black overrides
+ * above — this only covers hand-written dark backgrounds in this app's
+ * own templates (current and future).
+ */
+/*
+ * :not([data-reka-calendar-cell-trigger]) — Reka UI's Calendar day cells carry
+ * conditional (variant-prefixed) utilities like `data-[selected]:bg-primary` and
+ * `hover:not-data-[selected]:bg-primary/20`. Those only paint a solid background
+ * when their condition is active, but this selector matches on the raw class
+ * *string*, so it can't tell an active utility from an inactive variant — every
+ * day cell was getting forced white text, even unselected ones. Exclude calendar
+ * cells and let Nuxt UI's own conditional text classes (already correct) apply.
+ */
+/*
+ * The `bg-(--color-x)` lines use `~=` (whole class token) rather than `*=`
+ * (substring): the codebase spells these utilities `bg-(--color-x)` (Tailwind
+ * v4's var shorthand), and a substring match would also catch the soft tint
+ * variants (`bg-(--color-primary)/10`, `bg-(--color-accent-green)/25`, …) and
+ * state-prefixed ones (`hover:bg-(--color-primary)`), which sit under dark
+ * text. A whole-token match hits only the bare, always-on solid background.
+ * The older `bg-[var(--color-x)]` spelling is kept for any stray usage.
+ */
+[class*="bg-primary"]:not([class*="bg-primary/10"]):not([class*="bg-primary/15"]):not([data-reka-calendar-cell-trigger]),
+[class~="bg-(--color-primary)"],
+[class~="bg-(--color-black)"],
+[class~="bg-(--color-dark-gray)"],
+[class~="bg-(--color-accent-green)"],
+[class*="bg-[var(--color-primary)]"],
+[class*="bg-[var(--color-black)]"],
+[class*="bg-[var(--color-dark-gray)]"],
+[class*="bg-[var(--color-accent-green)]"] {
+  color: var(--color-white) !important;
+}

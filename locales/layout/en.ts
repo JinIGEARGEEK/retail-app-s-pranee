@@ -1,0 +1,25 @@
+export default {
+  staffBadge: 'Staff',
+  appName: 'S-Pranee',
+  nav: {
+    branch: 'Branch',
+    shop: 'Shop',
+    myOrders: 'My Orders',
+    manageOrders: 'Orders',
+    home: 'Home',
+    profile: 'Profile',
+    items: 'Items & stock',
+    branches: 'Branches',
+  },
+  navigationMenu: 'Navigation menu',
+  userMenu: 'Account menu',
+  openCart: 'Open cart, {count} items',
+  changeBranch: 'Shopping at {name}. Change branch',
+  chooseBranch: 'Choose a branch',
+  language: 'Language',
+  logout: 'Logout',
+  changePassword: 'Change Password',
+  user: {
+    defaultName: 'Customer',
+  },
+}
