@@ -1,4 +1,4 @@
-import { WEEK_DAYS, defaultOpeningHours, openingDay } from '~/composables/utils/useOpeningHours'
+import { WEEK_DAYS, defaultOpeningHours, isoWeekday, openingDay } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 // In-browser demo database for the mock API (mocks/adapter.ts). Persisted to
 // localStorage so orders survive a reload; resetDemoData() restores the seed.
@@ -51,7 +51,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 5
+const VERSION = 6
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -247,6 +247,73 @@ const seed = (): MockDb => {
     }
   }
 
+  // ── Sales history: 60 days of finished orders, so the dashboard has a
+  // trend to show. Deterministic (fixed-seed random), so tests are stable.
+  let rnd = 20261204
+  const random = () => {
+    rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0
+    return rnd / 2 ** 32
+  }
+  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
+  const historyOrders: MockOrder[] = []
+  for (let day = 60; day >= 1; day--) {
+    const date = new Date()
+    date.setDate(date.getDate() - day)
+    const weekday = isoWeekday(date)
+    const ymd = `${String(date.getFullYear()).slice(2)}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
+    // Busier mid-week; Sunday only หนองนกเขียน is open.
+    const count = weekday === 7 ? Math.floor(random() * 2) : 1 + Math.floor(random() * (weekday <= 3 ? 4 : 3))
+    for (let seq = 1; seq <= count; seq++) {
+      const branchId = weekday === 7 ? 2 : (random() < 0.62 ? 1 : 2)
+      const customerId = pick([10, 11, 12])
+      const person = people[customerId]!
+      const fulfillment: FulfillmentMethod = random() < 0.45 ? 'delivery' : 'pickup'
+      const scale = random() < 0.25 ? 2 : 1
+      const items = pick(baskets).map(i => item(i.product_id, i.quantity * scale))
+      const subtotal = sum(items)
+      const deliveryFee = deliveryFeeFor(deliveryOf(branchId), subtotal, fulfillment)
+      const total = subtotal + deliveryFee
+      const placed = new Date(date)
+      placed.setHours(8 + Math.floor(random() * 8), Math.floor(random() * 60), 0, 0)
+      const at = (hours: number) => new Date(placed.getTime() + hours * 3_600_000).toISOString()
+      const cancelled = random() < 0.08
+      const handOver: OrderStatus = fulfillment === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup'
+      const path: OrderStatus[] = cancelled ? ['pending_review', 'cancelled'] : ['pending_review', 'confirmed', 'preparing', handOver, 'completed']
+      const history = path.map((status, i) => ({
+        status,
+        note: status === 'cancelled' ? 'สั่งผิดรายการ จะสั่งใหม่ค่ะ' : '',
+        created_at: at(i * 1.5),
+        created_by_name: i === 0 || status === 'cancelled' ? person.name : STAFF_NAME,
+      }))
+      const shippedAt = history.find(h => h.status === 'out_for_delivery')?.created_at
+      historyOrders.push({
+        id: nextId,
+        number: `SP${ymd}-${String(seq).padStart(4, '0')}`,
+        branch_id: branchId,
+        branch_name: branchId === 1 ? 'สาขาบ้านพลับ' : 'สาขาหนองนกเขียน',
+        customer_id: customerId,
+        contact_name: person.name,
+        contact_tel: person.tel,
+        fulfillment,
+        delivery_address: fulfillment === 'delivery' ? person.address : null,
+        preferred_date: null,
+        note: '',
+        items,
+        subtotal,
+        delivery_fee: deliveryFee,
+        total,
+        tax_invoice: random() < 0.15 ? { ...SAMPLE_TAX_INVOICE } : null,
+        slip: { url: placeholderSlip(total), file_name: 'slip.png', uploaded_at: at(0) },
+        shipment: shippedAt ? { ...pick(shipments), shipped_at: shippedAt } : null,
+        status: path.at(-1)!,
+        status_history: history,
+        created_at: at(0),
+        updated_at: history.at(-1)!.created_at,
+      })
+      nextId++
+    }
+  }
+
   const data: MockDb = {
     version: VERSION,
     users: [
@@ -314,6 +381,7 @@ const seed = (): MockDb => {
         created_at: daysAgo(1, 9), updated_at: daysAgo(1, 13),
       },
       ...generatedOrders,
+      ...historyOrders,
     ],
     stock_movements: [],
     notifications: [],
@@ -344,7 +412,7 @@ const seed = (): MockDb => {
     running.set(key(row.branch_id, row.product_id), opening)
     data.stock_movements.push({
       id: data.stock_movements.length + 1, product_id: row.product_id, branch_id: row.branch_id, change: opening, quantity_after: opening,
-      reason: 'opening', note: '', order_id: null, order_number: null, created_at: daysAgo(30, 8), by_name: 'ระบบ',
+      reason: 'opening', note: '', order_id: null, order_number: null, created_at: daysAgo(62, 8), by_name: 'ระบบ',
     })
   }
   for (const e of events) {

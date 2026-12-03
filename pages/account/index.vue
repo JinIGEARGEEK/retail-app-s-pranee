@@ -45,6 +45,13 @@
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
           </NuxtLink>
         </li>
+        <li v-if="userStore.isAdmin" class="md:hidden">
+          <NuxtLink to="/staff" class="account-row" data-cy="account-staff">
+            <UIcon name="material-symbols:badge-outline" class="size-5 text-(--color-primary)" />
+            <span class="flex-1">{{ t('layout.nav.staff') }}</span>
+            <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
+          </NuxtLink>
+        </li>
         <li>
           <NuxtLink to="/account/change-password" class="account-row" data-cy="account-change-password">
             <UIcon name="material-symbols:lock-reset" class="size-5 text-(--color-primary)" />

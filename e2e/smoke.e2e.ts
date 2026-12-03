@@ -358,3 +358,32 @@ test('an admin adds a staff account and hands over a one-time password', async (
   await page.getByTestId('login-submit').click()
   await expect(page).toHaveURL(/change-password/)
 })
+
+test('the admin dashboard shows sales by period and branch', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.getByTestId('nav-dashboard').click()
+  await expect(page).toHaveURL(/\/dashboard/)
+  await expect(page.getByTestId('tile-sales-value')).toHaveText(/^฿[\d,]+\.\d{2}$/)
+  await expect(page.getByTestId('tile-awaiting-value')).toHaveText('4')
+  await expect(page.getByTestId('sales-chart')).toBeVisible()
+  await expect(page.getByTestId('dashboard-products').locator('li')).toHaveCount(5)
+
+  const week = await page.getByTestId('tile-orders-value').textContent()
+  await page.getByTestId('dashboard-range-30d').click()
+  await expect(page).toHaveURL(/range=30d/)
+  await expect(page.getByTestId('tile-orders-value')).not.toHaveText(week!)
+
+  await page.getByTestId('sales-chart-toggle').click()
+  await expect(page.getByTestId('sales-table').locator('tbody tr')).toHaveCount(30)
+
+  // The awaiting tile goes straight to the slips to check.
+  await page.getByTestId('tile-awaiting').click()
+  await expect(page).toHaveURL(/status=pending_review/)
+
+  // Branch staff don't get the dashboard.
+  await logout(page)
+  await login(page, 'bpl@spranee.demo')
+  await expect(page.getByTestId('nav-dashboard')).toHaveCount(0)
+  await page.goto('/dashboard')
+  await expect(page).toHaveURL(/\/orders$/)
+})

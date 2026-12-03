@@ -7,7 +7,7 @@ import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/ut
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
-import { staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
+import { orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
 
 export interface MockRequest {
   method: string
@@ -390,7 +390,89 @@ const orderInternal = (orderId: number): OrderInternal => {
   }
 }
 
+// ── Sales report ──
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const localDate = (iso: string | Date) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const shiftDate = (date: string, days: number) => {
+  const d = new Date(`${date}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  return localDate(d)
+}
+const daysBetween = (from: string, to: string) =>
+  Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1
+const money = (n: number) => Math.round(n * 100) / 100
+
+const salesReport = (from: string, to: string, branchId: number | null): SalesReport => {
+  const inBranch = db().orders.filter(o => !branchId || o.branch_id === branchId)
+  const inRange = (a: string, b: string) => inBranch.filter((o) => {
+    const d = localDate(o.created_at)
+    return d >= a && d <= b
+  })
+  const current = inRange(from, to)
+  const paid = current.filter(o => orderHasReceipt(o.status))
+  const length = daysBetween(from, to)
+  const previousPaid = inRange(shiftDate(from, -length), shiftDate(from, -1)).filter(o => orderHasReceipt(o.status))
+  const figures = (orders: MockOrder[]): SalesFigures => ({ sales: money(orders.reduce((t, o) => t + o.total, 0)), orders: orders.length })
+  const sales = figures(paid)
+
+  const byDay = Array.from({ length }, (_, i) => {
+    const date = shiftDate(from, i)
+    return { date, ...figures(paid.filter(o => localDate(o.created_at) === date)) }
+  })
+  const branches = db().branches.filter(b => !branchId || b.id === branchId)
+  const byBranch = branches
+    .map(b => ({ branch_id: b.id, branch_name: b.name, ...figures(paid.filter(o => o.branch_id === b.id)) }))
+    .sort((a, b) => b.sales - a.sales)
+
+  const products = new Map<number, SalesReport['top_products'][number]>()
+  for (const o of paid) {
+    for (const i of o.items) {
+      const row = products.get(i.product_id) ?? { product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, quantity: 0, sales: 0 }
+      row.quantity += i.quantity
+      row.sales = money(row.sales + i.line_total)
+      products.set(i.product_id, row)
+    }
+  }
+  const awaiting = inBranch.filter(o => o.status === 'pending_review')
+
+  return {
+    from,
+    to,
+    ...sales,
+    average: sales.orders ? money(sales.sales / sales.orders) : 0,
+    delivery_fees: money(paid.reduce((t, o) => t + o.delivery_fee, 0)),
+    cancelled: current.filter(o => o.status === 'cancelled').length,
+    previous: figures(previousPaid),
+    awaiting: { orders: awaiting.length, amount: money(awaiting.reduce((t, o) => t + o.total, 0)) },
+    by_day: byDay,
+    by_branch: byBranch,
+    by_fulfillment: {
+      pickup: figures(paid.filter(o => o.fulfillment === 'pickup')),
+      delivery: figures(paid.filter(o => o.fulfillment === 'delivery')),
+    },
+    top_products: [...products.values()].sort((a, b) => b.sales - a.sales).slice(0, 5),
+  }
+}
+
 const routes: [string, RegExp, Handler][] = [
+  ['GET', /^\/reports\/sales$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const to = req.params.to || todayDateOnly()
+    const from = req.params.from || shiftDate(to, -6)
+    const errors: Record<string, string[]> = {}
+    if (!DATE_ONLY.test(from)) errors.from = ['invalid']
+    if (!DATE_ONLY.test(to)) errors.to = ['invalid']
+    else if (from > to) errors.to = ['invalid']
+    else if (daysBetween(from, to) > 366) errors.to = ['too_long']
+    if (Object.keys(errors).length) return validation(errors)
+    const branchId = Number(req.params.branch_id) || null
+    if (branchId && !db().branches.some(b => b.id === branchId)) return validation({ branch_id: ['not_found'] })
+    return ok(salesReport(from, to, branchId))
+  })],
   ['POST', /^\/auth\/login$/, (req) => {
     const email = field(req.body, 'email').trim().toLowerCase()
     const user = db().users.find(u => u.email.toLowerCase() === email && u.password === field(req.body, 'password'))

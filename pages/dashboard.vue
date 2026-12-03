@@ -1,0 +1,233 @@
+<template>
+  <div>
+    <div class="mb-4">
+      <h2 class="text-xl font-medium">{{ t('dashboard.heading') }}</h2>
+      <p class="text-sm text-(--color-gray)">{{ t('dashboard.description') }}</p>
+    </div>
+
+    <!-- Filters: one row above everything they control. -->
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <div class="flex overflow-x-auto rounded-lg bg-white p-1 ring ring-(--color-card-border)" role="radiogroup" :aria-label="t('dashboard.rangeLabel')" data-cy="dashboard-range">
+        <button
+          v-for="r in RANGES"
+          :key="r"
+          type="button"
+          role="radio"
+          :aria-checked="range === r"
+          class="shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors"
+          :class="range === r ? 'bg-(--color-primary) text-white' : 'text-(--color-dark-gray) hover:bg-(--color-light-gray-1)'"
+          :data-cy="`dashboard-range-${r}`"
+          @click="range = r"
+        >
+          {{ t(`dashboard.ranges.${r}`) }}
+        </button>
+      </div>
+      <InputSelect v-model="branchFilter" class="w-48" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
+      <span class="text-sm text-(--color-gray)" data-cy="dashboard-period">{{ periodText }}</span>
+    </div>
+
+    <div v-if="!report" class="grid gap-4">
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <USkeleton v-for="n in 4" :key="n" class="h-28 rounded-xl" />
+      </div>
+      <USkeleton class="h-80 rounded-xl" />
+    </div>
+
+    <div v-else class="flex flex-col gap-4 transition-opacity" :class="{ 'opacity-60': loading }">
+      <!-- Headline figures -->
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <DashboardStatTile :label="t('dashboard.tiles.sales')" :value="currency(report.sales)" icon="material-symbols:payments-outline" :trend="trend(report.sales, report.previous.sales)" data-cy="tile-sales" />
+        <DashboardStatTile :label="t('dashboard.tiles.orders')" :value="numberFormat(report.orders)" icon="material-symbols:receipt-long-outline" :trend="trend(report.orders, report.previous.orders)" data-cy="tile-orders" />
+        <DashboardStatTile :label="t('dashboard.tiles.average')" :value="currency(report.average)" icon="material-symbols:shopping-basket-outline" :trend="trend(report.average, previousAverage)" data-cy="tile-average" />
+        <DashboardStatTile
+          :label="t('dashboard.tiles.awaiting')"
+          :value="numberFormat(report.awaiting.orders)"
+          icon="material-symbols:pending-actions"
+          :hint="t('dashboard.tiles.awaitingHint', { amount: currency(report.awaiting.amount) })"
+          :to="branchId ? `/orders?status=pending_review&branch=${branchId}` : '/orders?status=pending_review'"
+          data-cy="tile-awaiting"
+        />
+      </div>
+
+      <!-- Daily sales -->
+      <UCard>
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-medium">{{ t('dashboard.chart.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('dashboard.chart.hint') }}</p>
+            </div>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              class="rounded-lg"
+              :icon="asTable ? 'material-symbols:bar-chart' : 'material-symbols:table-rows-outline'"
+              :label="asTable ? t('dashboard.chart.showChart') : t('dashboard.chart.showTable')"
+              data-cy="sales-chart-toggle"
+              @click="() => { asTable = !asTable }"
+            />
+          </div>
+        </template>
+        <DashboardSalesChart :days="report.by_day" :as-table="asTable" />
+      </UCard>
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <!-- Branches + pickup/delivery -->
+        <UCard>
+          <template #header>
+            <p class="font-medium">{{ t('dashboard.branches.title') }}</p>
+          </template>
+          <ul class="flex flex-col gap-4" data-cy="dashboard-branches">
+            <li v-for="b in report.by_branch" :key="b.branch_id">
+              <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                <span class="truncate">{{ b.branch_name }}</span>
+                <span class="shrink-0 font-medium tabular-nums">{{ currency(b.sales) }}</span>
+              </div>
+              <div class="h-2 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${share(b.sales)}%` }" />
+              </div>
+              <p class="mt-1 text-xs text-(--color-gray)">
+                {{ t('dashboard.branches.orders', { count: b.orders }) }} · {{ t('dashboard.branches.share', { pct: share(b.sales) }) }}
+              </p>
+            </li>
+          </ul>
+
+          <div class="mt-5 border-t border-(--color-light-gray-2) pt-4">
+            <p class="mb-2 text-sm font-medium">{{ t('dashboard.fulfillment.title') }}</p>
+            <dl class="grid grid-cols-2 gap-2" data-cy="dashboard-fulfillment">
+              <div v-for="f in (['pickup', 'delivery'] as const)" :key="f" class="rounded-lg bg-(--color-light-gray-1) px-3 py-2.5">
+                <dt class="flex items-center gap-1.5 text-xs text-(--color-gray)">
+                  <UIcon :name="f === 'pickup' ? 'material-symbols:storefront-outline' : 'material-symbols:local-shipping-outline'" class="size-4" aria-hidden="true" />
+                  {{ t(`dashboard.fulfillment.${f}`) }}
+                </dt>
+                <dd class="font-medium tabular-nums">{{ currency(report.by_fulfillment[f].sales) }}</dd>
+                <dd class="text-xs text-(--color-gray)">{{ t('dashboard.branches.orders', { count: report.by_fulfillment[f].orders }) }}</dd>
+              </div>
+            </dl>
+            <p class="mt-2 text-xs text-(--color-gray)">{{ t('dashboard.fulfillment.fees', { amount: currency(report.delivery_fees) }) }}</p>
+          </div>
+        </UCard>
+
+        <!-- Best sellers -->
+        <UCard>
+          <template #header>
+            <p class="font-medium">{{ t('dashboard.products.title') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('dashboard.products.hint') }}</p>
+          </template>
+          <p v-if="!report.top_products.length" class="py-8 text-center text-sm text-(--color-gray)">{{ t('dashboard.products.empty') }}</p>
+          <ol v-else class="flex flex-col gap-3" data-cy="dashboard-products">
+            <li v-for="(p, i) in report.top_products" :key="p.product_id" class="flex items-center gap-3">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--color-light-gray-1) text-xs text-(--color-dark-gray) tabular-nums">{{ i + 1 }}</span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-baseline justify-between gap-3 text-sm">
+                  <NuxtLink :to="`/items/${p.product_id}`" class="truncate text-(--color-primary) hover:underline">{{ p.name }}</NuxtLink>
+                  <span class="shrink-0 font-medium tabular-nums">{{ currency(p.sales) }}</span>
+                </div>
+                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                  <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${(p.sales / report.top_products[0]!.sales) * 100}%` }" />
+                </div>
+                <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('dashboard.products.sold', { quantity: numberFormat(p.quantity), unit: p.unit }) }}</p>
+              </div>
+            </li>
+          </ol>
+        </UCard>
+      </div>
+
+      <p v-if="report.cancelled" class="text-xs text-(--color-gray)" data-cy="dashboard-cancelled">{{ t('dashboard.cancelled', { count: report.cancelled }) }}</p>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import dayjs from 'dayjs'
+import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
+
+// Admin: how the business is doing — sales, orders and best sellers for a
+// period, per branch, against the period before.
+const { t } = useI18n()
+
+definePageMeta({ adminOnly: true })
+useHead({ title: t('dashboard.pageTitle') })
+
+const { currency, numberFormat } = useFormatter()
+const { notifyApiError } = useApiErrorNotifier()
+const reportsStore = useReportsStore()
+const branchStore = useBranchStore()
+
+const RANGES = ['today', '7d', '30d', 'thisMonth', 'lastMonth'] as const
+type RangeKey = typeof RANGES[number]
+
+const rangeQuery = useQuerySyncedRef('range', '7d')
+const range = computed<RangeKey>({
+  get: () => (RANGES as readonly string[]).includes(rangeQuery.value) ? rangeQuery.value as RangeKey : '7d',
+  set: (value) => { rangeQuery.value = value },
+})
+const branchFilter = useQuerySyncedRef('branch')
+const branchId = computed(() => (branchFilter.value && branchFilter.value !== 'all' ? Number(branchFilter.value) : null))
+const branchOptions = computed(() => [
+  { label: t('dashboard.allBranches'), value: 'all' },
+  ...branchStore.items.map(b => ({ label: b.name, value: String(b.id) })),
+])
+
+const ymd = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
+const period = computed(() => {
+  const today = dayjs()
+  switch (range.value) {
+    case 'today': return { from: ymd(today), to: ymd(today) }
+    case '30d': return { from: ymd(today.subtract(29, 'day')), to: ymd(today) }
+    case 'thisMonth': return { from: ymd(today.startOf('month')), to: ymd(today) }
+    case 'lastMonth': {
+      const last = today.subtract(1, 'month')
+      return { from: ymd(last.startOf('month')), to: ymd(last.endOf('month')) }
+    }
+    default: return { from: ymd(today.subtract(6, 'day')), to: ymd(today) }
+  }
+})
+const periodDays = computed(() => dayjs(period.value.to).diff(dayjs(period.value.from), 'day') + 1)
+const periodText = computed(() => {
+  const { from, to } = period.value
+  const f = (d: string) => dayjs(d).format('D/M/BBBB')
+  return from === to ? f(from) : `${f(from)} – ${f(to)}`
+})
+
+const report = ref<SalesReport | null>(null)
+const loading = ref(false)
+const asTable = ref(false)
+
+const load = async () => {
+  loading.value = true
+  try {
+    report.value = await reportsStore.fetchSales({ ...period.value, ...(branchId.value ? { branch_id: branchId.value } : {}) })
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  load()
+  branchStore.ensureLoaded().catch(notifyApiError)
+})
+watch([period, branchId], () => load())
+
+const previousAverage = computed(() => (report.value?.previous.orders ? report.value.previous.sales / report.value.previous.orders : 0))
+
+// "+12% vs previous 7 days" — arrow and words, so it never relies on colour.
+const trend = (current: number, previous: number): StatTrend => {
+  const single = periodDays.value === 1
+  const days = periodDays.value
+  if (!previous) return { direction: 'flat', text: t(single ? 'dashboard.compare.noneDay' : 'dashboard.compare.none', { days }) }
+  const pct = Math.round(((current - previous) / previous) * 100)
+  if (pct === 0) return { direction: 'flat', text: t(single ? 'dashboard.compare.sameDay' : 'dashboard.compare.same', { days }) }
+  const up = pct > 0
+  return {
+    direction: up ? 'up' : 'down',
+    text: t(`dashboard.compare.${up ? 'up' : 'down'}${single ? 'Day' : ''}`, { pct: up ? `+${pct}` : pct, days }),
+  }
+}
+
+const share = (sales: number) => (report.value?.sales ? Math.round((sales / report.value.sales) * 100) : 0)
+</script>

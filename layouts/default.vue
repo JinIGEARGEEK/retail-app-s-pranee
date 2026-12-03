@@ -220,6 +220,13 @@ const itemsItem = computed<NavItem>(() => ({
   badgeTone: 'warn',
   badgeLabel: t('layout.badges.stock', { out: alertsStore.stock.out, low: alertsStore.stock.low }),
 }))
+const dashboardItem = computed<NavItem>(() => ({
+  key: 'dashboard',
+  icon: 'material-symbols:monitoring',
+  activeIcon: 'material-symbols:monitoring',
+  label: t('layout.nav.dashboard'),
+  path: '/dashboard',
+}))
 const staffItem = computed<NavItem>(() => ({
   key: 'staff',
   icon: 'material-symbols:badge-outline',
@@ -248,11 +255,13 @@ const homeItem = computed<NavItem>(() => ({
 const navItems = computed(() => {
   if (!isStaff.value) return [homeItem.value, ordersItem.value]
   return isAdmin.value
-    ? [ordersItem.value, itemsItem.value, branchesItem.value, staffItem.value]
+    ? [dashboardItem.value, ordersItem.value, itemsItem.value, branchesItem.value, staffItem.value]
     : [ordersItem.value, itemsItem.value]
 })
 // Mobile tab bar: the same plus Profile.
-const tabItems = computed(() => [...navItems.value, profileItem.value])
+// Mobile tab bar: at most four sections plus Profile (Admin reaches
+// Branches and Staff accounts from the profile page on a phone).
+const tabItems = computed(() => [...navItems.value.slice(0, 4), profileItem.value])
 
 const showTabBar = computed(() => !route.meta.hideTabBar)
 const branchBarOpen = useState('branch-bar-open', () => false)

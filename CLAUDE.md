@@ -9,7 +9,7 @@ The foundation (config, plugins, auth, layout shell, inputs, table, shared compo
 ## Read These First
 
 - **`biz_spec/`** — `feature-spec.md` (requirements, roles, order status table, open questions), `user-story.md`, `api-system-spec.md` (backend contract), `design-system.md` + `ux-ui-guidelines/` (UI conventions inherited from the Sales System).
-- **Demo API (`mocks/`)** — no backend exists yet. When `runtimeConfig.public.MOCK_API` is on (default when `API_URL` is unset), `plugins/axios.ts` swaps in `mocks/adapter.ts`, which answers every call in the browser from `mocks/db.ts` (seeded, persisted in localStorage). `mocks/handlers.ts` implements `api-system-spec.md` exactly — change both together. Demo logins (password `demo1234`): `customer@spranee.demo` (Customer), `staff@spranee.demo` (Admin), `bpl@spranee.demo` (Staff at สาขาบ้านพลับ only). The seed has 4 orders in every status (one of each for the demo customer, the rest for fictional customers ids 10–12), built in `seed()` from `PLAN`; bump `VERSION` in `mocks/db.ts` when the seed changes (browsers reseed), or add a migration in `db()` to keep their data. All seed data (bank accounts, people, prices) is fictional.
+- **Demo API (`mocks/`)** — no backend exists yet. When `runtimeConfig.public.MOCK_API` is on (default when `API_URL` is unset), `plugins/axios.ts` swaps in `mocks/adapter.ts`, which answers every call in the browser from `mocks/db.ts` (seeded, persisted in localStorage). `mocks/handlers.ts` implements `api-system-spec.md` exactly — change both together. Demo logins (password `demo1234`): `customer@spranee.demo` (Customer), `staff@spranee.demo` (Admin), `bpl@spranee.demo` (Staff at สาขาบ้านพลับ only). The seed has 4 orders in every open status (one of each for the demo customer, the rest for fictional customers ids 10–12), built in `seed()` from `PLAN`, plus 60 days of finished (completed/cancelled) sales history from a fixed-seed generator so the dashboard has a trend; bump `VERSION` in `mocks/db.ts` when the seed changes (browsers reseed), or add a migration in `db()` to keep their data. All seed data (bank accounts, people, prices) is fictional.
 - **Tests** — read `tests/<Path>/<Name>.nuxt.spec.ts` before changing covered code. Specs boot the real Nuxt app (`@nuxt/test-utils` 4); mock `$api` by wrapping `useNuxtApp` in a Proxy, never replacing it. Builders: `tests/factories.ts`. The mock API has its own spec (`tests/mocks/handlers.nuxt.spec.ts`). E2E (`e2e/*.e2e.ts`) drives the production build in demo mode through the whole flow (customer orders → staff confirms → customer sees it); locate by `data-cy` or label.
 
 ## Tech Stack
@@ -28,6 +28,7 @@ pages/
 ├── login.vue, register.vue, change-password.vue
 ├── account/index.vue, account/change-password.vue   # Profile tab
 ├── index.vue               # 1. Branch selection (Customer home)
+├── dashboard.vue           # Admin: sales, orders, branches, best sellers for a period
 ├── shop.vue                # 2. Items selection + cart
 ├── checkout/index.vue      # 3. Key in info, transfer, attach slip, place order
 ├── checkout/success.vue    #    Order placed → track / order more
@@ -37,6 +38,7 @@ pages/
 ├── orders/[id]/receipt.vue  #    Printable receipt / tax invoice (confirmed onward)
 └── staff/index.vue          # Admin: staff accounts (role, branches, one-time password)
 components/
+├── Dashboard/              # StatTile (figure + trend vs previous period), SalesChart (daily bars + table view)
 ├── Layout/                 # BranchBar (switch branch under the header), LangMenu, NotificationBell (customer)
 ├── Shop/                   # ProductCard, ProductImage, QuantityStepper, CartPanel, CartSlideover
 ├── Item/                   # Form (create/edit item), PhotoUpload, StockAdjustModal (receive/count), StockHistory
@@ -45,7 +47,7 @@ components/
 ├── Order/                  # StatusTracker, StatusBadge, ItemsList, PaymentAccount, PromptPayQr, SlipUpload, SlipView, InternalPanel
 └── Auth/ Button/ Container/ Input/ Table/ …   # shared building blocks (from Sales System)
 stores/                     # user, branch (selected branch, persisted), catalog, cart (persisted), orders, items (staff),
-                            # alerts (nav badges / bell, polled by the layout), staff (admin)
+                            # alerts (nav badges / bell, polled by the layout), staff (admin), reports (dashboard)
 composables/utils/          # useOrderStatus (status rules/labels/colours), useDeliveryFee, promptpay, useReorder,
                             # useOpeningHours, useShipment, useSlipFile, useAPI, useNotify,
                             # useFormatter, useDateOnly, useServerListPage, useQuerySynced*, …
@@ -67,6 +69,7 @@ locales/                    # en.ts / th.ts + global, layout, branches, shop, ca
 - **Prices are VAT-inclusive** shelf prices. The server re-prices the order; the client total is a preview. Delivery costs the branch's `delivery.fee`, free from `delivery.free_over` — always via `deliveryFeeFor()` (the mock uses the same function); orders carry `subtotal`, `delivery_fee`, `total`.
 - **Checkout** shows a PromptPay QR with the amount (`promptPayPayload` + `uqr`) when the branch has a PromptPay ID, greys out the branch's closed days (422 `preferred_date: ['branch_closed']`), and can request a full tax invoice (`order.tax_invoice`). The receipt page backs VAT out of the total (7/107).
 - **Notifications**: every staff status change notifies the customer (bell in the header, `/notifications`); a real backend also sends it to LINE. Staff get a nav badge for orders waiting on payment check plus a toast when new ones arrive (30 s poll).
+- **Dashboard** (`/reports/sales`, Admin): sales = paid orders (confirmed onward, not cancelled) by the day placed, VAT and delivery included; compares with the same number of days before. Charts are plain HTML bars in brand blue (single series, no legend), each bar with a tooltip and a table view.
 - **Slip files**: `useSlipFile.ts` (JPG/PNG/WEBP ≤ 5 MB) must match the API. POST `/orders` and `/orders/:id/slip` are multipart (`ordersStore.create` / `uploadSlip`).
 - Order detail polls every 20 s while the order isn't completed/cancelled. Customers can *order again* (`useReorder`: today's prices, capped to stock, unavailable items skipped).
 - **Staff order page**: one action row (`staff-status-panel`) — the normal next step is one click; reject/cancel ask for a reason; *out for delivery* asks how it ships (`useShipment.ts`: store vehicle, or carrier + tracking number → `order.shipment`, visible to the customer). The **Team** panel (`Order/InternalPanel.vue`) holds a pinned internal note and team comments from `/orders/:id/internal` — staff-only data that is never part of `Order`.

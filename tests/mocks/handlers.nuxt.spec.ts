@@ -36,10 +36,13 @@ describe('mock API', () => {
     expect((await call('POST', '/auth/login', { email: 'customer@spranee.demo', password: 'nope' }, null)).status).toBe(401)
   })
 
-  it('seeds 4 demo orders in every status, one of each for the demo customer', async () => {
+  it('seeds 4 demo orders in every open status (plus finished sales history), one of each for the demo customer', async () => {
     const all = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200' }))
     const statuses: OrderStatus[] = ['pending_review', 'payment_rejected', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed', 'cancelled']
-    for (const status of statuses) expect(all.filter(o => o.status === status), status).toHaveLength(4)
+    for (const status of statuses.slice(0, 6)) expect(all.filter(o => o.status === status), status).toHaveLength(4)
+    // 60 days of history: finished orders only.
+    expect(all.filter(o => o.status === 'completed').length).toBeGreaterThan(40)
+    expect(all.filter(o => o.status === 'cancelled').length).toBeGreaterThanOrEqual(4)
     const mine = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { per_page: '200' }))
     expect(new Set(mine.map(o => o.status))).toEqual(new Set(statuses))
     // Every history starts with the customer placing it, in time order, in the past.
@@ -320,7 +323,8 @@ describe('mock API', () => {
       const all = data<OrderStatusCounts>(await call('GET', '/orders/summary', null, STAFF))
       expect(all.pending_review).toBe(4)
       const branch = data<OrderStatusCounts>(await call('GET', '/orders/summary', null, BRANCH_STAFF))
-      expect(Object.values(branch).reduce((a, b) => a + b, 0)).toBeLessThan(32)
+      const total = (c: OrderStatusCounts) => Object.values(c).reduce((a, b) => a + b, 0)
+      expect(total(branch)).toBeLessThan(total(all))
       expect((await call('GET', '/orders/summary', null, CUSTOMER)).status).toBe(403)
     })
   })
@@ -402,6 +406,51 @@ describe('mock API', () => {
       expect(after.items[0]).toMatchObject({ order_id: order.id, status: 'preparing', read_at: null })
       await call('POST', '/notifications/read-all')
       expect(data<NotificationList>(await call('GET', '/notifications')).unread).toBe(0)
+    })
+  })
+
+  describe('sales report', () => {
+    const today = () => {
+      const d = new Date()
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    const report = async (params: Record<string, string> = {}, token = STAFF) => call('GET', '/reports/sales', null, token, params)
+
+    it('is for admins only', async () => {
+      expect((await report({}, CUSTOMER)).status).toBe(403)
+      expect((await report({}, 'mock-token-3')).status).toBe(403)
+    })
+
+    it('adds up paid orders by day, branch and product', async () => {
+      const start = new Date()
+      start.setDate(start.getDate() - 90)
+      const from = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
+      const r = data<SalesReport>(await report({ from, to: today() }))
+      const all = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200' }))
+      const paid = all.filter(o => ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(o.status))
+      expect(r.orders).toBe(paid.length)
+      expect(r.sales).toBeCloseTo(paid.reduce((t, o) => t + o.total, 0), 2)
+      expect(r.by_day.reduce((t, d) => t + d.sales, 0)).toBeCloseTo(r.sales, 2)
+      expect(r.by_branch.reduce((t, b) => t + b.orders, 0)).toBe(r.orders)
+      expect(r.by_fulfillment.pickup.orders + r.by_fulfillment.delivery.orders).toBe(r.orders)
+      expect(r.top_products).toHaveLength(5)
+      expect(r.top_products[0]!.sales).toBeGreaterThanOrEqual(r.top_products[1]!.sales)
+      expect(r.awaiting.orders).toBe(4)
+    })
+
+    it('defaults to the last 7 days, compares with the 7 before, and filters by branch', async () => {
+      const r = data<SalesReport>(await report())
+      expect(r.by_day).toHaveLength(7)
+      expect(r.to).toBe(today())
+      expect(r.previous.orders).toBeGreaterThan(0)
+      const branch = data<SalesReport>(await report({ branch_id: '2' }))
+      expect(branch.by_branch.map(b => b.branch_id)).toEqual([2])
+      expect(branch.sales).toBeLessThan(r.sales)
+    })
+
+    it('rejects a backwards or over-long range', async () => {
+      expect(fields(await report({ from: '2026-12-10', to: '2026-12-01' })).to).toEqual(['invalid'])
+      expect(fields(await report({ from: '2020-01-01', to: '2026-12-01' })).to).toEqual(['too_long'])
     })
   })
 })

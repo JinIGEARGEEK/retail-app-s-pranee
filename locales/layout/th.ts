@@ -11,6 +11,7 @@ export default {
     items: 'สินค้าและสต็อก',
     branches: 'จัดการสาขา',
     staff: 'บัญชีพนักงาน',
+    dashboard: 'แดชบอร์ด',
   },
   badges: {
     pendingReview: 'รอตรวจสลิป {count} รายการ',

@@ -77,5 +77,10 @@ Every status change appends `{ status, note, created_at, created_by_name }` to `
 
 The real backend should also push the same update to the customer's LINE (LINE Messaging API, after the customer links their account) — the frontend only shows the in-app bell.
 
+## Reports (Admin)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/reports/sales` | `from`, `to` (`YYYY-MM-DD`, default the last 7 days, ≤ 366 days; 422 `to: invalid` / `too_long`), `branch_id`. → `SalesReport`: `sales`, `orders`, `average`, `delivery_fees`, `cancelled`, `previous { sales, orders }` (the same number of days just before), `awaiting { orders, amount }` (pending_review now), `by_day[]` (every day, zeros included), `by_branch[]`, `by_fulfillment { pickup, delivery }`, `top_products[]` (5, by sales). Sales = paid orders (confirmed onward, not cancelled) by the local day they were placed, VAT and delivery included |
+
 ## Receipts
 `/orders/:id/receipt` is a frontend page: a printable receipt / tax invoice for `confirmed` onward (not cancelled), built from the `Order` (VAT = total × 7/107) and the seller details in `constants/company.ts` (fictional; serve them from the backend and number documents server-side before go-live).

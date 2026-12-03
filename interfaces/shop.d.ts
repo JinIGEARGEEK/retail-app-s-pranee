@@ -317,3 +317,29 @@ interface StockAdjustPayload {
   quantity: number
   note: string
 }
+
+// ── Sales report (Admin dashboard): GET /reports/sales ──
+// Sales = paid orders (confirmed onward, not cancelled), by the day they
+// were placed. Money is VAT-inclusive and includes delivery fees.
+interface SalesFigures {
+  sales: number
+  orders: number
+}
+
+interface SalesReport {
+  from: string
+  to: string
+  sales: number
+  orders: number
+  average: number
+  delivery_fees: number
+  cancelled: number
+  // The same number of days just before `from`, for comparison.
+  previous: SalesFigures
+  // Right now (not limited to the range): slips still to check.
+  awaiting: { orders: number, amount: number }
+  by_day: (SalesFigures & { date: string })[]
+  by_branch: (SalesFigures & { branch_id: number, branch_name: string })[]
+  by_fulfillment: Record<FulfillmentMethod, SalesFigures>
+  top_products: { product_id: number, sku: string, name: string, unit: string, quantity: number, sales: number }[]
+}
