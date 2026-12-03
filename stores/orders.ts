@@ -43,7 +43,7 @@ export const useOrdersStore = defineStore('orders', {
       const form = slipForm(slip)
       for (const [key, value] of Object.entries(payload)) {
         if (value === null || value === undefined) continue
-        form.append(key, key === 'items' ? JSON.stringify(value) : String(value))
+        form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
       }
       const response = await $api.post<ApiResponse<ApiOrder>>('/orders', form)
       return parseOrder(response.data.data)

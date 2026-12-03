@@ -88,14 +88,18 @@
                 rows="3"
                 data-cy="checkout-address"
               />
-              <InputDatePicker
-                v-model="form.preferred_date"
-                :label="form.fulfillment === 'delivery' ? t('checkout.fields.deliveryDate') : t('checkout.fields.pickupDate')"
-                name="preferred_date"
-                rules="not_past_date"
-                class="sm:max-w-xs"
-                data-cy="checkout-date"
-              />
+              <div>
+                <InputDatePicker
+                  v-model="form.preferred_date"
+                  :label="form.fulfillment === 'delivery' ? t('checkout.fields.deliveryDate') : t('checkout.fields.pickupDate')"
+                  name="preferred_date"
+                  rules="not_past_date"
+                  class="sm:max-w-xs"
+                  :is-date-unavailable="closedOn"
+                  data-cy="checkout-date"
+                />
+                <p v-if="closedDaysText" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-closed-days">{{ closedDaysText }}</p>
+              </div>
               <InputTextarea
                 v-model="form.note"
                 :label="t('checkout.fields.note')"
@@ -105,6 +109,23 @@
                 maxlength="500"
                 data-cy="checkout-note"
               />
+
+              <!-- Full tax invoice (businesses claiming VAT). -->
+              <div class="rounded-lg ring ring-(--color-light-gray-2)" :class="form.wantTaxInvoice ? 'bg-(--color-light-gray-1)/50' : ''">
+                <label class="flex cursor-pointer items-start gap-3 p-3.5">
+                  <UCheckbox v-model="form.wantTaxInvoice" class="mt-0.5" data-cy="checkout-tax-invoice" />
+                  <span>
+                    <span class="block text-sm">{{ t('checkout.taxInvoice.toggle') }}</span>
+                    <span class="block text-xs text-(--color-gray)">{{ t('checkout.taxInvoice.toggleHint') }}</span>
+                  </span>
+                </label>
+                <div v-if="form.wantTaxInvoice" class="grid gap-4 px-3.5 pb-3.5 sm:grid-cols-2">
+                  <InputText v-model="form.tax.name" class="sm:col-span-2" :label="t('checkout.taxInvoice.name')" name="tax_invoice.name" rules="required|max:120" size="lg" data-cy="checkout-tax-name" />
+                  <InputText v-model="form.tax.tax_id" :label="t('checkout.taxInvoice.taxId')" name="tax_invoice.tax_id" rules="required|tax_id" inputmode="numeric" maxlength="13" size="lg" data-cy="checkout-tax-id" />
+                  <InputText v-model="form.tax.branch_label" :label="t('checkout.taxInvoice.branchLabel')" :placeholder="t('checkout.taxInvoice.branchLabelPlaceholder')" name="tax_invoice.branch_label" size="lg" data-cy="checkout-tax-branch" />
+                  <InputTextarea v-model="form.tax.address" class="sm:col-span-2" :label="t('checkout.taxInvoice.address')" name="tax_invoice.address" rules="required|max:300" rows="2" data-cy="checkout-tax-address" />
+                </div>
+              </div>
             </div>
           </UCard>
 
@@ -116,10 +137,10 @@
             </template>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="flex flex-col gap-3">
-                <OrderPaymentAccount :account="branch.payment" />
+                <OrderPaymentAccount :account="branch.payment" :amount="grandTotal" />
                 <div class="flex items-baseline justify-between rounded-xl bg-(--color-secondary-bg) px-4 py-3">
                   <span class="text-sm">{{ t('checkout.payment.amount') }}</span>
-                  <span class="text-xl font-medium text-(--color-primary)" data-cy="checkout-amount">{{ currency(cartStore.total) }}</span>
+                  <span class="text-xl font-medium text-(--color-primary)" data-cy="checkout-amount">{{ currency(grandTotal) }}</span>
                 </div>
               </div>
               <div>
@@ -141,13 +162,16 @@
                 <dt>{{ t('checkout.price.subtotal', { count: cartStore.count }) }}</dt>
                 <dd>{{ currency(cartStore.total) }}</dd>
               </div>
-              <div v-if="form.fulfillment === 'delivery'" class="flex justify-between gap-3 text-(--color-gray)">
+              <div v-if="form.fulfillment === 'delivery'" class="flex justify-between gap-3" data-cy="checkout-delivery-fee">
                 <dt>{{ t('checkout.price.delivery') }}</dt>
-                <dd>{{ t('checkout.price.deliveryLater') }}</dd>
+                <dd :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
               </div>
+              <p v-if="form.fulfillment === 'delivery' && toFree" class="rounded-lg bg-(--color-primary-bg) px-3 py-2 text-xs text-(--color-primary)" data-cy="checkout-until-free">
+                {{ t('checkout.price.untilFree', { amount: currency(toFree) }) }}
+              </p>
               <div class="mt-2 flex items-baseline justify-between gap-3 border-t border-(--color-light-gray-2) pt-3">
                 <dt class="font-medium">{{ t('checkout.price.total') }}</dt>
-                <dd class="text-xl font-medium text-(--color-primary)">{{ currency(cartStore.total) }}</dd>
+                <dd class="text-xl font-medium text-(--color-primary)" data-cy="checkout-total">{{ currency(grandTotal) }}</dd>
               </div>
               <p class="text-right text-xs text-(--color-gray)">{{ t('cart.vatIncluded') }}</p>
             </dl>
@@ -190,6 +214,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
+import { deliveryFeeFor, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
 // account and attach the slip, then place the order (POST /orders).
@@ -218,14 +244,35 @@ const form = reactive({
   delivery_address: '',
   preferred_date: '',
   note: '',
+  wantTaxInvoice: false,
+  tax: { name: '', tax_id: '', branch_label: '', address: '' },
 })
 const slip = ref<File | null>(null)
 const slipError = ref('')
 
+const { dayShort } = useOpeningHours()
+const delivery = computed(() => branch.value?.delivery ?? null)
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment))
+const toFree = computed(() => untilFreeDelivery(delivery.value, cartStore.total))
+const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
+
+const deliveryHint = computed(() => {
+  const d = delivery.value
+  if (!d?.enabled) return t('checkout.fulfillment.deliveryUnavailable')
+  if (d.fee === 0) return t('checkout.fulfillment.deliveryFree')
+  return t('checkout.fulfillment.deliveryFee', { fee: currency(d.fee) })
+})
 const fulfillmentOptions = computed(() => [
   { value: 'pickup', label: t('checkout.fulfillment.pickup'), description: t('checkout.fulfillment.pickupHint') },
-  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: t('checkout.fulfillment.deliveryHint') },
+  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: deliveryHint.value, disabled: !delivery.value?.enabled },
 ])
+
+// The branch's closed days can't be picked for pickup/delivery.
+const closedOn = (date: string) => !!branch.value && !isOpenOnDate(branch.value.opening_hours, date)
+const closedDaysText = computed(() => {
+  const closed = (branch.value?.opening_hours ?? []).filter(d => !d.is_open).map(d => dayShort(d.day))
+  return closed.length ? t('checkout.hours.closedDays', { days: closed.join(', ') }) : ''
+})
 
 // Set when the API says the cart no longer matches stock/prices; cleared
 // as soon as the cart changes.
@@ -272,6 +319,9 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       preferred_date: form.preferred_date || null,
       note: form.note.trim(),
       items: cartStore.lines.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+      tax_invoice: form.wantTaxInvoice
+        ? { name: form.tax.name.trim(), tax_id: form.tax.tax_id.replace(/\D/g, ''), branch_label: form.tax.branch_label.trim(), address: form.tax.address.trim() }
+        : null,
     }, slip.value!)
     markClean()
     cartStore.clear()

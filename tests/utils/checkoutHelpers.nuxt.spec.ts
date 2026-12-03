@@ -1,0 +1,93 @@
+import { describe, it, expect } from 'vitest'
+import { crc16, promptPayPayload } from '~/composables/utils/promptpay'
+import { deliveryFeeFor, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { isOpenOnDate, openStateAt, openingDay } from '~/composables/utils/useOpeningHours'
+import { planReorder } from '~/composables/utils/useReorder'
+import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
+import { makeProduct } from '../factories'
+
+describe('PromptPay payload', () => {
+  it('uses CRC-16/CCITT-FALSE', () => {
+    expect(crc16('123456789')).toBe('29B1')
+  })
+
+  it('encodes a mobile number with the amount and a valid checksum', () => {
+    const payload = promptPayPayload('081-234-5678', 1500)!
+    expect(payload).toContain('0016A000000677010111011300668123456785')
+    expect(payload).toContain('010212') // one-time QR
+    expect(payload).toContain('54071500.00')
+    expect(payload).toContain('5303764')
+    expect(payload.slice(-4)).toBe(crc16(payload.slice(0, -4)))
+  })
+
+  it('encodes a 13-digit tax ID, and refuses anything else', () => {
+    expect(promptPayPayload('0105550001232')).toContain('02130105550001232')
+    expect(promptPayPayload('0105550001232')).toContain('010211') // reusable, no amount
+    expect(promptPayPayload('12345')).toBeNull()
+  })
+})
+
+describe('delivery fee', () => {
+  const delivery: BranchDelivery = { enabled: true, fee: 150, free_over: 3000 }
+  it('charges the flat fee for delivery, nothing for pickup, and waives it from the threshold', () => {
+    expect(deliveryFeeFor(delivery, 1000, 'delivery')).toBe(150)
+    expect(deliveryFeeFor(delivery, 1000, 'pickup')).toBe(0)
+    expect(deliveryFeeFor(delivery, 3000, 'delivery')).toBe(0)
+    expect(deliveryFeeFor({ ...delivery, enabled: false }, 1000, 'delivery')).toBe(0)
+  })
+
+  it('says how much more for free delivery', () => {
+    expect(untilFreeDelivery(delivery, 2500)).toBe(500)
+    expect(untilFreeDelivery(delivery, 3200)).toBeNull()
+    expect(untilFreeDelivery({ ...delivery, free_over: null }, 100)).toBeNull()
+  })
+})
+
+describe('open now', () => {
+  // Mon–Sat 08:00–17:00, lunch 12:00–13:00; closed Sunday.
+  const week = [1, 2, 3, 4, 5, 6, 7].map(day => openingDay(day, day === 7 ? { is_open: false } : { open: '08:00', close: '17:00', breaks: [{ start: '12:00', end: '13:00' }] }))
+  // 2026-12-07 is a Monday.
+  const at = (date: string, time: string) => new Date(`${date}T${time}:00`)
+
+  it('is open until the next break or closing', () => {
+    expect(openStateAt(week, at('2026-12-07', '09:00'))).toEqual({ state: 'open', until: '12:00' })
+    expect(openStateAt(week, at('2026-12-07', '14:00'))).toEqual({ state: 'open', until: '17:00' })
+  })
+
+  it('is on a break until it ends', () => {
+    expect(openStateAt(week, at('2026-12-07', '12:30'))).toEqual({ state: 'break', until: '13:00' })
+  })
+
+  it('is closed until the next opening, skipping closed days', () => {
+    expect(openStateAt(week, at('2026-12-07', '07:00'))).toEqual({ state: 'closed', nextDay: 1, nextTime: '08:00' })
+    expect(openStateAt(week, at('2026-12-12', '18:00'))).toEqual({ state: 'closed', nextDay: 1, nextTime: '08:00' })
+  })
+
+  it('knows the closed days on the calendar', () => {
+    expect(isOpenOnDate(week, '2026-12-07')).toBe(true)
+    expect(isOpenOnDate(week, '2026-12-13')).toBe(false)
+  })
+})
+
+describe('order again', () => {
+  it('adds what is sold, caps to stock and skips the rest', () => {
+    const products = [makeProduct({ id: 1, stock: 100 }), makeProduct({ id: 2, stock: 3 }), makeProduct({ id: 3, stock: 0, in_stock: false })]
+    const { lines, result } = planReorder([
+      { product_id: 1, quantity: 5 },
+      { product_id: 2, quantity: 10 },
+      { product_id: 3, quantity: 1 },
+      { product_id: 99, quantity: 1 },
+    ], products)
+    expect(lines.map(l => [l.product.id, l.quantity])).toEqual([[1, 5], [2, 3]])
+    expect(result).toEqual({ added: 2, capped: 1, skipped: 2 })
+  })
+})
+
+describe('receipt', () => {
+  it('is available once payment is accepted, not before or after cancelling', () => {
+    expect(orderHasReceipt('pending_review')).toBe(false)
+    expect(orderHasReceipt('confirmed')).toBe(true)
+    expect(orderHasReceipt('completed')).toBe(true)
+    expect(orderHasReceipt('cancelled')).toBe(false)
+  })
+})

@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-definePageMeta({ hideTabBar: true })
+definePageMeta({ hideTabBar: true, adminOnly: true })
 useHead({ title: t('branches.manage.form.editTitle') })
 
 const route = useRoute()

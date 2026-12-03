@@ -1,9 +1,9 @@
 <template>
-  <div class="flex min-h-screen bg-(--color-content-bg)">
+  <div class="flex min-h-screen bg-(--color-content-bg) print:bg-white">
     <!-- Staff, desktop: side menu (customers get top-bar links instead). -->
     <aside
       v-if="isStaff"
-      class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-(--color-brand-blue) text-white md:flex"
+      class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-(--color-brand-blue) text-white md:flex print:hidden"
       data-cy="staff-sidebar"
     >
       <NuxtLink :to="homePath" class="flex h-(--layout-header-height) shrink-0 items-center gap-2 border-b border-white/10 px-5">
@@ -27,6 +27,13 @@
           <span v-if="isActive(item)" class="absolute inset-y-2 left-0 w-1 rounded-r bg-(--color-brand-yellow)" aria-hidden="true" />
           <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-5" />
           {{ item.label }}
+          <span
+            v-if="item.badge"
+            class="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-medium tabular-nums"
+            :class="item.badgeTone === 'warn' ? 'bg-white/20 text-white' : 'bg-(--color-brand-orange) text-white'"
+            :aria-label="item.badgeLabel"
+            :data-cy="`nav-${item.key}-badge`"
+          >{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </NuxtLink>
       </nav>
 
@@ -56,7 +63,7 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)]">
+    <header class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] print:hidden">
       <div class="mx-auto flex h-(--layout-header-height) max-w-7xl items-center gap-3 px-4 md:gap-6 md:px-5">
         <NuxtLink :to="homePath" class="flex shrink-0 items-center gap-2" :class="{ 'md:hidden': isStaff }" data-cy="nav-home">
           <span class="flex size-8 items-center justify-center rounded-lg bg-(--color-brand-blue)">
@@ -80,6 +87,8 @@
         </nav>
 
         <div class="ml-auto flex items-center gap-2">
+          <LayoutNotificationBell v-if="!isStaff" />
+
           <button
             v-if="!isStaff"
             type="button"
@@ -116,7 +125,7 @@
       <div v-if="branchBarOpen" class="fixed inset-0 z-20 bg-black/50" aria-hidden="true" data-cy="branch-bar-overlay" @click="branchBarOpen = false" />
     </Transition>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-5 md:pb-8" :class="showTabBar ? 'pb-24' : 'pb-8'">
+    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="showTabBar ? 'pb-24' : 'pb-8'">
       <slot />
     </main>
 
@@ -135,7 +144,14 @@
         :aria-current="isActive(item) ? 'page' : undefined"
         :data-cy="`tab-${item.key}`"
       >
-        <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-6" />
+        <span class="relative">
+          <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-6" />
+          <span
+            v-if="item.badge"
+            class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--color-brand-orange) px-1 text-[10px] leading-none text-white tabular-nums ring-2 ring-white"
+            aria-hidden="true"
+          >{{ item.badge > 99 ? '99+' : item.badge }}</span>
+        </span>
         {{ item.label }}
       </NuxtLink>
     </nav>
@@ -158,6 +174,9 @@ interface NavItem {
   path: string
   // Extra paths that light up this item (e.g. Home covers the branch picker).
   also?: string[]
+  badge?: number
+  badgeTone?: 'alert' | 'warn'
+  badgeLabel?: string
 }
 
 const { t } = useI18n()
@@ -166,7 +185,9 @@ const { logout } = useAuth()
 const userStore = useUserStore()
 const branchStore = useBranchStore()
 const cartStore = useCartStore()
-const { first_name, last_name, email, isStaff } = storeToRefs(userStore)
+const alertsStore = useAlertsStore()
+const { info } = useNotify()
+const { first_name, last_name, email, isStaff, isAdmin } = storeToRefs(userStore)
 
 const userDisplayName = computed(() => `${first_name.value} ${last_name.value}`.trim() || t('layout.user.defaultName'))
 const userInitials = computed(() => nameInitials(first_name.value, last_name.value))
@@ -179,6 +200,8 @@ const ordersItem = computed<NavItem>(() => ({
   activeIcon: 'material-symbols:receipt-long',
   label: isStaff.value ? t('layout.nav.manageOrders') : t('layout.nav.myOrders'),
   path: '/orders',
+  badge: isStaff.value ? alertsStore.pendingReview : 0,
+  badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),
 }))
 const profileItem = computed<NavItem>(() => ({
   key: 'profile',
@@ -193,6 +216,16 @@ const itemsItem = computed<NavItem>(() => ({
   activeIcon: 'material-symbols:inventory-2',
   label: t('layout.nav.items'),
   path: '/items',
+  badge: alertsStore.stockAttention,
+  badgeTone: 'warn',
+  badgeLabel: t('layout.badges.stock', { out: alertsStore.stock.out, low: alertsStore.stock.low }),
+}))
+const staffItem = computed<NavItem>(() => ({
+  key: 'staff',
+  icon: 'material-symbols:badge-outline',
+  activeIcon: 'material-symbols:badge',
+  label: t('layout.nav.staff'),
+  path: '/staff',
 }))
 const branchesItem = computed<NavItem>(() => ({
   key: 'branches',
@@ -211,7 +244,13 @@ const homeItem = computed<NavItem>(() => ({
 }))
 
 // Desktop header links; the profile lives in the avatar menu there.
-const navItems = computed(() => (isStaff.value ? [ordersItem.value, itemsItem.value, branchesItem.value] : [homeItem.value, ordersItem.value]))
+// Branches and staff accounts are the Admin's.
+const navItems = computed(() => {
+  if (!isStaff.value) return [homeItem.value, ordersItem.value]
+  return isAdmin.value
+    ? [ordersItem.value, itemsItem.value, branchesItem.value, staffItem.value]
+    : [ordersItem.value, itemsItem.value]
+})
 // Mobile tab bar: the same plus Profile.
 const tabItems = computed(() => [...navItems.value, profileItem.value])
 
@@ -230,8 +269,34 @@ const userMenu = computed<DropdownMenuItem[][]>(() => [
 const matches = (path: string, prefix: string) => (prefix === '/' ? path === '/' : path === prefix || path.startsWith(`${prefix}/`))
 const isActive = (item: NavItem) => [item.path, ...(item.also ?? [])].some(p => matches(route.path, p))
 
-// The branch bar and cart slideover need the branch names.
+// Badges: staff see orders waiting and stock running low; customers see
+// unread updates. Polled while the tab is visible; a new order pops a toast.
+const POLL_MS = 30_000
+const refreshAlerts = async () => {
+  if (!userStore.id || document.visibilityState === 'hidden') return
+  try {
+    if (isStaff.value) {
+      const arrived = await alertsStore.refreshStaff()
+      if (arrived > 0) info(t('layout.badges.newOrders', { count: arrived }))
+    } else {
+      await alertsStore.fetchNotifications()
+    }
+  } catch {
+    // A missed poll is retried on the next tick.
+  }
+}
+let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
+  // The branch bar and cart slideover need the branch names.
   if (!isStaff.value) branchStore.ensureLoaded().catch(() => {})
+  refreshAlerts()
+  timer = setInterval(refreshAlerts, POLL_MS)
+  document.addEventListener('visibilitychange', refreshAlerts)
 })
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', refreshAlerts)
+})
+// Signing in as someone else without a reload.
+watch(() => userStore.id, () => refreshAlerts())
 </script>

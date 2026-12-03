@@ -19,13 +19,16 @@
         </dd>
       </template>
     </dl>
+    <OrderPromptPayQr v-if="account.promptpay_id && amount" class="mt-3" :promptpay-id="account.promptpay_id" :amount="amount" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-defineProps<{ account: BranchPaymentAccount }>()
+// `amount`: when given (and the branch has PromptPay), show a QR the
+// customer's banking app scans with the amount filled in.
+defineProps<{ account: BranchPaymentAccount, amount?: number }>()
 
 const { t } = useI18n()
 const { success } = useNotify()

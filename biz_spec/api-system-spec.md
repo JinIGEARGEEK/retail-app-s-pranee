@@ -8,41 +8,56 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 - Errors: `{ error: { code, message, fields? } }`. 401 = not signed in, 403 = wrong role, 404 = not found **or not yours**, 409 = invalid state change, 422 = validation (`fields: { name: [code] }`, codes: `required`, `invalid`, `duplicate`, `not_found`, `not_an_option`, `too_short`, `past_date`, `out_of_stock`, `invalid_file`).
 - Dates: ISO 8601 timestamps; `preferred_date` is date-only `YYYY-MM-DD`. Money: baht, 2 decimals, VAT-inclusive.
 - Types: `interfaces/auth.d.ts`, `interfaces/shop.d.ts`.
+- **Roles**: `Customer`; `Staff` (works the orders and stock of the branches in `user.branch_ids`); `Admin` (every branch, plus the catalog, branches and staff accounts). "Staff" below means Staff or Admin; out-of-scope orders answer 404, out-of-scope stock 403.
 
 ## Auth
 | Method | Path | Body → Response |
 |---|---|---|
-| POST | `/auth/login` | `{ email, password }` → `AuthResponse { access_token, user }`; 401 `INVALID_CREDENTIALS` |
+| POST | `/auth/login` | `{ email, password }` → `AuthResponse { access_token, user }` (`user.branch_ids`); 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_DISABLED` when `is_active` is false |
 | POST | `/auth/register` | `RegisterPayload` → 201 `AuthResponse` (role Customer); 422 `email: duplicate` |
 | GET | `/auth/me` | → `User` |
 | POST | `/auth/logout` | → 204 |
-| POST | `/auth/change-password` | `{ current_password, new_password, confirm_password }` → `User & { access_token }` |
+| POST | `/auth/change-password` | `{ current_password, new_password, confirm_password }` → `User & { access_token }`; clears `must_change_password` |
+
+## Staff accounts (Admin only)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/staff` | `StaffMember[]` (Staff and Admin users) |
+| GET | `/staff/:id` | `StaffMember` |
+| POST | `/staff` | `StaffSavePayload { first_name, last_name, email (unique), tel, role: Staff\|Admin, branch_ids (required for Staff, ignored for Admin), is_active }` → 201 `StaffCreated { staff, temporary_password }`; the account has `must_change_password: true` |
+| PUT | `/staff/:id` | Same body. 422 `is_active: self` (turning off your own account), `role: last_admin` (no active Admin would be left) |
+| POST | `/staff/:id/reset-password` | → `StaffCreated` with a new temporary password; `must_change_password: true` |
 
 ## Catalog
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/branches` | `Branch[]` incl. `payment` (bank / PromptPay to transfer to) and `opening_hours`. Customers get open branches only (`is_active`); Staff get all |
 | GET | `/branches/:id` | Staff only. `Branch` |
-| POST | `/branches` | Staff only. JSON `BranchSavePayload`: `code` (2–10 of A–Z 0–9 -, upper-cased, unique), `name` (unique, ≤ 80), `address` (≤ 300), `tel` (9–10 digits), `map_url` (http(s) or empty), `is_active`, `payment { bank_name, account_name, account_number, promptpay_id? }` (errors as `payment.bank_name` …), `opening_hours` — exactly 7 days Monday→Sunday `{ day, is_open, open, close, breaks: [{ start, end }] }` ('HH:MM'; close after open; up to 4 breaks, each inside the hours, not overlapping; stored earliest first). Day errors come back as `opening_hours.<index>`: `time` / `order` / `break` / `overlap` / `too_many`. → 201 |
-| PUT | `/branches/:id` | Staff only. Same body. Closing the last open branch → 422 `is_active: last_active`. Past orders keep their `branch_name` |
+| POST | `/branches` | Admin only. JSON `BranchSavePayload`: `code` (2–10 of A–Z 0–9 -, upper-cased, unique), `name` (unique, ≤ 80), `address` (≤ 300), `tel` (9–10 digits), `map_url` (http(s) or empty), `is_active`, `payment { bank_name, account_name, account_number, promptpay_id? }` (errors as `payment.bank_name` …), `delivery { enabled, fee ≥ 0, free_over > 0 \| null }` (errors `delivery.fee` …), `opening_hours` — exactly 7 days Monday→Sunday `{ day, is_open, open, close, breaks: [{ start, end }] }` ('HH:MM'; close after open; up to 4 breaks, each inside the hours, not overlapping; stored earliest first). Day errors come back as `opening_hours.<index>`: `time` / `order` / `break` / `overlap` / `too_many`. → 201 |
+| PUT | `/branches/:id` | Admin only. Same body. Closing the last open branch → 422 `is_active: last_active`. Past orders keep their `branch_name` |
 | GET | `/categories` | `Category[]` |
 | GET | `/branches/:id/products` | `search` (name/SKU), `category_id`; `Product[]` (active items only) with this branch's `stock` and `in_stock` (`stock > 0`) |
 
-## Items & stock (Staff only — 403 for customers)
+## Items & stock (Staff — 403 for customers; create/edit Admin only)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/products` | Paged `ManagedProduct[]` (`stock: [{branch_id, quantity}]` for every branch). `search` (name/SKU), `category_id`, `status` (`active`\|`inactive`), `stock_status` (`out`\|`low` ≤ 10, in any branch; narrow with `branch_id`), `sort` (`name` default, `price`, `-…`) |
+| GET | `/products` | Paged `ManagedProduct[]` (`stock: [{branch_id, quantity}]` for every branch, `low_stock_at`). `search` (name/SKU), `category_id`, `status` (`active`\|`inactive`), `stock_status` (`out` = 0, `low` = 1…`low_stock_at`, in any of the user's branches; narrow with `branch_id`), `sort` (`name` default, `price`, `-…`) |
 | GET | `/products/:id` | `ManagedProduct`, 404 if unknown |
-| POST | `/products` | **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl.), `is_active`, `stock` (JSON `[{branch_id, quantity ≥ 0}]`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
-| PUT | `/products/:id` | Same body; `remove_image=1` clears the photo |
-| PATCH | `/products/:id/stock` | `{ branch_id, quantity }` — sets one branch's on-hand count (stock take / delivery) |
+| GET | `/products/stock-alerts` | `StockAlerts { out, low }` — active items out / at or below `low_stock_at` in the user's branches (nav badge) |
+| GET | `/products/:id/stock-movements` | Paged `StockMovement[]`, newest first, user's branches only; `branch_id` to narrow. Reasons: `opening`, `receive`, `count`, `order`, `cancel`, `item_form` — each with `change`, `quantity_after`, `note`, `order_id/order_number`, `by_name` |
+| POST | `/products` | Admin. **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl.), `is_active`, `low_stock_at` (integer ≥ 0, default 10), `stock` (JSON `[{branch_id, quantity ≥ 0}]`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
+| PUT | `/products/:id` | Admin. Same body; `remove_image=1` clears the photo. Stock changes are logged as `item_form` |
+| PATCH | `/products/:id/stock` | `{ branch_id, mode: 'add'\|'set', quantity, note? (≤ 200) }` — `add` = goods received (quantity > 0), `set` = stock count (new on-hand). Own branches only (403) |
+
+Every stock change (orders, cancellations, receipts, counts, item form) writes a `StockMovement`, so an item's history always adds up to its on-hand count.
 
 ## Orders
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/orders` | both | Customer: own only. `status`, `branch_id`, `search` (number / contact name), `sort` (`-created_at` default, `total`) |
-| GET | `/orders/:id` | both | 404 if not the customer's |
-| POST | `/orders` | Customer | **multipart/form-data**: `branch_id`, `contact_name`, `contact_tel`, `fulfillment` (`pickup`\|`delivery`), `delivery_address` (required for delivery), `preferred_date` (≥ today), `note`, `items` (JSON `[{product_id, quantity}]`), `slip` (file, JPG/PNG/WEBP ≤ 5 MB). Server prices items from the branch catalog; 422 `branch_id: closed` (branch not taking orders), `items: out_of_stock` / `insufficient_stock` (more than the branch has). Placing the order deducts the stock; cancelling (by the customer or Staff) returns it. → 201 `Order` in `pending_review` |
+| GET | `/orders/summary` | Staff | `OrderStatusCounts` — orders per status in the user's branches (status chips, nav badge) |
+| GET | `/orders/:id` | both | 404 if not the customer's, or outside a Staff member's branches |
+| POST | `/orders` | Customer | **multipart/form-data**: `branch_id`, `contact_name`, `contact_tel`, `fulfillment` (`pickup`\|`delivery`), `delivery_address` (required for delivery), `preferred_date` (≥ today, on a day the branch is open — else `branch_closed`), `note`, `items` (JSON `[{product_id, quantity}]`), `tax_invoice` (optional JSON `{ name, tax_id (13 digits), branch_label (default สำนักงานใหญ่), address }`, errors `tax_invoice.tax_id` …), `slip` (file, JPG/PNG/WEBP ≤ 5 MB). Server prices items from the branch catalog and sets `subtotal`, `delivery_fee` (branch `delivery.fee`, 0 for pickup or from `free_over`) and `total = subtotal + delivery_fee`; 422 `fulfillment: delivery_unavailable` (branch doesn't deliver), `branch_id: closed` (branch not taking orders), `items: out_of_stock` / `insufficient_stock` (more than the branch has). Placing the order deducts the stock; cancelling (by the customer or Staff) returns it. → 201 `Order` in `pending_review` |
 | POST | `/orders/:id/slip` | Customer | multipart `slip`; only from `payment_rejected` → `pending_review` (else 409) |
 | POST | `/orders/:id/cancel` | Customer | `{ note }`; only from `pending_review` / `payment_rejected` (else 409) |
 | PATCH | `/orders/:id/status` | Staff | `{ status, note, shipment? }`; only allowed moves (feature-spec §4), else 409; `note` required for `payment_rejected` / `cancelled` (422). `out_for_delivery` requires `shipment`: `{ method: 'store', driver_name? }` or `{ method: 'courier', carrier: thailand_post\|kex\|flash\|jt\|best\|other, carrier_name (when other), tracking_number (6–40 of A–Z 0–9 -, upper-cased) }` → stored as `order.shipment` (+ `shipped_at`), shown to the customer |
@@ -52,3 +67,15 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 | DELETE | `/orders/:id/comments/:cid` | Staff | Author only (else 403) → internal object |
 
 Every status change appends `{ status, note, created_at, created_by_name }` to `status_history`.
+
+## Notifications (customer)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/notifications` | `NotificationList { items (newest 30), unread }` — one per Staff status change on the customer's orders |
+| POST | `/notifications/read-all` | → 204 |
+| POST | `/notifications/:id/read` | → 204 |
+
+The real backend should also push the same update to the customer's LINE (LINE Messaging API, after the customer links their account) — the frontend only shows the in-app bell.
+
+## Receipts
+`/orders/:id/receipt` is a frontend page: a printable receipt / tax invoice for `confirmed` onward (not cancelled), built from the `Order` (VAT = total × 7/107) and the seller details in `constants/company.ts` (fictional; serve them from the backend and number documents server-side before go-live).

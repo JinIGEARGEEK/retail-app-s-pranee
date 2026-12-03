@@ -9,6 +9,16 @@
         <span class="shrink-0">{{ currency(item.line_total) }}</span>
       </li>
     </ul>
+    <dl v-if="deliveryFee != null && fulfillment === 'delivery'" class="mt-2 flex flex-col gap-1 border-t border-(--color-light-gray-2) pt-3 text-sm">
+      <div class="flex justify-between gap-3">
+        <dt>{{ t('orders.detail.subtotal') }}</dt>
+        <dd>{{ currency(subtotal ?? total) }}</dd>
+      </div>
+      <div class="flex justify-between gap-3" data-cy="order-delivery-fee">
+        <dt>{{ t('checkout.price.delivery') }}</dt>
+        <dd>{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
+      </div>
+    </dl>
     <div class="mt-2 flex items-baseline justify-between border-t border-(--color-light-gray-2) pt-3">
       <span class="font-medium">{{ t('cart.total') }}</span>
       <span class="text-xl font-medium text-(--color-primary)" data-cy="order-total">{{ currency(total) }}</span>
@@ -25,6 +35,10 @@ import { useI18n } from 'vue-i18n'
 defineProps<{
   items: Pick<OrderItem, 'product_id' | 'name' | 'unit' | 'unit_price' | 'quantity' | 'line_total'>[]
   total: number
+  // The saved order's breakdown; delivery orders show items + fee.
+  subtotal?: number
+  deliveryFee?: number | null
+  fulfillment?: FulfillmentMethod
 }>()
 
 const { t } = useI18n()

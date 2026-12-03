@@ -39,7 +39,8 @@
       <p class="mb-1 font-medium text-white">{{ t('global.demo.title') }}</p>
       <ul class="space-y-0.5">
         <li>{{ t('global.demo.customer') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('customer@spranee.demo')">customer@spranee.demo</button></li>
-        <li>{{ t('global.demo.staff') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('staff@spranee.demo')">staff@spranee.demo</button></li>
+        <li>{{ t('global.demo.admin') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('staff@spranee.demo')">staff@spranee.demo</button></li>
+        <li>{{ t('global.demo.branchStaff') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('bpl@spranee.demo')">bpl@spranee.demo</button></li>
         <li>{{ t('global.demo.password') }}: demo1234</li>
       </ul>
       <button type="button" class="mt-2 cursor-pointer text-white/70 underline hover:text-white" @click="onResetDemo">
@@ -100,8 +101,8 @@ const onSubmit = guard(async () => {
     userStore.setUser(response.data.user)
     success(t('global.auth.loginSuccess'))
     await navigateTo(redirectTarget.value)
-  } catch {
-    error(t('global.auth.loginFailed'))
+  } catch (err) {
+    error(getApiErrorCode(err) === 'ACCOUNT_DISABLED' ? t('global.auth.accountDisabled') : t('global.auth.loginFailed'))
   }
 })
 </script>

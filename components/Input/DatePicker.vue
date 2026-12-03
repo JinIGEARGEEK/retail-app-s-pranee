@@ -28,7 +28,7 @@
         </template>
       </UInput>
       <template #content>
-        <InputCalendar v-model="calendarValue" class="p-2" />
+        <InputCalendar v-model="calendarValue" class="p-2" :is-date-unavailable="unavailable" />
       </template>
     </UPopover>
   </InputFormField>
@@ -36,7 +36,8 @@
 
 <script setup lang="ts">
 import { parseDate } from '@internationalized/date'
-import type { CalendarDate } from '@internationalized/date'
+import type { CalendarDate, DateValue } from '@internationalized/date'
+import type { PropType } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -48,7 +49,14 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // 'YYYY-MM-DD' → true to grey a day out (e.g. a branch's closed days).
+  isDateUnavailable: {
+    type: Function as PropType<(date: string) => boolean>,
+    default: undefined,
+  },
 })
+
+const unavailable = (date: DateValue) => props.isDateUnavailable?.(date.toString()) ?? false
 
 // The default placeholder (global.input.date*Placeholder) mirrors the
 // Buddhist-era date the field shows.

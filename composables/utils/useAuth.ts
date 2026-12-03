@@ -38,8 +38,7 @@ export const useAuth = () => {
       useCartStore().clear()
       // Staff see closed branches too; the next user loads their own list.
       useBranchStore().$patch({ items: [], loaded: false })
-      // Staff see closed branches too; the next user loads their own list.
-      useBranchStore().$patch({ items: [], loaded: false })
+      useAlertsStore().reset()
       await navigateTo('/login')
     }
   }

@@ -10,7 +10,10 @@
       @click="open = !open"
     >
       <UIcon name="material-symbols:location-on" class="size-5 shrink-0 text-(--color-brand-yellow)" />
-      <span class="min-w-0 flex-1 truncate">{{ branch?.name ?? t('layout.chooseBranch') }}</span>
+      <span class="min-w-0 flex-1 truncate">
+        {{ branch?.name ?? t('layout.chooseBranch') }}
+        <span v-if="branch" class="ml-1.5 text-xs text-white/70" data-cy="branch-bar-open">{{ openStateText(branch.opening_hours) }}</span>
+      </span>
       <UIcon
         name="material-symbols:keyboard-arrow-down"
         class="size-5 shrink-0 transition-transform duration-200"
@@ -41,7 +44,7 @@
           >
             <span class="min-w-0 flex-1">
               <span class="block truncate">{{ item.name }}</span>
-              <span class="block truncate text-xs text-(--color-gray)">{{ summaryLines(item.opening_hours)[0] }} · {{ item.tel }}</span>
+              <span class="block truncate text-xs text-(--color-gray)">{{ openStateText(item.opening_hours) }} · {{ item.tel }}</span>
             </span>
             <UIcon v-if="item.id === branch?.id" name="material-symbols:check" class="size-5 shrink-0" />
           </button>
@@ -64,7 +67,7 @@
 // The customer's current branch, as a full-width strip under the header.
 // Opens a list to switch branch in place.
 const { t } = useI18n()
-const { summaryLines } = useOpeningHours()
+const { openStateText } = useOpeningHours()
 const branchStore = useBranchStore()
 const listId = useId()
 // Shared with layouts/default.vue, which dims the page under the open list

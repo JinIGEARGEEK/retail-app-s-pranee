@@ -25,6 +25,21 @@ export default {
     pickupHint: "We'll tell you when it's ready",
     delivery: 'Delivery',
     deliveryHint: 'The store will contact you about delivery',
+    deliveryFee: 'Delivery {fee}',
+    deliveryFree: 'Free delivery',
+    deliveryUnavailable: 'This branch doesn\'t deliver',
+  },
+  hours: {
+    closedDays: 'Closed on: {days}',
+  },
+  taxInvoice: {
+    toggle: 'I need a full tax invoice',
+    toggleHint: 'For businesses claiming VAT. We print it with your receipt.',
+    name: 'Company / name on invoice',
+    taxId: 'Tax ID (13 digits)',
+    branchLabel: 'Branch',
+    branchLabelPlaceholder: 'Head office, or branch no.',
+    address: 'Address on invoice',
   },
   payment: {
     instructions: 'Transfer the total to the account below, then attach the transfer slip.',
@@ -36,6 +51,9 @@ export default {
     copy: 'Copy',
     copied: 'Copied',
     amount: 'Amount to transfer',
+    qrTitle: 'Scan to pay with PromptPay',
+    qrHint: 'Open your banking app and scan. The amount is filled in.',
+    qrAlt: 'PromptPay QR code for {amount}',
   },
   slip: {
     label: 'Transfer slip',
@@ -58,6 +76,8 @@ export default {
     subtotal: 'Items ({count})',
     delivery: 'Delivery fee',
     deliveryLater: 'Store will confirm',
+    free: 'Free',
+    untilFree: 'Add {amount} more for free delivery',
     total: 'Total',
   },
   success: {

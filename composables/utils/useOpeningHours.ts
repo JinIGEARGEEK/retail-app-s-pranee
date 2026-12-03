@@ -77,6 +77,47 @@ export const groupOpeningHours = (days: BranchDayHours[]): BranchDayHours[][] =>
   return groups
 }
 
+// Monday = 1 … Sunday = 7 for a Date (JS's getDay() has Sunday = 0).
+export const isoWeekday = (date: Date) => ((date.getDay() + 6) % 7) + 1
+
+const toHHMM = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+
+// Is the branch open at all on this date-only 'YYYY-MM-DD' day?
+export const isOpenOnDate = (days: BranchDayHours[] | null | undefined, dateOnly: string): boolean => {
+  if (!days?.length) return true
+  const [y, m, d] = dateOnly.split('-').map(Number) as [number, number, number]
+  const day = days.find(x => x.day === isoWeekday(new Date(y, m - 1, d)))
+  return !!day?.is_open
+}
+
+export type OpenState =
+  | { state: 'open', until: string } // open; next change (break or closing) at `until`
+  | { state: 'break', until: string } // on a break; back at `until`
+  | { state: 'closed', nextDay: number | null, nextTime: string | null } // closed; opens next on day/time
+
+// Open, on a break, or closed at `at` (local time) — and when that changes.
+export const openStateAt = (days: BranchDayHours[] | null | undefined, at: Date = new Date()): OpenState => {
+  if (!days?.length) return { state: 'closed', nextDay: null, nextTime: null }
+  const today = isoWeekday(at)
+  const now = toHHMM(at)
+  const d = days.find(x => x.day === today)
+  if (d?.is_open && now >= d.open && now < d.close) {
+    const breaks = sortBreaks(d.breaks ?? [])
+    const current = breaks.find(b => now >= b.start && now < b.end)
+    if (current) return { state: 'break', until: current.end }
+    const nextBreak = breaks.find(b => b.start > now)
+    return { state: 'open', until: nextBreak ? nextBreak.start : d.close }
+  }
+  // Closed now: later today, else the next open day (up to a week ahead).
+  if (d?.is_open && now < d.open) return { state: 'closed', nextDay: today, nextTime: d.open }
+  for (let i = 1; i <= 7; i++) {
+    const day = ((today - 1 + i) % 7) + 1
+    const next = days.find(x => x.day === day)
+    if (next?.is_open) return { state: 'closed', nextDay: day, nextTime: next.open }
+  }
+  return { state: 'closed', nextDay: null, nextTime: null }
+}
+
 export const useOpeningHours = () => {
   const { $i18n } = useNuxtApp()
   const t = (key: string, params?: Record<string, unknown>) => ($i18n as { t: (k: string, p?: Record<string, unknown>) => string }).t(key, params ?? {})
@@ -103,5 +144,16 @@ export const useOpeningHours = () => {
     })
   }
 
-  return { dayShort, dayLong, hoursText, summaryLines }
+  // "Open now · until 17:30", "On a break · back 13:00", "Closed · opens Mon 07:30".
+  const openStateText = (days: BranchDayHours[] | null | undefined, at: Date = new Date()) => {
+    const s = openStateAt(days, at)
+    if (s.state === 'open') return t('global.openingHours.openUntil', { time: s.until })
+    if (s.state === 'break') return t('global.openingHours.breakUntil', { time: s.until })
+    if (s.nextDay == null) return t('global.openingHours.closedNow')
+    return s.nextDay === isoWeekday(at)
+      ? t('global.openingHours.opensToday', { time: s.nextTime })
+      : t('global.openingHours.opensOn', { day: dayShort(s.nextDay), time: s.nextTime })
+  }
+
+  return { dayShort, dayLong, hoursText, summaryLines, openStateText }
 }

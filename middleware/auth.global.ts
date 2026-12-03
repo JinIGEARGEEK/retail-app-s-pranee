@@ -40,4 +40,9 @@ export default defineNuxtRouteMiddleware((to) => {
   if (authenticated && !userStore.isStaff && STAFF_ONLY_PREFIXES.some(p => to.path === p || to.path.startsWith(`${p}/`))) {
     return navigateTo('/shop')
   }
+
+  // Catalog editing, branches and staff accounts are the Admin's.
+  if (authenticated && userStore.isStaff && !userStore.isAdmin && to.meta.adminOnly) {
+    return navigateTo('/orders')
+  }
 })

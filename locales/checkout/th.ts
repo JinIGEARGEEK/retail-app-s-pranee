@@ -25,6 +25,21 @@ export default {
     pickupHint: 'ร้านจะแจ้งเมื่อสินค้าพร้อม',
     delivery: 'จัดส่ง',
     deliveryHint: 'ร้านจะติดต่อเรื่องการจัดส่ง',
+    deliveryFee: 'ค่าส่ง {fee}',
+    deliveryFree: 'ส่งฟรี',
+    deliveryUnavailable: 'สาขานี้ไม่มีบริการจัดส่ง',
+  },
+  hours: {
+    closedDays: 'วันหยุด: {days}',
+  },
+  taxInvoice: {
+    toggle: 'ต้องการใบกำกับภาษีเต็มรูป',
+    toggleHint: 'สำหรับนิติบุคคลที่ต้องการเครดิตภาษีซื้อ ร้านจะออกพร้อมใบเสร็จ',
+    name: 'ชื่อบริษัท / ชื่อผู้ซื้อ',
+    taxId: 'เลขประจำตัวผู้เสียภาษี (13 หลัก)',
+    branchLabel: 'สาขา',
+    branchLabelPlaceholder: 'สำนักงานใหญ่ หรือเลขที่สาขา',
+    address: 'ที่อยู่สำหรับออกใบกำกับภาษี',
   },
   payment: {
     instructions: 'โอนเงินตามยอดรวมไปยังบัญชีด้านล่าง แล้วแนบสลิปการโอน',
@@ -36,6 +51,9 @@ export default {
     copy: 'คัดลอก',
     copied: 'คัดลอกสำเร็จ',
     amount: 'ยอดที่ต้องโอน',
+    qrTitle: 'สแกนจ่ายด้วยพร้อมเพย์',
+    qrHint: 'เปิดแอปธนาคารแล้วสแกน ยอดเงินจะขึ้นให้อัตโนมัติ',
+    qrAlt: 'คิวอาร์โค้ดพร้อมเพย์ ยอด {amount}',
   },
   slip: {
     label: 'สลิปการโอนเงิน',
@@ -57,6 +75,8 @@ export default {
     subtotal: 'ค่าสินค้า ({count} ชิ้น)',
     delivery: 'ค่าจัดส่ง',
     deliveryLater: 'ร้านแจ้งยืนยัน',
+    free: 'ฟรี',
+    untilFree: 'ซื้อเพิ่มอีก {amount} ส่งฟรี',
     total: 'ยอดรวม',
   },
   success: {

@@ -5,7 +5,23 @@
         <h2 class="text-xl font-medium">{{ t('items.heading') }}</h2>
         <p class="text-sm text-(--color-gray)">{{ t('items.description') }}</p>
       </div>
-      <ButtonPrimary icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
+      <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
+    </div>
+
+    <!-- Restock nudge: what's out or at/below its own alert level. -->
+    <div
+      v-if="alertsStore.stockAttention > 0"
+      class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border-l-4 border-(--color-brand-yellow) bg-(--color-warning-bg) px-4 py-3 text-sm"
+      data-cy="stock-alerts"
+    >
+      <UIcon name="material-symbols:warning-outline" class="size-5 shrink-0" />
+      <span class="font-medium">{{ t('items.alerts.title') }}</span>
+      <button v-if="alertsStore.stock.out" type="button" class="cursor-pointer underline-offset-2 hover:underline" data-cy="stock-alerts-out" @click="stockFilter = 'out'">
+        {{ t('items.alerts.out', { count: alertsStore.stock.out }) }}
+      </button>
+      <button v-if="alertsStore.stock.low" type="button" class="cursor-pointer underline-offset-2 hover:underline" data-cy="stock-alerts-low" @click="stockFilter = 'low'">
+        {{ t('items.alerts.low', { count: alertsStore.stock.low }) }}
+      </button>
     </div>
 
     <UCard class="mb-4" :ui="GLASS_PANEL_UI">
@@ -66,11 +82,11 @@
         <span class="ml-1 text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).unit }) }}</span>
       </template>
 
-      <template v-for="branch in branchStore.items" :key="branch.id" #[`cell-stock-${branch.id}`]="{ row }">
+      <template v-for="branch in myBranches" :key="branch.id" #[`cell-stock-${branch.id}`]="{ row }">
         <button
           type="button"
           class="inline-flex min-w-16 cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2.5 py-1 text-sm tabular-nums ring transition-colors hover:ring-(--color-primary)"
-          :class="stockChipClass(stockOf(asProduct(row), branch.id))"
+          :class="stockChipClass(asProduct(row), stockOf(asProduct(row), branch.id))"
           :aria-label="t('items.stock.adjustLabel', { name: asProduct(row).name, branch: branch.name, count: stockOf(asProduct(row), branch.id) })"
           :data-cy="`item-stock-${asProduct(row).id}-${branch.id}`"
           @click="openAdjust(asProduct(row), branch)"
@@ -81,34 +97,7 @@
       </template>
     </TableData>
 
-    <!-- Quick stock adjust for one branch -->
-    <UModal v-model:open="adjustOpen" :title="t('items.adjust.title')" :description="adjustTarget ? `${adjustTarget.product.name} · ${adjustTarget.branch.name}` : undefined">
-      <template #body>
-        <Form v-if="adjustTarget" id="stock-adjust-form" @submit="saveAdjust">
-          <div class="mb-4 flex items-center justify-between rounded-lg bg-(--color-light-gray-1) px-3.5 py-2.5 text-sm">
-            <span class="text-(--color-gray)">{{ t('items.adjust.current') }}</span>
-            <span class="font-medium tabular-nums">{{ number(stockOf(adjustTarget.product, adjustTarget.branch.id)) }} {{ adjustTarget.product.unit }}</span>
-          </div>
-          <InputText
-            v-model="adjustQuantity"
-            :label="t('items.adjust.quantity')"
-            name="quantity"
-            rules="required|stock_quantity"
-            thousands
-            size="lg"
-            autofocus
-            data-cy="stock-adjust-quantity"
-          />
-          <p class="mt-2 text-xs text-(--color-gray)">{{ t('items.adjust.hint') }}</p>
-        </Form>
-      </template>
-      <template #footer>
-        <div class="grid w-full grid-cols-2 gap-3">
-          <ButtonPrimary cancel block :label="t('items.form.cancel')" :loading-auto="false" @click="adjustOpen = false" />
-          <ButtonPrimary type="submit" form="stock-adjust-form" block :label="t('items.adjust.save')" :loading="adjusting" :loading-auto="false" data-cy="stock-adjust-save" />
-        </div>
-      </template>
-    </UModal>
+    <ItemStockAdjustModal v-model:open="adjustOpen" :product="adjustTarget?.product ?? null" :branch="adjustTarget?.branch ?? null" @saved="onAdjusted" />
   </div>
 </template>
 
@@ -125,13 +114,15 @@ useHead({ title: t('items.pageTitle') })
 
 const { currency } = useFormatter()
 const { activeBadge } = useActiveStatusBadge()
-const { success } = useNotify()
 const { notifyApiError } = useApiErrorNotifier()
 const itemsStore = useItemsStore()
 const branchStore = useBranchStore()
 const catalogStore = useCatalogStore()
+const userStore = useUserStore()
+const alertsStore = useAlertsStore()
 
-const LOW_STOCK = 10
+// Staff see and adjust their own branches' stock; Admin sees every branch.
+const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
 const number = (n: number) => n.toLocaleString('en-US')
 
 const search = useQuerySyncedRef('search', '', 400)
@@ -199,9 +190,9 @@ const categoryName = (id: number) => catalogStore.categories.find(c => c.id === 
 const categoryIcon = (id: number) => catalogStore.categories.find(c => c.id === id)?.icon
 const stockOf = (product: ManagedProduct, branchId: number) => product.stock.find(s => s.branch_id === branchId)?.quantity ?? 0
 
-const stockChipClass = (qty: number) => {
+const stockChipClass = (product: ManagedProduct, qty: number) => {
   if (qty === 0) return 'bg-(--color-danger-toast-bg) text-(--color-danger-text) ring-(--color-danger-toast)/40'
-  if (qty <= LOW_STOCK) return 'bg-(--color-warning-bg) text-(--color-black) ring-(--color-brand-yellow)'
+  if (qty <= product.low_stock_at) return 'bg-(--color-warning-bg) text-(--color-black) ring-(--color-brand-yellow)'
   return 'bg-white text-(--color-black) ring-(--color-light-gray-2)'
 }
 
@@ -217,36 +208,22 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('items.columns.item'), align: 'left', field: 'item', isSort: true },
   { label: t('items.columns.category'), align: 'left', field: 'categoryText', width: 150 },
   { label: t('items.columns.price'), align: 'right', field: 'priceText', isSort: true, width: 150 },
-  ...branchStore.items.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}`, width: 130 })),
+  ...myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}`, width: 130 })),
   { label: t('items.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 130 },
 ])
 
 // --- Stock adjust ---
 const adjustOpen = ref(false)
 const adjustTarget = ref<{ product: ManagedProduct, branch: Branch } | null>(null)
-const adjustQuantity = ref<number | string>('')
-const adjusting = ref(false)
 
 const openAdjust = (product: ManagedProduct, branch: Branch) => {
   adjustTarget.value = { product, branch }
-  adjustQuantity.value = stockOf(product, branch.id)
   adjustOpen.value = true
 }
 
-const saveAdjust = async () => {
-  if (!adjustTarget.value || adjusting.value) return
-  adjusting.value = true
-  try {
-    const { product, branch } = adjustTarget.value
-    const updated = await itemsStore.setStock(product.id, branch.id, Number(String(adjustQuantity.value).replace(/,/g, '')))
-    const index = rows.value.findIndex(r => r.id === updated.id)
-    if (index >= 0) rows.value[index] = updated
-    success(t('items.adjust.saved', { name: updated.name }))
-    adjustOpen.value = false
-  } catch (err) {
-    notifyApiError(err)
-  } finally {
-    adjusting.value = false
-  }
+const onAdjusted = (updated: ManagedProduct) => {
+  const index = rows.value.findIndex(r => r.id === updated.id)
+  if (index >= 0) rows.value[index] = updated
+  alertsStore.fetchStockAlerts().catch(() => {})
 }
 </script>

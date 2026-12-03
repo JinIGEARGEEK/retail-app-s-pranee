@@ -276,4 +276,132 @@ describe('mock API', () => {
       expect(data<Order>(await call('GET', '/orders/2')).shipment).toMatchObject({ method: 'store', driver_name: 'Truck 2', tracking_number: null })
     })
   })
+
+  describe('roles & branch scope', () => {
+    const BRANCH_STAFF = 'mock-token-3' // Staff at branch 1 only
+
+    it('limits branch staff to their branch\'s orders', async () => {
+      const mine = data<Order[]>(await call('GET', '/orders', null, BRANCH_STAFF, { per_page: '200' }))
+      expect(mine.length).toBeGreaterThan(0)
+      expect(mine.every(o => o.branch_id === 1)).toBe(true)
+      const other = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200' })).find(o => o.branch_id === 2)!
+      expect((await call('GET', `/orders/${other.id}`, null, BRANCH_STAFF)).status).toBe(404)
+      expect((await call('PATCH', `/orders/${other.id}/status`, { status: 'cancelled', note: 'x' }, BRANCH_STAFF)).status).toBe(404)
+    })
+
+    it('keeps the catalog, branches and staff accounts to Admin', async () => {
+      expect((await call('GET', '/staff', null, BRANCH_STAFF)).status).toBe(403)
+      expect((await call('POST', '/branches', {}, BRANCH_STAFF)).status).toBe(403)
+      expect((await call('PUT', '/products/1', new FormData(), BRANCH_STAFF)).status).toBe(403)
+      // …but stock at their own branch is theirs to adjust.
+      expect((await call('PATCH', '/products/1/stock', { branch_id: 1, mode: 'add', quantity: 5, note: '' }, BRANCH_STAFF)).status).toBe(200)
+      expect((await call('PATCH', '/products/1/stock', { branch_id: 2, mode: 'add', quantity: 5, note: '' }, BRANCH_STAFF)).status).toBe(403)
+    })
+
+    it('creates a staff account with a one-time password and blocks it once turned off', async () => {
+      const body = { first_name: 'Nok', last_name: 'Test', email: 'nok@example.com', tel: '0811111111', role: 'Staff', branch_ids: [2], is_active: true }
+      expect(fields(await call('POST', '/staff', { ...body, branch_ids: [] }, STAFF)).branch_ids).toEqual(['required'])
+      const created = data<StaffCreated>(await call('POST', '/staff', body, STAFF))
+      expect(created.staff.must_change_password).toBe(true)
+      const login = await call('POST', '/auth/login', { email: 'nok@example.com', password: created.temporary_password }, null)
+      expect(data<AuthResponse>(login).user.branch_ids).toEqual([2])
+      await call('PUT', `/staff/${created.staff.id}`, { ...body, is_active: false }, STAFF)
+      const blocked = await call('POST', '/auth/login', { email: 'nok@example.com', password: created.temporary_password }, null)
+      expect(blocked.status).toBe(403)
+    })
+
+    it('won\'t let an admin turn themselves off or remove the last admin', async () => {
+      const me = data<StaffMember[]>(await call('GET', '/staff', null, STAFF)).find(m => m.id === 2)!
+      expect(fields(await call('PUT', '/staff/2', { ...me, is_active: false }, STAFF)).is_active).toEqual(['self'])
+      expect(fields(await call('PUT', '/staff/2', { ...me, role: 'Staff', branch_ids: [1] }, STAFF)).role).toEqual(['last_admin'])
+    })
+
+    it('counts orders per status within the user\'s scope', async () => {
+      const all = data<OrderStatusCounts>(await call('GET', '/orders/summary', null, STAFF))
+      expect(all.pending_review).toBe(4)
+      const branch = data<OrderStatusCounts>(await call('GET', '/orders/summary', null, BRANCH_STAFF))
+      expect(Object.values(branch).reduce((a, b) => a + b, 0)).toBeLessThan(32)
+      expect((await call('GET', '/orders/summary', null, CUSTOMER)).status).toBe(403)
+    })
+  })
+
+  describe('delivery, hours and tax invoice', () => {
+    it('charges the branch delivery fee, free from its threshold', async () => {
+      const small = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere' })))
+      expect(small).toMatchObject({ subtotal: 290, delivery_fee: 150, total: 440 })
+      const big = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', items: JSON.stringify([{ product_id: 18, quantity: 3 }]) })))
+      expect(big).toMatchObject({ subtotal: 3870, delivery_fee: 0, total: 3870 })
+      const pickup = data<Order>(await call('POST', '/orders', orderForm()))
+      expect(pickup.delivery_fee).toBe(0)
+    })
+
+    it('refuses delivery where the branch doesn\'t deliver', async () => {
+      const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
+      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, fee: 0, free_over: null } }, STAFF)
+      expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x' }))).fulfillment).toEqual(['delivery_unavailable'])
+    })
+
+    it('refuses a pickup date the branch is closed', async () => {
+      // Branch 1 is closed on Sundays.
+      const d = new Date()
+      d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7))
+      const sunday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      expect(fields(await call('POST', '/orders', orderForm({ preferred_date: sunday }))).preferred_date).toEqual(['branch_closed'])
+    })
+
+    it('keeps a valid tax invoice request and rejects a bad tax ID', async () => {
+      const invoice = { name: 'ACME Co., Ltd.', tax_id: '0105550001232', branch_label: '', address: '1 Road' }
+      const order = data<Order>(await call('POST', '/orders', orderForm({ tax_invoice: JSON.stringify(invoice) })))
+      expect(order.tax_invoice).toMatchObject({ name: 'ACME Co., Ltd.', branch_label: 'สำนักงานใหญ่' })
+      expect(fields(await call('POST', '/orders', orderForm({ tax_invoice: JSON.stringify({ ...invoice, tax_id: '123' }) })))['tax_invoice.tax_id']).toEqual(['invalid'])
+    })
+  })
+
+  describe('stock history', () => {
+    const movements = async (productId: number, branchId: number) =>
+      data<StockMovement[]>(await call('GET', `/products/${productId}/stock-movements`, null, STAFF, { branch_id: String(branchId), per_page: '200' }))
+
+    it('adds up: every product\'s history ends at its on-hand count', async () => {
+      const products = data<ManagedProduct[]>(await call('GET', '/products', null, STAFF, { per_page: '200' }))
+      for (const p of products) {
+        for (const s of p.stock) {
+          const rows = await movements(p.id, s.branch_id)
+          expect(rows[0]?.quantity_after ?? 0, `${p.sku}@${s.branch_id}`).toBe(s.quantity)
+          expect(rows.reduce((t, r) => t + r.change, 0)).toBe(s.quantity)
+        }
+      }
+    })
+
+    it('records orders, cancellations, deliveries received and counts', async () => {
+      const order = data<Order>(await call('POST', '/orders', orderForm()))
+      expect((await movements(1, 1))[0]).toMatchObject({ reason: 'order', change: -2, order_id: order.id })
+      await call('POST', `/orders/${order.id}/cancel`, { note: '' })
+      expect((await movements(1, 1))[0]).toMatchObject({ reason: 'cancel', change: 2 })
+      await call('PATCH', '/products/1/stock', { branch_id: 1, mode: 'add', quantity: 10, note: 'PO-1' }, STAFF)
+      const received = (await movements(1, 1))[0]!
+      expect(received).toMatchObject({ reason: 'receive', change: 10, note: 'PO-1' })
+      await call('PATCH', '/products/1/stock', { branch_id: 1, mode: 'set', quantity: 5, note: '' }, STAFF)
+      expect((await movements(1, 1))[0]).toMatchObject({ reason: 'count', change: 5 - received.quantity_after, quantity_after: 5 })
+    })
+
+    it('alerts on items out or at/below their own low-stock level', async () => {
+      const alerts = data<StockAlerts>(await call('GET', '/products/stock-alerts', null, STAFF))
+      expect(alerts.out).toBeGreaterThan(0)
+      const low = data<ManagedProduct[]>(await call('GET', '/products', null, STAFF, { stock_status: 'low', per_page: '200' }))
+      expect(low.every(p => p.stock.some(s => s.quantity > 0 && s.quantity <= p.low_stock_at))).toBe(true)
+    })
+  })
+
+  describe('notifications', () => {
+    it('tells the customer when staff move their order, and marks them read', async () => {
+      const before = data<NotificationList>(await call('GET', '/notifications'))
+      const order = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { status: 'confirmed' }))[0]!
+      await call('PATCH', `/orders/${order.id}/status`, { status: 'preparing', note: '' }, STAFF)
+      const after = data<NotificationList>(await call('GET', '/notifications'))
+      expect(after.unread).toBeGreaterThan(before.unread)
+      expect(after.items[0]).toMatchObject({ order_id: order.id, status: 'preparing', read_at: null })
+      await call('POST', '/notifications/read-all')
+      expect(data<NotificationList>(await call('GET', '/notifications')).unread).toBe(0)
+    })
+  })
 })

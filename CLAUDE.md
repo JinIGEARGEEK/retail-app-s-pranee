@@ -9,7 +9,7 @@ The foundation (config, plugins, auth, layout shell, inputs, table, shared compo
 ## Read These First
 
 - **`biz_spec/`** — `feature-spec.md` (requirements, roles, order status table, open questions), `user-story.md`, `api-system-spec.md` (backend contract), `design-system.md` + `ux-ui-guidelines/` (UI conventions inherited from the Sales System).
-- **Demo API (`mocks/`)** — no backend exists yet. When `runtimeConfig.public.MOCK_API` is on (default when `API_URL` is unset), `plugins/axios.ts` swaps in `mocks/adapter.ts`, which answers every call in the browser from `mocks/db.ts` (seeded, persisted in localStorage). `mocks/handlers.ts` implements `api-system-spec.md` exactly — change both together. Demo logins: `customer@spranee.demo` / `staff@spranee.demo`, password `demo1234`. The seed has 4 orders in every status (one of each for the demo customer, the rest for fictional customers ids 10–12), built in `seed()` from `PLAN`; bump `VERSION` in `mocks/db.ts` when the seed changes (browsers reseed), or add a migration in `db()` to keep their data. All seed data (bank accounts, people, prices) is fictional.
+- **Demo API (`mocks/`)** — no backend exists yet. When `runtimeConfig.public.MOCK_API` is on (default when `API_URL` is unset), `plugins/axios.ts` swaps in `mocks/adapter.ts`, which answers every call in the browser from `mocks/db.ts` (seeded, persisted in localStorage). `mocks/handlers.ts` implements `api-system-spec.md` exactly — change both together. Demo logins (password `demo1234`): `customer@spranee.demo` (Customer), `staff@spranee.demo` (Admin), `bpl@spranee.demo` (Staff at สาขาบ้านพลับ only). The seed has 4 orders in every status (one of each for the demo customer, the rest for fictional customers ids 10–12), built in `seed()` from `PLAN`; bump `VERSION` in `mocks/db.ts` when the seed changes (browsers reseed), or add a migration in `db()` to keep their data. All seed data (bank accounts, people, prices) is fictional.
 - **Tests** — read `tests/<Path>/<Name>.nuxt.spec.ts` before changing covered code. Specs boot the real Nuxt app (`@nuxt/test-utils` 4); mock `$api` by wrapping `useNuxtApp` in a Proxy, never replacing it. Builders: `tests/factories.ts`. The mock API has its own spec (`tests/mocks/handlers.nuxt.spec.ts`). E2E (`e2e/*.e2e.ts`) drives the production build in demo mode through the whole flow (customer orders → staff confirms → customer sees it); locate by `data-cy` or label.
 
 ## Tech Stack
@@ -33,34 +33,42 @@ pages/
 ├── checkout/success.vue    #    Order placed → track / order more
 ├── items/index.vue, new.vue, [id].vue   # Staff: items, prices, per-branch stock
 ├── branches/index.vue, new.vue, [id].vue   # Staff: branches, weekly hours, payment account, open/closed
-└── orders/index.vue, [id].vue   # 4. Tracking (Customer) / order management (Staff)
+├── orders/index.vue, [id]/index.vue   # 4. Tracking (Customer) / order management (Staff)
+├── orders/[id]/receipt.vue  #    Printable receipt / tax invoice (confirmed onward)
+└── staff/index.vue          # Admin: staff accounts (role, branches, one-time password)
 components/
-├── Layout/                 # BranchBar (switch branch under the header), LangMenu
+├── Layout/                 # BranchBar (switch branch under the header), LangMenu, NotificationBell (customer)
 ├── Shop/                   # ProductCard, ProductImage, QuantityStepper, CartPanel, CartSlideover
-├── Item/                   # Form (create/edit item), PhotoUpload
+├── Item/                   # Form (create/edit item), PhotoUpload, StockAdjustModal (receive/count), StockHistory
 ├── Branch/                 # Form (create/edit branch), HoursEditor (per-day open/close/breaks)
 ├── FormStickyHeader.vue    # edit-page header: back, title, Cancel/Save (sticky on desktop, bottom bar on phones)
-├── Order/                  # StatusTracker, StatusBadge, ItemsList, PaymentAccount, SlipUpload, SlipView
+├── Order/                  # StatusTracker, StatusBadge, ItemsList, PaymentAccount, PromptPayQr, SlipUpload, SlipView, InternalPanel
 └── Auth/ Button/ Container/ Input/ Table/ …   # shared building blocks (from Sales System)
-stores/                     # user, branch (selected branch, persisted), catalog, cart (persisted), orders, items (staff)
-composables/utils/          # useOrderStatus (status rules/labels/colours), useSlipFile, useAPI, useNotify,
+stores/                     # user, branch (selected branch, persisted), catalog, cart (persisted), orders, items (staff),
+                            # alerts (nav badges / bell, polled by the layout), staff (admin)
+composables/utils/          # useOrderStatus (status rules/labels/colours), useDeliveryFee, promptpay, useReorder,
+                            # useOpeningHours, useShipment, useSlipFile, useAPI, useNotify,
                             # useFormatter, useDateOnly, useServerListPage, useQuerySynced*, …
 interfaces/                 # auth.d.ts (User, Role), shop.d.ts (Branch, Product, CartLine, Order, …)
 mocks/                      # demo API: adapter.ts, handlers.ts, db.ts — delete once the real API is live
-constants/roles.ts          # CUSTOMER_ONLY_PATHS (Staff → /orders), STAFF_ONLY_PREFIXES /items, /branches (Customers → /shop)
-middleware/auth.global.ts   # auth guard, forced password change, staff redirect
+constants/roles.ts          # isStaffRole, CUSTOMER_ONLY_PATHS (Staff → /orders), STAFF_ONLY_PREFIXES (Customers → /shop)
+constants/company.ts        # seller details printed on receipts (FICTIONAL placeholders)
+middleware/auth.global.ts   # auth guard, forced password change, staff redirect, `adminOnly` page meta
 locales/                    # en.ts / th.ts + global, layout, branches, shop, cart, checkout, orders
 ```
 
 ## Domain Rules
 
+- **Roles**: Customer; Staff (orders + stock of `user.branch_ids` only); Admin (all branches + catalog create/edit, branches, staff accounts). `userStore.isStaff` is true for both back-office roles, `isAdmin` for Admin, `canAccessBranch(id)` for scope. Admin pages set `definePageMeta({ adminOnly: true })`. The server scopes everything; the UI only hides.
 - **Order status** moves only through `composables/utils/useOrderStatus.ts` (`staffNextStatuses`, `statusRequiresNote`, `customerCanCancel`, `customerCanReuploadSlip`, `orderTrackerSteps`). Labels come from `global.status.order.*` via `orderStatusLabel`; never print the raw value.
 - **Cart belongs to one branch** (`cartStore.branchId`). Adding from another branch starts a new cart; the branch picker confirms before switching with items in the cart. Checkout uses the cart's branch, not the header's.
-- **Stock is per branch** (`/products` staff API, `stores/items.ts`). The shop only sells active items; a customer can't put more in the cart than the branch has (`lineLimit` in `stores/cart.ts`, the stepper's `max`), and the shop refreshes cart snapshots via `cartStore.syncProducts`. Placing an order deducts stock (422 `items: ['insufficient_stock']` if short); a cancelled order gives it back. Low stock = ≤ 10.
+- **Stock is per branch** (`/products` staff API, `stores/items.ts`). The shop only sells active items; a customer can't put more in the cart than the branch has (`lineLimit` in `stores/cart.ts`, the stepper's `max`), and the shop refreshes cart snapshots via `cartStore.syncProducts`. Placing an order deducts stock (422 `items: ['insufficient_stock']` if short); a cancelled order gives it back. Every change is a `StockMovement` (history on the item page); staff adjust stock as *goods received* (add) or *stock count* (set). Low stock = at or below the item's own `low_stock_at`; `/products/stock-alerts` feeds the nav badge.
 - **Branches** can be closed (`is_active: false`): customers don't see them and can't order there (422 `branch_id: ['closed']`); Staff still do, and at least one must stay open. Opening hours are `opening_hours`: 7 days, Monday (1) first, each `{ is_open, open, close, breaks: [{ start, end }] }` (up to `MAX_BREAKS` = 4, inside opening hours, not overlapping) — validate with `openingDayProblem` and display with `useOpeningHours().summaryLines` (`composables/utils/useOpeningHours.ts`), never hand-format. Logout clears the cached branch list (staff see closed ones).
-- **Prices are VAT-inclusive** shelf prices. The server re-prices the order; the client total is a preview.
+- **Prices are VAT-inclusive** shelf prices. The server re-prices the order; the client total is a preview. Delivery costs the branch's `delivery.fee`, free from `delivery.free_over` — always via `deliveryFeeFor()` (the mock uses the same function); orders carry `subtotal`, `delivery_fee`, `total`.
+- **Checkout** shows a PromptPay QR with the amount (`promptPayPayload` + `uqr`) when the branch has a PromptPay ID, greys out the branch's closed days (422 `preferred_date: ['branch_closed']`), and can request a full tax invoice (`order.tax_invoice`). The receipt page backs VAT out of the total (7/107).
+- **Notifications**: every staff status change notifies the customer (bell in the header, `/notifications`); a real backend also sends it to LINE. Staff get a nav badge for orders waiting on payment check plus a toast when new ones arrive (30 s poll).
 - **Slip files**: `useSlipFile.ts` (JPG/PNG/WEBP ≤ 5 MB) must match the API. POST `/orders` and `/orders/:id/slip` are multipart (`ordersStore.create` / `uploadSlip`).
-- Order detail polls every 20 s while the order isn't completed/cancelled.
+- Order detail polls every 20 s while the order isn't completed/cancelled. Customers can *order again* (`useReorder`: today's prices, capped to stock, unavailable items skipped).
 - **Staff order page**: one action row (`staff-status-panel`) — the normal next step is one click; reject/cancel ask for a reason; *out for delivery* asks how it ships (`useShipment.ts`: store vehicle, or carrier + tracking number → `order.shipment`, visible to the customer). The **Team** panel (`Order/InternalPanel.vue`) holds a pinned internal note and team comments from `/orders/:id/internal` — staff-only data that is never part of `Order`.
 
 ## Key Conventions

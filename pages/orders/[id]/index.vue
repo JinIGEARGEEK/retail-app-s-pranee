@@ -6,7 +6,37 @@
     <template v-else>
       <PageHeader :title="order.number" :subtitle="t('orders.detail.placedAt', { at: dateTimeFormat(order.created_at) })" @back="goBack">
         <OrderStatusBadge :status="order.status" size="lg" />
+        <UBadge
+          v-if="isStaff && placedOutsideHours"
+          color="neutral"
+          variant="subtle"
+          icon="material-symbols:bedtime-outline"
+          :label="t('orders.detail.outsideHours')"
+          data-cy="order-outside-hours"
+        />
         <template #actions>
+          <UButton
+            v-if="orderHasReceipt(order.status)"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="rounded-lg"
+            icon="material-symbols:receipt-long-outline"
+            :label="t('orders.detail.receipt')"
+            :to="`/orders/${order.id}/receipt`"
+            data-cy="order-receipt"
+          />
+          <ButtonPrimary
+            v-if="!isStaff"
+            outline
+            small
+            icon="material-symbols:replay"
+            :label="t('orders.detail.reorder')"
+            :loading="reordering"
+            :loading-auto="false"
+            data-cy="order-reorder"
+            @click="onReorder"
+          />
           <ButtonPrimary
             v-if="!isStaff && customerCanCancel(order.status)"
             outline
@@ -212,7 +242,7 @@
             <p class="text-xs text-(--color-gray)">{{ t('orders.detail.reuploadDescription') }}</p>
           </template>
           <div class="grid gap-4 md:grid-cols-2">
-            <OrderPaymentAccount v-if="branch" :account="branch.payment" />
+            <OrderPaymentAccount v-if="branch" :account="branch.payment" :amount="order.total" />
             <div class="flex flex-col gap-3">
               <OrderSlipUpload v-model="newSlip" :error="newSlipError" @update:model-value="newSlipError = ''" @invalid="newSlipError = $event" />
               <ButtonPrimary :label="t('orders.detail.reuploadSubmit')" :disabled="!newSlip" :loading="reuploading" :loading-auto="false" data-cy="reupload-submit" @click="onReupload" />
@@ -225,7 +255,7 @@
             <template #header>
               <p class="font-medium">{{ t('orders.detail.items') }}</p>
             </template>
-            <OrderItemsList :items="order.items" :total="order.total" />
+            <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :fulfillment="order.fulfillment" />
           </UCard>
 
           <div class="flex flex-col gap-4">
@@ -276,6 +306,13 @@
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.contact') }}</dt>
                   <dd>{{ order.contact_name }} · <a :href="`tel:${order.contact_tel}`" class="text-(--color-primary)">{{ phoneFormat(order.contact_tel) }}</a></dd>
                 </div>
+                <div v-if="order.tax_invoice" data-cy="order-tax-invoice">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.taxInvoice') }}</dt>
+                  <dd>
+                    {{ order.tax_invoice.name }} ({{ order.tax_invoice.branch_label }})
+                    <p class="text-xs text-(--color-dark-gray)">{{ order.tax_invoice.tax_id }}</p>
+                  </dd>
+                </div>
                 <div v-if="order.note">
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.note') }}</dt>
                   <dd class="whitespace-pre-line">{{ order.note }}</dd>
@@ -317,6 +354,15 @@
         :cancel-label="t('orders.detail.cancelKeep')"
         @confirm="onCancel"
       />
+      <ConfirmDeleteModal
+        v-model:open="reorderConfirmOpen"
+        :title="t('orders.detail.reorderReplaceTitle')"
+        :body="t('orders.detail.reorderReplaceBody', { branch: order.branch_name })"
+        :confirm-label="t('orders.detail.reorderReplaceConfirm')"
+        :cancel-label="t('orders.detail.reorderKeep')"
+        confirm-color="primary"
+        @confirm="runReorder"
+      />
     </template>
   </div>
 </template>
@@ -324,6 +370,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
+import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
+import { openStateAt } from '~/composables/utils/useOpeningHours'
 
 // Order tracking: progress, details and slip for the customer; Staff also
 // verify the slip and move the order through its statuses here.
@@ -350,6 +398,9 @@ const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.inclu
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
 const nextStatuses = computed(() => (order.value ? staffNextStatuses(order.value) : []))
+// Staff: an order that came in while the branch was closed or on a break.
+const placedOutsideHours = computed(() => !!order.value && !!branch.value
+  && openStateAt(branch.value.opening_hours, order.value.created_at).state !== 'open')
 
 const load = async (silent = false) => {
   if (!silent) loading.value = true
@@ -484,6 +535,42 @@ const onReupload = async () => {
     else notifyApiError(err)
   } finally {
     reuploading.value = false
+  }
+}
+
+// ── Customer: order again ─────────────────────────────────────────────
+const { reorder, replacesCart } = useReorder()
+const cartStore = useCartStore()
+const reordering = ref(false)
+const reorderConfirmOpen = ref(false)
+const onReorder = () => {
+  if (!order.value) return
+  if (replacesCart(order.value.branch_id)) reorderConfirmOpen.value = true
+  else runReorder()
+}
+const runReorder = async () => {
+  if (!order.value || reordering.value) return
+  reorderConfirmOpen.value = false
+  reordering.value = true
+  try {
+    const result = await reorder(order.value)
+    if (result === false) {
+      error(t('orders.detail.reorderBranchClosed'))
+      return
+    }
+    if (!result.added) {
+      error(t('orders.detail.reorderNothing'))
+      return
+    }
+    const partial = result.skipped || result.capped
+    success(t('orders.detail.reorderAdded', { count: result.added }), undefined,
+      partial ? { description: t('orders.detail.reorderPartial', { skipped: result.skipped, capped: result.capped }) } : {})
+    await navigateTo('/shop')
+    cartStore.drawerOpen = true
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    reordering.value = false
   }
 }
 

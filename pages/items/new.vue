@@ -9,6 +9,6 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-definePageMeta({ hideTabBar: true })
+definePageMeta({ hideTabBar: true, adminOnly: true })
 useHead({ title: t('items.form.newTitle') })
 </script>

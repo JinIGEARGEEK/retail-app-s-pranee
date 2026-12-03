@@ -8,6 +8,26 @@
       <ButtonPrimary v-if="!isStaff" icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
     </div>
 
+    <!-- Staff: what's waiting at each step; a chip filters the list. -->
+    <div v-if="isStaff" class="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" data-cy="orders-status-chips">
+      <button
+        v-for="status in WORK_STATUSES"
+        :key="status"
+        type="button"
+        class="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm ring transition-colors"
+        :class="statusFilter === status ? 'bg-(--color-primary) text-white ring-(--color-primary)' : 'bg-white text-(--color-black) ring-(--color-light-gray-2) hover:ring-(--color-primary)'"
+        :aria-pressed="statusFilter === status"
+        :data-cy="`orders-chip-${status}`"
+        @click="statusFilter = statusFilter === status ? 'all' : status"
+      >
+        {{ orderStatusLabel(status) }}
+        <span
+          class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none tabular-nums"
+          :class="statusFilter === status ? 'bg-white/20 text-white' : (status === 'pending_review' && counts[status] ? 'bg-(--color-brand-orange) text-white' : 'bg-(--color-light-gray-1) text-(--color-dark-gray)')"
+        >{{ counts[status] ?? 0 }}</span>
+      </button>
+    </div>
+
     <UCard class="mb-4" :ui="GLASS_PANEL_UI">
       <div class="flex flex-col gap-3 sm:flex-row">
         <InputText
@@ -52,6 +72,7 @@
 import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import { GLASS_PANEL_UI } from '~/constants/ui'
+import { orderStatusLabel } from '~/composables/utils/useOrderStatus'
 
 // Step 4 (tracking): the customer's own orders, or every order for Staff.
 const { t } = useI18n()
@@ -61,7 +82,13 @@ useHead({ title: t('orders.index.pageTitle') })
 const { currency, dateTimeFormat } = useFormatter()
 const { statusOptions, statusBadge } = useOrderStatus()
 const { notifyApiError } = useApiErrorNotifier()
-const { isStaff } = storeToRefs(useUserStore())
+const userStore = useUserStore()
+const { isStaff } = storeToRefs(userStore)
+const alertsStore = useAlertsStore()
+const counts = computed(() => alertsStore.orderCounts)
+
+// The steps that still need someone to act.
+const WORK_STATUSES: OrderStatus[] = ['pending_review', 'payment_rejected', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery']
 const ordersStore = useOrdersStore()
 const branchStore = useBranchStore()
 
@@ -77,7 +104,7 @@ const { hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
 const statusFilterOptions = computed(() => [{ label: t('orders.index.allStatuses'), value: 'all' }, ...statusOptions()])
 const branchFilterOptions = computed(() => [
   { label: t('orders.index.allBranches'), value: 'all' },
-  ...branchStore.items.map(b => ({ label: b.name, value: String(b.id) })),
+  ...branchStore.items.filter(b => userStore.canAccessBranch(b.id)).map(b => ({ label: b.name, value: String(b.id) })),
 ])
 
 const SORT_FIELD_MAP: Record<string, string> = { createdAt: 'created_at', totalText: 'total' }
@@ -106,7 +133,10 @@ const {
 
 onMounted(() => {
   fetch()
-  if (isStaff.value) branchStore.ensureLoaded().catch(notifyApiError)
+  if (isStaff.value) {
+    branchStore.ensureLoaded().catch(notifyApiError)
+    alertsStore.fetchOrderCounts().catch(() => {})
+  }
 })
 watch(search, () => refetchDebounced())
 watch([statusFilter, branchFilter], () => refetchFromStart())

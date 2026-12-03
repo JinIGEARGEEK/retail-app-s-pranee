@@ -22,6 +22,7 @@ const productForm = (payload: ProductSavePayload, image: File | null, removeImag
   form.append('unit', payload.unit)
   form.append('price', String(payload.price))
   form.append('is_active', payload.is_active ? 'true' : 'false')
+  form.append('low_stock_at', String(payload.low_stock_at))
   form.append('stock', JSON.stringify(payload.stock))
   if (image) form.append('image', image)
   else if (removeImage) form.append('remove_image', '1')
@@ -54,11 +55,17 @@ export const useItemsStore = defineStore('items', {
       const response = await $api.put<ApiResponse<ApiManagedProduct>>(`/products/${id}`, productForm(payload, image, removeImage))
       return parseProduct(response.data.data)
     },
-    // Sets one branch's on-hand count (a stock take / delivery received).
-    async setStock (id: number, branchId: number, quantity: number): Promise<ManagedProduct> {
+    // One branch's stock: mode 'set' is a stock count (the new on-hand
+    // number), 'add' is goods received. Both land in the item's history.
+    async adjustStock (id: number, payload: StockAdjustPayload): Promise<ManagedProduct> {
       const { $api } = useNuxtApp()
-      const response = await $api.patch<ApiResponse<ApiManagedProduct>>(`/products/${id}/stock`, { branch_id: branchId, quantity })
+      const response = await $api.patch<ApiResponse<ApiManagedProduct>>(`/products/${id}/stock`, payload)
       return parseProduct(response.data.data)
+    },
+    async fetchMovements (id: number, params?: Record<string, unknown>) {
+      const { $api } = useNuxtApp()
+      const response = await $api.get<ApiResponse<StockMovement[]>>(`/products/${id}/stock-movements`, { params })
+      return { items: response.data.data, total: response.data.total, totalPage: response.data.total_page }
     },
   },
 })

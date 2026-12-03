@@ -3,7 +3,9 @@
 // message, fields } }` errors, 401/403/404/422 where a real backend would.
 import { db, save } from './db'
 import type { MockOrder, MockProduct, MockUser } from './db'
-import { openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
+import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
+import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
+import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
 
@@ -117,15 +119,34 @@ const stockRow = (branchId: number, productId: number) => {
   return row
 }
 
+// Every stock change goes through here so the item's history adds up.
+const moveStock = (
+  branchId: number, productId: number, change: number, reason: StockMovementReason,
+  by: string, extra: { note?: string, order?: MockOrder } = {},
+) => {
+  const row = stockRow(branchId, productId)
+  if (change === 0 && reason !== 'count') return
+  row.quantity += change
+  const movements = db().stock_movements
+  movements.push({
+    id: Math.max(0, ...movements.map(x => x.id)) + 1,
+    product_id: productId, branch_id: branchId, change, quantity_after: row.quantity, reason,
+    note: extra.note ?? '', order_id: extra.order?.id ?? null, order_number: extra.order?.number ?? null,
+    created_at: new Date().toISOString(), by_name: by,
+  })
+}
+const setStock = (branchId: number, productId: number, quantity: number, reason: StockMovementReason, by: string, note = '') =>
+  moveStock(branchId, productId, quantity - stockRow(branchId, productId).quantity, reason, by, { note })
+
 // Gives an order's quantities back to its branch (it was cancelled).
-const releaseStock = (order: MockOrder) => {
-  for (const item of order.items) stockRow(order.branch_id, item.product_id).quantity += item.quantity
+const releaseStock = (order: MockOrder, by: string) => {
+  for (const item of order.items) moveStock(order.branch_id, item.product_id, item.quantity, 'cancel', by, { order })
 }
 
 // What the shop sees at one branch: on-sale products with their stock.
 const productsForBranch = (branchId: number): Product[] => db().products
   .filter(p => p.is_active)
-  .map(({ is_active: _a, created_at: _c, updated_at: _u, ...p }) => {
+  .map(({ is_active: _a, created_at: _c, updated_at: _u, low_stock_at: _l, ...p }) => {
     const stock = stockRow(branchId, p.id).quantity
     return { ...p, stock, in_stock: stock > 0 }
   })
@@ -135,7 +156,18 @@ const toManaged = (p: MockProduct) => ({
   stock: db().branches.map(b => ({ branch_id: b.id, quantity: stockRow(b.id, p.id).quantity })),
 })
 
-const LOW_STOCK = 10
+const isLow = (p: MockProduct, quantity: number) => quantity > 0 && quantity <= p.low_stock_at
+
+// Staff → items: what needs restocking at the branches this user covers.
+const stockAlerts = (user: MockUser): StockAlerts => {
+  const alerts: StockAlerts = { out: 0, low: 0 }
+  for (const p of db().products.filter(x => x.is_active)) {
+    const quantities = scopedBranches(user).map(b => stockRow(b.id, p.id).quantity)
+    if (quantities.some(q => q === 0)) alerts.out++
+    else if (quantities.some(q => isLow(p, q))) alerts.low++
+  }
+  return alerts
+}
 
 // Validates the item form (multipart). Returns field errors and the parsed values.
 const parseProductForm = (body: unknown, existing?: MockProduct) => {
@@ -147,6 +179,8 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   const categoryId = Number(field(body, 'category_id'))
   const price = Number(field(body, 'price'))
   const isActive = field(body, 'is_active') !== 'false' && field(body, 'is_active') !== '0'
+  const lowAtRaw = field(body, 'low_stock_at').trim()
+  const lowStockAt = lowAtRaw ? Number(lowAtRaw) : (existing?.low_stock_at ?? 10)
   let stock: { branch_id: number, quantity: number }[] = []
   try {
     stock = JSON.parse(field(body, 'stock') || '[]')
@@ -167,12 +201,13 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   for (const row of stock) {
     if (!db().branches.some(b => b.id === row.branch_id) || !Number.isInteger(row.quantity) || row.quantity < 0) errors.stock = ['invalid']
   }
+  if (!Number.isInteger(lowStockAt) || lowStockAt < 0) errors.low_stock_at = ['invalid']
   const image = body instanceof FormData ? body.get('image') : null
   if (image instanceof File && image.size > 0 && slipError(image)) errors.image = ['invalid_file']
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, is_active: isActive },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, is_active: isActive, low_stock_at: lowStockAt },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -185,6 +220,7 @@ const BRANCH_CODE = /^[A-Z0-9-]{2,10}$/
 const parseBranchForm = (body: unknown, existing?: Branch) => {
   const raw = (body ?? {}) as Record<string, unknown>
   const pay = (raw.payment ?? {}) as Record<string, unknown>
+  const delivery = (raw.delivery ?? {}) as Record<string, unknown>
   const text = (v: unknown) => (v == null ? '' : String(v).trim())
   const values = {
     code: text(raw.code).toUpperCase(),
@@ -205,6 +241,11 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
       account_name: text(pay.account_name),
       account_number: text(pay.account_number),
       promptpay_id: text(pay.promptpay_id) || null,
+    },
+    delivery: {
+      enabled: delivery.enabled !== false && delivery.enabled !== 'false',
+      fee: Number(delivery.fee ?? 0),
+      free_over: delivery.free_over == null || delivery.free_over === '' ? null : Number(delivery.free_over),
     },
   }
   const errors: Record<string, string[]> = {}
@@ -227,12 +268,84 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   for (const key of ['bank_name', 'account_name', 'account_number'] as const) {
     if (!values.payment[key]) errors[`payment.${key}`] = ['required']
   }
+  if (!Number.isFinite(values.delivery.fee) || values.delivery.fee < 0) errors['delivery.fee'] = ['invalid']
+  if (values.delivery.free_over != null && (!Number.isFinite(values.delivery.free_over) || values.delivery.free_over <= 0)) errors['delivery.free_over'] = ['invalid']
   // Customers need somewhere to order from.
   if (existing?.is_active && !values.is_active && !others.some(b => b.is_active)) errors.is_active = ['last_active']
   return { errors, values }
 }
 
-const staffOnly = (user: MockUser) => (user.role === 'Staff' ? null : fail(403, 'FORBIDDEN', 'Only staff can manage items'))
+// Staff work the branches they're assigned to; Admin works all of them and
+// alone manages the catalog, branches and staff accounts.
+const staffOnly = (user: MockUser) => (isStaffRole(user.role) ? null : fail(403, 'FORBIDDEN', 'Staff only'))
+const adminOnly = (user: MockUser) => (user.role === 'Admin' ? null : fail(403, 'FORBIDDEN', 'Admin only'))
+const canAccessBranch = (user: MockUser, branchId: number) =>
+  user.role === 'Admin' || (user.role === 'Staff' && user.branch_ids.includes(branchId))
+const scopedBranches = (user: MockUser) => db().branches.filter(b => canAccessBranch(user, b.id))
+
+// One unread line in the customer's bell per staff update.
+const notifyCustomer = (order: MockOrder, status: OrderStatus, note: string) => {
+  const list = db().notifications
+  list.push({
+    id: Math.max(0, ...list.map(n => n.id)) + 1, user_id: order.customer_id, order_id: order.id, order_number: order.number,
+    status, note, created_at: new Date().toISOString(), read_at: null,
+  })
+}
+
+const toStaff = (u: MockUser): StaffMember => ({
+  id: u.id, first_name: u.first_name, last_name: u.last_name, email: u.email, tel: u.tel,
+  role: u.role as StaffMember['role'], branch_ids: u.branch_ids, is_active: u.is_active,
+  must_change_password: u.must_change_password, created_at: u.created_at,
+})
+
+const parseStaffForm = (body: unknown, existing?: MockUser) => {
+  const raw = (body ?? {}) as Record<string, unknown>
+  const text = (v: unknown) => (v == null ? '' : String(v).trim())
+  const values = {
+    first_name: text(raw.first_name),
+    last_name: text(raw.last_name),
+    email: text(raw.email).toLowerCase(),
+    tel: text(raw.tel).replace(/\D/g, ''),
+    role: text(raw.role) as StaffMember['role'],
+    branch_ids: (Array.isArray(raw.branch_ids) ? raw.branch_ids : []).map(Number),
+    is_active: raw.is_active !== false && raw.is_active !== 'false',
+  }
+  const errors: Record<string, string[]> = {}
+  if (!values.first_name) errors.first_name = ['required']
+  if (!values.last_name) errors.last_name = ['required']
+  if (!values.email) errors.email = ['required']
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = ['invalid']
+  else if (db().users.some(u => u.id !== existing?.id && u.email.toLowerCase() === values.email)) errors.email = ['duplicate']
+  if (!values.tel) errors.tel = ['required']
+  else if (values.tel.length < 9 || values.tel.length > 10) errors.tel = ['invalid']
+  if (!['Staff', 'Admin'].includes(values.role)) errors.role = ['not_an_option']
+  if (values.branch_ids.some(id => !db().branches.some(b => b.id === id))) errors.branch_ids = ['invalid']
+  else if (values.role === 'Staff' && !values.branch_ids.length) errors.branch_ids = ['required']
+  if (values.role === 'Admin') values.branch_ids = []
+  return { errors, values }
+}
+
+const tempPassword = () => `SP-${Math.random().toString(36).slice(2, 6).toUpperCase()}${Math.floor(1000 + Math.random() * 9000)}`
+
+const TAX_ID = /^\d{13}$/
+const parseTaxInvoice = (raw: unknown): { value: TaxInvoiceRequest | null, errors: Record<string, string[]> } => {
+  if (raw == null || raw === '') return { value: null, errors: {} }
+  let data: Record<string, unknown>
+  try {
+    data = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Record<string, unknown>
+  } catch {
+    return { value: null, errors: { tax_invoice: ['invalid'] } }
+  }
+  if (!data) return { value: null, errors: {} }
+  const text = (v: unknown) => (v == null ? '' : String(v).trim())
+  const value = { name: text(data.name), tax_id: text(data.tax_id).replace(/\D/g, ''), branch_label: text(data.branch_label) || 'สำนักงานใหญ่', address: text(data.address) }
+  const errors: Record<string, string[]> = {}
+  if (!value.name) errors['tax_invoice.name'] = ['required']
+  if (!value.tax_id) errors['tax_invoice.tax_id'] = ['required']
+  else if (!TAX_ID.test(value.tax_id)) errors['tax_invoice.tax_id'] = ['invalid']
+  if (!value.address) errors['tax_invoice.address'] = ['required']
+  return { value, errors }
+}
 
 const nextOrderNumber = () => {
   const d = new Date()
@@ -256,10 +369,12 @@ const authed = (fn: (req: MockRequest, match: RegExpMatchArray, user: MockUser) 
     return fn(req, match, user)
   }
 
+const canSeeOrder = (user: MockUser, order: MockOrder) =>
+  user.role === 'Customer' ? order.customer_id === user.id : canAccessBranch(user, order.branch_id)
+
 const findOrderFor = (id: number, user: MockUser) => {
   const order = db().orders.find(o => o.id === id)
-  if (!order || (user.role === 'Customer' && order.customer_id !== user.id)) return undefined
-  return order
+  return order && canSeeOrder(user, order) ? order : undefined
 }
 
 const NOTE_MAX = 1000
@@ -280,6 +395,7 @@ const routes: [string, RegExp, Handler][] = [
     const email = field(req.body, 'email').trim().toLowerCase()
     const user = db().users.find(u => u.email.toLowerCase() === email && u.password === field(req.body, 'password'))
     if (!user) return fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password')
+    if (!user.is_active) return fail(403, 'ACCOUNT_DISABLED', 'This account has been turned off')
     return ok({ access_token: `mock-token-${user.id}`, user: toUser(user) })
   }],
   ['POST', /^\/auth\/register$/, (req) => {
@@ -292,7 +408,7 @@ const routes: [string, RegExp, Handler][] = [
     const user: MockUser = {
       id: Math.max(...db().users.map(u => u.id)) + 1,
       first_name: values.first_name!, last_name: values.last_name!, tel: values.tel!.replace(/\D/g, ''), email: values.email!, password: values.password!,
-      role: 'Customer', is_active: true, must_change_password: false, created_at: new Date().toISOString(),
+      role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: new Date().toISOString(),
     }
     db().users.push(user)
     save()
@@ -305,12 +421,13 @@ const routes: [string, RegExp, Handler][] = [
     const next = field(req.body, 'new_password')
     if (next.length < 8) return validation({ new_password: ['too_short'] })
     user.password = next
+    user.must_change_password = false
     save()
     return ok({ ...toUser(user), access_token: `mock-token-${user.id}` })
   })],
 
   // Staff see every branch; customers only those open for orders.
-  ['GET', /^\/branches$/, authed((_req, _m, user) => ok(user.role === 'Staff' ? db().branches : db().branches.filter(b => b.is_active)))],
+  ['GET', /^\/branches$/, authed((_req, _m, user) => ok(isStaffRole(user.role) ? db().branches : db().branches.filter(b => b.is_active)))],
   ['GET', /^\/branches\/(\d+)$/, authed((_req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
@@ -318,7 +435,7 @@ const routes: [string, RegExp, Handler][] = [
     return branch ? ok(branch) : fail(404, 'NOT_FOUND', 'Branch not found')
   })],
   ['POST', /^\/branches$/, authed((req, _m, user) => {
-    const denied = staffOnly(user)
+    const denied = adminOnly(user)
     if (denied) return denied
     const { errors, values } = parseBranchForm(req.body)
     if (Object.keys(errors).length) return validation(errors)
@@ -328,7 +445,7 @@ const routes: [string, RegExp, Handler][] = [
     return ok(branch, 201)
   })],
   ['PUT', /^\/branches\/(\d+)$/, authed((req, m, user) => {
-    const denied = staffOnly(user)
+    const denied = adminOnly(user)
     if (denied) return denied
     const branch = db().branches.find(b => b.id === Number(m[1]))
     if (!branch) return fail(404, 'NOT_FOUND', 'Branch not found')
@@ -343,7 +460,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/branches\/(\d+)\/products$/, authed((req, m, user) => {
     const branchId = Number(m[1])
     const shopBranch = db().branches.find(b => b.id === branchId)
-    if (!shopBranch || (!shopBranch.is_active && user.role !== 'Staff')) return fail(404, 'NOT_FOUND', 'Branch not found')
+    if (!shopBranch || (!shopBranch.is_active && !isStaffRole(user.role))) return fail(404, 'NOT_FOUND', 'Branch not found')
     const search = (req.params.search || '').trim().toLowerCase()
     const categoryId = Number(req.params.category_id) || null
     const items = productsForBranch(branchId)
@@ -355,7 +472,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/orders$/, authed((req, _m, user) => {
     const search = (req.params.search || '').trim().toLowerCase()
     let items = db().orders
-      .filter(o => user.role === 'Staff' || o.customer_id === user.id)
+      .filter(o => canSeeOrder(user, o))
       .filter(o => !req.params.status || o.status === req.params.status)
       .filter(o => !req.params.branch_id || o.branch_id === Number(req.params.branch_id))
       .filter(o => !search || o.number.toLowerCase().includes(search) || o.contact_name.toLowerCase().includes(search))
@@ -364,6 +481,14 @@ const routes: [string, RegExp, Handler][] = [
     const dir = sort.startsWith('-') ? -1 : 1
     items = [...items].sort((a, b) => (String(a[key]) < String(b[key]) ? -dir : String(a[key]) > String(b[key]) ? dir : 0))
     return paged(items, req.params)
+  })],
+  // Staff → orders: how many sit in each status (the chips and nav badge).
+  ['GET', /^\/orders\/summary$/, authed((_req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const counts = {} as OrderStatusCounts
+    for (const o of db().orders.filter(x => canSeeOrder(user, x))) counts[o.status] = (counts[o.status] ?? 0) + 1
+    return ok(counts)
   })],
   ['GET', /^\/orders\/(\d+)$/, authed((_req, m, user) => {
     const order = findOrderFor(Number(m[1]), user)
@@ -388,6 +513,10 @@ const routes: [string, RegExp, Handler][] = [
     if (!['pickup', 'delivery'].includes(fulfillment)) errors.fulfillment = ['not_an_option']
     if (fulfillment === 'delivery' && !field(req.body, 'delivery_address').trim()) errors.delivery_address = ['required']
     if (preferredDate && preferredDate < todayDateOnly()) errors.preferred_date = ['past_date']
+    else if (preferredDate && !isOpenOnDate(branch.opening_hours, preferredDate)) errors.preferred_date = ['branch_closed']
+    if (fulfillment === 'delivery' && !branch.delivery?.enabled) errors.fulfillment = ['delivery_unavailable']
+    const taxInvoice = parseTaxInvoice(req.body instanceof FormData ? req.body.get('tax_invoice') : (req.body as Record<string, unknown> | null)?.tax_invoice)
+    Object.assign(errors, taxInvoice.errors)
     const slipCode = slipError(slip)
     if (slipCode) errors.slip = [slipCode]
 
@@ -408,6 +537,8 @@ const routes: [string, RegExp, Handler][] = [
     if (Object.keys(errors).length) return validation(errors)
 
     const now = new Date().toISOString()
+    const subtotal = Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100
+    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment)
     const order: MockOrder = {
       id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
       number: nextOrderNumber(),
@@ -421,7 +552,10 @@ const routes: [string, RegExp, Handler][] = [
       preferred_date: preferredDate,
       note: field(req.body, 'note').trim(),
       items,
-      total: Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100,
+      subtotal,
+      delivery_fee: deliveryFee,
+      total: Math.round((subtotal + deliveryFee) * 100) / 100,
+      tax_invoice: taxInvoice.value,
       slip: await storeSlip(slip as File),
       shipment: null,
       status: 'pending_review',
@@ -431,8 +565,8 @@ const routes: [string, RegExp, Handler][] = [
     }
     pushStatus(order, 'pending_review', '', user)
     // The order holds its stock from now on; cancelling gives it back.
-    for (const item of items) stockRow(branch.id, item.product_id).quantity -= item.quantity
     db().orders.push(order)
+    for (const item of items) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
     save()
     return ok(order, 201)
   })],
@@ -452,13 +586,13 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/orders\/(\d+)\/internal$/, authed((_req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
-    const order = db().orders.find(o => o.id === Number(m[1]))
+    const order = findOrderFor(Number(m[1]), user)
     return order ? ok(orderInternal(order.id)) : fail(404, 'NOT_FOUND', 'Order not found')
   })],
   ['PUT', /^\/orders\/(\d+)\/internal\/note$/, authed((req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
-    const order = db().orders.find(o => o.id === Number(m[1]))
+    const order = findOrderFor(Number(m[1]), user)
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
     const body = field(req.body, 'body').trim()
     if (body.length > NOTE_MAX) return validation({ body: ['too_long'] })
@@ -471,7 +605,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/orders\/(\d+)\/comments$/, authed((req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
-    const order = db().orders.find(o => o.id === Number(m[1]))
+    const order = findOrderFor(Number(m[1]), user)
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
     const body = field(req.body, 'body').trim()
     if (!body) return validation({ body: ['required'] })
@@ -503,12 +637,12 @@ const routes: [string, RegExp, Handler][] = [
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
     if (user.role !== 'Customer' || !customerCanCancel(order.status)) return fail(409, 'INVALID_STATUS', 'This order can no longer be cancelled')
     pushStatus(order, 'cancelled', field(req.body, 'note').trim(), user)
-    releaseStock(order)
+    releaseStock(order, staffName(user))
     save()
     return ok(order)
   })],
   ['PATCH', /^\/orders\/(\d+)\/status$/, authed((req, m, user) => {
-    if (user.role !== 'Staff') return fail(403, 'FORBIDDEN', 'Only staff can change an order status')
+    if (!isStaffRole(user.role)) return fail(403, 'FORBIDDEN', 'Only staff can change an order status')
     const order = findOrderFor(Number(m[1]), user)
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
     const status = field(req.body, 'status') as OrderStatus
@@ -532,7 +666,8 @@ const routes: [string, RegExp, Handler][] = [
     }
     pushStatus(order, status, note, user)
     if (shipment) order.shipment = shipment
-    if (status === 'cancelled') releaseStock(order)
+    if (status === 'cancelled') releaseStock(order, staffName(user))
+    notifyCustomer(order, status, note)
     save()
     return ok(order)
   })],
@@ -550,14 +685,31 @@ const routes: [string, RegExp, Handler][] = [
       .filter(p => !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search))
       .filter((p) => {
         if (!req.params.stock_status) return true
-        const quantities = branchId ? [stockRow(branchId, p.id).quantity] : db().branches.map(b => stockRow(b.id, p.id).quantity)
-        return req.params.stock_status === 'out' ? quantities.some(q => q === 0) : quantities.some(q => q <= LOW_STOCK)
+        const quantities = branchId ? [stockRow(branchId, p.id).quantity] : scopedBranches(user).map(b => stockRow(b.id, p.id).quantity)
+        return req.params.stock_status === 'out' ? quantities.some(q => q === 0) : quantities.some(q => isLow(p, q))
       })
     const sort = req.params.sort || 'name'
     const key = sort.replace(/^-/, '') as 'name' | 'sku' | 'price' | 'updated_at'
     const dir = sort.startsWith('-') ? -1 : 1
     items = [...items].sort((a, b) => (a[key] < b[key] ? -dir : a[key] > b[key] ? dir : 0))
     return paged(items.map(toManaged), req.params)
+  })],
+  ['GET', /^\/products\/stock-alerts$/, authed((_req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    return ok(stockAlerts(user))
+  })],
+  ['GET', /^\/products\/(\d+)\/stock-movements$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const productId = Number(m[1])
+    if (!db().products.some(p => p.id === productId)) return fail(404, 'NOT_FOUND', 'Item not found')
+    const branchId = Number(req.params.branch_id) || null
+    const items = db().stock_movements
+      .filter(x => x.product_id === productId && canAccessBranch(user, x.branch_id))
+      .filter(x => !branchId || x.branch_id === branchId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+    return paged(items, req.params)
   })],
   ['GET', /^\/products\/(\d+)$/, authed((_req, m, user) => {
     const denied = staffOnly(user)
@@ -566,7 +718,7 @@ const routes: [string, RegExp, Handler][] = [
     return product ? ok(toManaged(product)) : fail(404, 'NOT_FOUND', 'Item not found')
   })],
   ['POST', /^\/products$/, authed(async (req, _m, user) => {
-    const denied = staffOnly(user)
+    const denied = adminOnly(user)
     if (denied) return denied
     const { errors, values, stock, image } = parseProductForm(req.body)
     if (Object.keys(errors).length) return validation(errors)
@@ -579,12 +731,12 @@ const routes: [string, RegExp, Handler][] = [
       updated_at: now,
     }
     db().products.push(product)
-    for (const row of stock) stockRow(row.branch_id, product.id).quantity = row.quantity
+    for (const row of stock) setStock(row.branch_id, product.id, row.quantity, 'opening', staffName(user))
     save()
     return ok(toManaged(product), 201)
   })],
   ['PUT', /^\/products\/(\d+)$/, authed(async (req, m, user) => {
-    const denied = staffOnly(user)
+    const denied = adminOnly(user)
     if (denied) return denied
     const product = db().products.find(p => p.id === Number(m[1]))
     if (!product) return fail(404, 'NOT_FOUND', 'Item not found')
@@ -593,7 +745,7 @@ const routes: [string, RegExp, Handler][] = [
     Object.assign(product, values, { updated_at: new Date().toISOString() })
     if (image) product.image_url = await storeImage(image, 640)
     else if (removeImage) product.image_url = null
-    for (const row of stock) stockRow(row.branch_id, product.id).quantity = row.quantity
+    for (const row of stock) setStock(row.branch_id, product.id, row.quantity, 'item_form', staffName(user))
     save()
     return ok(toManaged(product))
   })],
@@ -602,17 +754,97 @@ const routes: [string, RegExp, Handler][] = [
     if (denied) return denied
     const product = db().products.find(p => p.id === Number(m[1]))
     if (!product) return fail(404, 'NOT_FOUND', 'Item not found')
+    // mode=set: a stock count (the new on-hand number). mode=add: goods received.
     const branchId = Number(field(req.body, 'branch_id'))
     const quantity = Number(field(req.body, 'quantity'))
+    const mode = field(req.body, 'mode') || 'set'
+    const note = field(req.body, 'note').trim()
     const errors: Record<string, string[]> = {}
     if (!db().branches.some(b => b.id === branchId)) errors.branch_id = ['not_found']
+    else if (!canAccessBranch(user, branchId)) return fail(403, 'FORBIDDEN', 'Not your branch')
+    if (!['set', 'add'].includes(mode)) errors.mode = ['not_an_option']
     if (!field(req.body, 'quantity').trim()) errors.quantity = ['required']
-    else if (!Number.isInteger(quantity) || quantity < 0) errors.quantity = ['invalid']
+    else if (!Number.isInteger(quantity) || quantity < 0 || (mode === 'add' && quantity === 0)) errors.quantity = ['invalid']
+    if (note.length > 200) errors.note = ['too_long']
     if (Object.keys(errors).length) return validation(errors)
-    stockRow(branchId, product.id).quantity = quantity
+    if (mode === 'add') moveStock(branchId, product.id, quantity, 'receive', staffName(user), { note })
+    else setStock(branchId, product.id, quantity, 'count', staffName(user), note)
     product.updated_at = new Date().toISOString()
     save()
     return ok(toManaged(product))
+  })],
+
+  // ── Customer notifications ───────────────────────────────────────────
+  ['GET', /^\/notifications$/, authed((_req, _m, user) => {
+    const mine = db().notifications.filter(n => n.user_id === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    const list: NotificationList = { items: mine.slice(0, 30).map(({ user_id: _u, ...n }) => n), unread: mine.filter(n => !n.read_at).length }
+    return ok(list)
+  })],
+  ['POST', /^\/notifications\/read-all$/, authed((_req, _m, user) => {
+    const now = new Date().toISOString()
+    for (const n of db().notifications) if (n.user_id === user.id && !n.read_at) n.read_at = now
+    save()
+    return { status: 204, body: '' }
+  })],
+  ['POST', /^\/notifications\/(\d+)\/read$/, authed((_req, m, user) => {
+    const n = db().notifications.find(x => x.id === Number(m[1]) && x.user_id === user.id)
+    if (!n) return fail(404, 'NOT_FOUND', 'Notification not found')
+    n.read_at ??= new Date().toISOString()
+    save()
+    return { status: 204, body: '' }
+  })],
+
+  // ── Staff accounts (Admin) ───────────────────────────────────────────
+  ['GET', /^\/staff$/, authed((_req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    return ok(db().users.filter(u => isStaffRole(u.role)).map(toStaff))
+  })],
+  ['GET', /^\/staff\/(\d+)$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const member = db().users.find(u => u.id === Number(m[1]) && isStaffRole(u.role))
+    return member ? ok(toStaff(member)) : fail(404, 'NOT_FOUND', 'Staff member not found')
+  })],
+  ['POST', /^\/staff$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const { errors, values } = parseStaffForm(req.body)
+    if (Object.keys(errors).length) return validation(errors)
+    const password = tempPassword()
+    const member: MockUser = {
+      id: Math.max(...db().users.map(u => u.id)) + 1, ...values, password,
+      must_change_password: true, created_at: new Date().toISOString(),
+    }
+    db().users.push(member)
+    save()
+    const created: StaffCreated = { staff: toStaff(member), temporary_password: password }
+    return ok(created, 201)
+  })],
+  ['PUT', /^\/staff\/(\d+)$/, authed((req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const member = db().users.find(u => u.id === Number(m[1]) && isStaffRole(u.role))
+    if (!member) return fail(404, 'NOT_FOUND', 'Staff member not found')
+    const { errors, values } = parseStaffForm(req.body, member)
+    if (member.id === user.id && !values.is_active) errors.is_active = ['self']
+    const otherAdmins = db().users.filter(u => u.id !== member.id && u.role === 'Admin' && u.is_active)
+    if (member.role === 'Admin' && (values.role !== 'Admin' || !values.is_active) && !otherAdmins.length) errors.role = ['last_admin']
+    if (Object.keys(errors).length) return validation(errors)
+    Object.assign(member, values)
+    save()
+    return ok(toStaff(member))
+  })],
+  ['POST', /^\/staff\/(\d+)\/reset-password$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const member = db().users.find(u => u.id === Number(m[1]) && isStaffRole(u.role))
+    if (!member) return fail(404, 'NOT_FOUND', 'Staff member not found')
+    member.password = tempPassword()
+    member.must_change_password = true
+    save()
+    const created: StaffCreated = { staff: toStaff(member), temporary_password: member.password }
+    return ok(created)
   })],
 ]
 

@@ -1,4 +1,5 @@
 import { WEEK_DAYS, defaultOpeningHours, openingDay } from '~/composables/utils/useOpeningHours'
+import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 // In-browser demo database for the mock API (mocks/adapter.ts). Persisted to
 // localStorage so orders survive a reload; resetDemoData() restores the seed.
 // ALL DATA HERE IS FICTIONAL DEMO DATA — bank details, people and prices are
@@ -19,6 +20,7 @@ export interface MockStock {
 
 export type MockProduct = Omit<Product, 'in_stock' | 'stock'> & {
   is_active: boolean
+  low_stock_at: number
   created_at: string
   updated_at: string
 }
@@ -42,10 +44,14 @@ export interface MockDb {
   // Staff-only: pinned note per order, and the team's comment thread.
   order_notes: (OrderInternalNote & { order_id: number })[]
   order_comments: (OrderComment & { order_id: number })[]
+  // Every change to a branch's stock, newest last (Staff → item → history).
+  stock_movements: StockMovement[]
+  // Status updates for customers (in-app; a real backend also sends LINE).
+  notifications: (AppNotification & { user_id: number })[]
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 4
+const VERSION = 5
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -72,8 +78,20 @@ const bplHours = (): BranchDayHours[] => WEEK_DAYS.map(day => openingDay(day, da
   ? { is_open: false }
   : { open: '07:30', close: '17:30', breaks: [{ start: '10:00', end: '10:15' }, { start: '12:00', end: '13:00' }] }))
 
+// Delivery: สาขาบ้านพลับ ฿150, free from ฿3,000; หนองนกเขียน ฿100 flat.
+const BPL_DELIVERY: BranchDelivery = { enabled: true, fee: 150, free_over: 3000 }
+const NNK_DELIVERY: BranchDelivery = { enabled: true, fee: 100, free_over: null }
+const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
+
+const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
+  name: 'บริษัท ตัวอย่างก่อสร้าง จำกัด',
+  tax_id: '0105550001232',
+  branch_label: 'สำนักงานใหญ่',
+  address: '99 หมู่ 9 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี 41160 (ตัวอย่าง)',
+}
+
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'low_stock_at'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -93,7 +111,9 @@ const seed = (): MockDb => {
     { id: 17, sku: 'TAPE-5', name: 'ตลับเมตร 5 ม.', description: 'สายวัดเหล็ก ล็อกได้', category_id: 6, unit: 'อัน', price: 120, image_url: '/images/products/tape-5.jpg' },
     { id: 18, sku: 'DRL-10', name: 'สว่านไฟฟ้า 10 มม. 450 วัตต์', description: 'ปรับรอบได้ เจาะไม้/เหล็ก', category_id: 6, unit: 'เครื่อง', price: 1290, image_url: '/images/products/drl-10.jpg' },
   ]
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  // Bulk goods alert earlier; single expensive tools only when nearly gone.
+  const LOW_AT: Record<number, number> = { 1: 30, 2: 20, 4: 1000, 5: 40, 6: 20, 18: 2 }
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, is_active: true, low_stock_at: LOW_AT[p.id] ?? 10, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -111,6 +131,7 @@ const seed = (): MockDb => {
   const order1Items = [item(1, 20), item(5, 10), item(7, 2)]
   const order2Items = [item(8, 2), item(9, 1), item(14, 6)]
   const sum = (items: OrderItem[]) => items.reduce((s, i) => s + i.line_total, 0)
+  const order2Fee = deliveryFeeFor(BPL_DELIVERY, sum(order2Items), 'delivery')
 
   // ── Demo orders: 4 in every status (32 in all, with the two above) ──
   // One of each status belongs to the demo customer, so their "My orders"
@@ -175,7 +196,10 @@ const seed = (): MockDb => {
         : plan.status === 'out_for_delivery' ? 'delivery' : (k % 2 === 0 ? 'delivery' : 'pickup')
       const branchId = (n % 2) + 1
       const items = baskets[n % baskets.length]!
-      const total = sum(items)
+      const subtotal = sum(items)
+      const deliveryFee = deliveryFeeFor(deliveryOf(branchId), subtotal, fulfillment)
+      const total = subtotal + deliveryFee
+      const wantsTaxInvoice = k === 1
       const path = pathTo(plan.status, fulfillment, k)
       const age = plan.ageHours[k]!
       // Steps spread over the order's age, the last one at least 30 min ago.
@@ -205,9 +229,12 @@ const seed = (): MockDb => {
         fulfillment,
         delivery_address: fulfillment === 'delivery' ? person.address : null,
         preferred_date: null,
-        note: k === 1 ? 'ขอใบกำกับภาษีด้วยครับ' : '',
+        note: k === 2 ? 'โทรหาก่อนเข้ารับ/ส่งของครับ' : '',
         items,
+        subtotal,
+        delivery_fee: deliveryFee,
         total,
+        tax_invoice: wantsTaxInvoice ? { ...SAMPLE_TAX_INVOICE } : null,
         // A rejected payment's slip is short by ฿100, matching the reason.
         slip: { url: placeholderSlip(plan.status === 'payment_rejected' ? total - 100 : total), file_name: 'slip.png', uploaded_at: at(0) },
         shipment: shipped && shippedAt ? { ...shipments[n % shipments.length]!, shipped_at: shippedAt } : null,
@@ -220,23 +247,28 @@ const seed = (): MockDb => {
     }
   }
 
-  return {
+  const data: MockDb = {
     version: VERSION,
     users: [
-      { id: 1, first_name: 'สมชาย', last_name: 'ใจดี', tel: '0812345678', email: 'customer@spranee.demo', password: 'demo1234', role: 'Customer', is_active: true, must_change_password: false, created_at: daysAgo(30) },
-      { id: 2, first_name: 'พนักงาน', last_name: 'ส.ปราณี', tel: '0420000000', email: 'staff@spranee.demo', password: 'demo1234', role: 'Staff', is_active: true, must_change_password: false, created_at: daysAgo(30) },
+      { id: 1, first_name: 'สมชาย', last_name: 'ใจดี', tel: '0812345678', email: 'customer@spranee.demo', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(30) },
+      // Admin: every branch, plus catalog, branches and staff accounts.
+      { id: 2, first_name: 'พนักงาน', last_name: 'ส.ปราณี', tel: '0420000000', email: 'staff@spranee.demo', password: 'demo1234', role: 'Admin', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(30) },
+      // Staff working at สาขาบ้านพลับ only.
+      { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, created_at: daysAgo(28) },
       // Other (fictional) customers, so the staff order list has some variety.
-      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', is_active: true, must_change_password: false, created_at: daysAgo(25) },
-      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', is_active: true, must_change_password: false, created_at: daysAgo(20) },
-      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', is_active: true, must_change_password: false, created_at: daysAgo(15) },
+      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(25) },
+      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(20) },
+      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(15) },
     ],
     branches: [
       {
         id: 1, code: 'BPL', name: 'สาขาบ้านพลับ', address: 'ที่อยู่ตัวอย่าง (สาขาบ้านพลับ)', tel: '042-000-000', opening_hours: bplHours(), map_url: null, is_active: true,
+        delivery: BPL_DELIVERY,
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาบ้านพลับ (ตัวอย่าง)', account_number: '000-0-00000-1', promptpay_id: '0-0000-00000-00-1' },
       },
       {
         id: 2, code: 'NNK', name: 'สาขาหนองนกเขียน', address: 'ที่อยู่ตัวอย่าง (สาขาหนองนกเขียน)', tel: '042-000-001', opening_hours: defaultOpeningHours(), map_url: null, is_active: true,
+        delivery: NNK_DELIVERY,
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาหนองนกเขียน (ตัวอย่าง)', account_number: '000-0-00000-2', promptpay_id: null },
       },
     ],
@@ -254,7 +286,7 @@ const seed = (): MockDb => {
       {
         id: 1, number: 'SP-DEMO-0001', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1,
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'pickup', delivery_address: null, preferred_date: null, note: '',
-        items: order1Items, total: sum(order1Items),
+        items: order1Items, subtotal: sum(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
         slip: { url: placeholderSlip(sum(order1Items)), file_name: 'slip.png', uploaded_at: daysAgo(6, 9) },
         shipment: null,
         status: 'completed',
@@ -270,8 +302,8 @@ const seed = (): MockDb => {
       {
         id: 2, number: 'SP-DEMO-0002', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1,
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)', preferred_date: null, note: 'โทรก่อนส่ง',
-        items: order2Items, total: sum(order2Items),
-        slip: { url: placeholderSlip(sum(order2Items)), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
+        items: order2Items, subtotal: sum(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
+        slip: { url: placeholderSlip(sum(order2Items) + order2Fee), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
         shipment: null,
         status: 'preparing',
         status_history: [
@@ -283,14 +315,60 @@ const seed = (): MockDb => {
       },
       ...generatedOrders,
     ],
+    stock_movements: [],
+    notifications: [],
     order_notes: [
       { order_id: 2, body: 'ลูกค้าประจำ ให้ส่งของที่ประตูหลังบ้าน โทรก่อนถึง 10 นาที', updated_at: daysAgo(1, 10), updated_by_name: 'พนักงาน ส.ปราณี' },
     ],
     order_comments: [
-      { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี (คลังสินค้า)' },
+      { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'พนักงาน ส.ปราณี' },
     ],
   }
+
+  // ── Stock history that adds up ──
+  // OPENING_STOCK is what's on hand *now*, after the orders above took
+  // theirs. So the history opens 30 days ago with now + held, then replays
+  // every order (−) and cancellation (+) in time order.
+  const events = data.orders.flatMap((o) => {
+    const placed = o.items.map(i => ({ at: o.created_at, branch_id: o.branch_id, product_id: i.product_id, change: -i.quantity, reason: 'order' as const, order: o, by: o.contact_name }))
+    const cancel = o.status_history.find(h => h.status === 'cancelled')
+    const returned = cancel ? o.items.map(i => ({ at: cancel.created_at, branch_id: o.branch_id, product_id: i.product_id, change: i.quantity, reason: 'cancel' as const, order: o, by: cancel.created_by_name })) : []
+    return [...placed, ...returned]
+  }).sort((a, b) => a.at.localeCompare(b.at))
+  const key = (b: number, p: number) => `${b}:${p}`
+  const running = new Map<string, number>()
+  for (const row of data.stock) {
+    const net = events.filter(e => e.branch_id === row.branch_id && e.product_id === row.product_id).reduce((t, e) => t + e.change, 0)
+    const opening = row.quantity - net
+    running.set(key(row.branch_id, row.product_id), opening)
+    data.stock_movements.push({
+      id: data.stock_movements.length + 1, product_id: row.product_id, branch_id: row.branch_id, change: opening, quantity_after: opening,
+      reason: 'opening', note: '', order_id: null, order_number: null, created_at: daysAgo(30, 8), by_name: 'ระบบ',
+    })
+  }
+  for (const e of events) {
+    const after = (running.get(key(e.branch_id, e.product_id)) ?? 0) + e.change
+    running.set(key(e.branch_id, e.product_id), after)
+    data.stock_movements.push({
+      id: data.stock_movements.length + 1, product_id: e.product_id, branch_id: e.branch_id, change: e.change, quantity_after: after,
+      reason: e.reason, note: '', order_id: e.order.id, order_number: e.order.number, created_at: e.at, by_name: e.by,
+    })
+  }
+
+  // ── Customer notifications: one per staff update on their orders ──
+  for (const o of data.orders) {
+    for (const h of o.status_history.slice(1)) {
+      if (h.created_by_name === o.contact_name) continue
+      data.notifications.push({
+        id: data.notifications.length + 1, user_id: o.customer_id, order_id: o.id, order_number: o.number,
+        status: h.status, note: h.note, created_at: h.created_at,
+        // The last day's updates are still unread.
+        read_at: Date.now() - new Date(h.created_at).getTime() > 24 * 3_600_000 ? h.created_at : null,
+      })
+    }
+  }
+  return data
 }
 
 let cache: MockDb | null = null
@@ -303,6 +381,8 @@ export const db = (): MockDb => {
     // Data saved before the staff order workspace existed.
     cache.order_notes ??= []
     cache.order_comments ??= []
+    cache.stock_movements ??= []
+    cache.notifications ??= []
     for (const o of cache.orders) o.shipment ??= null
     // Data saved before branches could be closed: they were all open.
     for (const b of cache.branches) {

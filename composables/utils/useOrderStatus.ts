@@ -45,6 +45,10 @@ export const statusRequiresNote = (status: OrderStatus) => status === 'payment_r
 export const customerCanCancel = (status: OrderStatus) => status === 'pending_review' || status === 'payment_rejected'
 export const customerCanReuploadSlip = (status: OrderStatus) => status === 'payment_rejected'
 
+// Paid and accepted: the store can issue a receipt / tax invoice.
+export const orderHasReceipt = (status: OrderStatus) =>
+  ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(status)
+
 // The happy-path steps the tracker draws, in order.
 export const orderTrackerSteps = (fulfillment: FulfillmentMethod): OrderStatus[] => [
   'pending_review',

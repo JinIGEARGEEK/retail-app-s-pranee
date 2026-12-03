@@ -8,6 +8,12 @@ export default {
   switchTitle: 'Switch branch?',
   switchBody: 'Your cart has {count} items from another branch. Switching will empty the cart.',
   switchConfirm: 'Switch and empty cart',
+  delivery: {
+    none: 'Pickup only',
+    free: 'Free delivery',
+    fee: 'Delivery {fee}',
+    feeFreeOver: 'Delivery {fee} · free from {over}',
+  },
   manage: {
     pageTitle: 'Branches',
     heading: 'Branches',
@@ -32,6 +38,7 @@ export default {
         status: 'Taking orders',
         hours: 'Opening hours',
         hoursHint: 'Set each day\'s opening, closing and break times. Customers see them when choosing a branch.',
+        delivery: 'Delivery',
       },
       hours: {
         open: 'Open',
@@ -71,6 +78,12 @@ export default {
         promptpay: 'PromptPay (optional)',
         active: 'Open for orders',
         activeHint: 'Turn off to hide the branch from customers. Past orders and stock are kept.',
+        deliveryEnabled: 'Offers delivery',
+        deliveryEnabledHint: 'Off: customers can only pick up here.',
+        deliveryFee: 'Delivery fee (฿)',
+        freeOver: 'Free delivery from (฿)',
+        freeOverPlaceholder: 'Leave empty: always charge',
+        freeOverHint: 'Orders at or above this amount ship free.',
       },
       create: 'Add branch',
       save: 'Save',

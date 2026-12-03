@@ -26,6 +26,14 @@ interface BranchDayHours {
   breaks: BranchBreak[]
 }
 
+// Whether a branch delivers, and what it charges: a flat fee, waived when
+// the items come to `free_over` or more (null = never free).
+interface BranchDelivery {
+  enabled: boolean
+  fee: number
+  free_over: number | null
+}
+
 interface Branch {
   id: number
   code: string
@@ -37,6 +45,7 @@ interface Branch {
   map_url: string | null
   // Where customers transfer to before attaching the slip at checkout.
   payment: BranchPaymentAccount
+  delivery: BranchDelivery
   // Open for orders. Customers only see open branches; Staff see all, and a
   // closed branch keeps its orders and stock.
   is_active: boolean
@@ -86,6 +95,8 @@ interface ManagedProduct {
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
   stock: ProductBranchStock[]
+  // Alert when a branch has this many or fewer left (0 = only when out).
+  low_stock_at: number
   created_at: Date
   updated_at: Date
 }
@@ -102,6 +113,7 @@ interface ProductSavePayload {
   price: number
   is_active: boolean
   stock: ProductBranchStock[]
+  low_stock_at: number
 }
 
 interface CartLine {
@@ -164,7 +176,12 @@ interface Order {
   preferred_date: string | null
   note: string
   items: OrderItem[]
+  // Items (VAT-inclusive) + delivery fee = total, the amount to transfer.
+  subtotal: number
+  delivery_fee: number
   total: number
+  // Set when the customer asked for a full tax invoice at checkout.
+  tax_invoice: TaxInvoiceRequest | null
   slip: PaymentSlip | null
   status: OrderStatus
   status_history: OrderStatusEvent[]
@@ -207,6 +224,8 @@ interface OrderCreatePayload {
   preferred_date: string | null
   note: string
   items: { product_id: number, quantity: number }[]
+  // Sent as JSON; null when no full tax invoice is wanted.
+  tax_invoice: TaxInvoiceRequest | null
 }
 
 interface OrderStatusUpdatePayload {
@@ -237,4 +256,64 @@ interface OrderComment {
 interface OrderInternal {
   note: OrderInternalNote | null
   comments: OrderComment[]
+}
+
+// A full tax invoice (ใบกำกับภาษีเต็มรูป) needs the buyer's details.
+interface TaxInvoiceRequest {
+  name: string
+  tax_id: string
+  // "สำนักงานใหญ่" or a branch number, as printed on the invoice.
+  branch_label: string
+  address: string
+}
+
+// ── Stock history (Staff) ──
+type StockMovementReason = 'opening' | 'receive' | 'count' | 'order' | 'cancel' | 'item_form'
+
+interface StockMovement {
+  id: number
+  product_id: number
+  branch_id: number
+  // +in / -out; the on-hand count right after.
+  change: number
+  quantity_after: number
+  reason: StockMovementReason
+  note: string
+  order_id: number | null
+  order_number: string | null
+  created_at: string
+  by_name: string
+}
+
+// GET /products/stock-alerts — products at or under their alert level, in
+// the branches the user works at.
+interface StockAlerts {
+  out: number
+  low: number
+}
+
+// ── Customer notifications (status updates on their orders) ──
+interface AppNotification {
+  id: number
+  order_id: number
+  order_number: string
+  status: OrderStatus
+  note: string
+  created_at: string
+  read_at: string | null
+}
+
+interface NotificationList {
+  items: AppNotification[]
+  unread: number
+}
+
+// GET /orders/summary — order counts per status, in the user's scope.
+type OrderStatusCounts = Partial<Record<OrderStatus, number>>
+
+interface StockAdjustPayload {
+  branch_id: number
+  mode: 'set' | 'add'
+  quantity: number
+  note: string
 }

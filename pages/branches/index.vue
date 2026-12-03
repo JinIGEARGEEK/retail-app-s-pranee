@@ -116,6 +116,7 @@ import { useI18n } from 'vue-i18n'
 // Staff: every branch, open or closed, with what customers see of it.
 const { t } = useI18n()
 
+definePageMeta({ adminOnly: true })
 useHead({ title: t('branches.manage.pageTitle') })
 
 const { activeStatusColor } = useActiveStatusBadge()

@@ -143,6 +143,46 @@
           <p v-if="activeError" class="mt-2 text-xs text-(--color-danger-text)" data-cy="branch-active-error">{{ activeError }}</p>
         </UCard>
 
+        <!-- Delivery -->
+        <UCard>
+          <template #header>
+            <p class="font-medium">{{ t('branches.manage.form.sections.delivery') }}</p>
+          </template>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm">{{ t('branches.manage.form.fields.deliveryEnabled') }}</p>
+              <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('branches.manage.form.fields.deliveryEnabledHint') }}</p>
+            </div>
+            <USwitch v-model="form.delivery.enabled" :aria-label="t('branches.manage.form.fields.deliveryEnabled')" data-cy="branch-delivery-enabled" />
+          </div>
+          <div v-if="form.delivery.enabled" class="mt-4 flex flex-col gap-4">
+            <InputText
+              v-model="form.delivery.fee"
+              :label="t('branches.manage.form.fields.deliveryFee')"
+              name="delivery.fee"
+              rules="required|stock_quantity"
+              inputmode="numeric"
+              thousands
+              size="lg"
+              data-cy="branch-delivery-fee"
+            />
+            <div>
+              <InputText
+                v-model="form.delivery.free_over"
+                :label="t('branches.manage.form.fields.freeOver')"
+                :placeholder="t('branches.manage.form.fields.freeOverPlaceholder')"
+                name="delivery.free_over"
+                rules="stock_quantity"
+                inputmode="numeric"
+                thousands
+                size="lg"
+                data-cy="branch-delivery-free-over"
+              />
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.fields.freeOverHint') }}</p>
+            </div>
+          </div>
+        </UCard>
+
       </div>
     </div>
     <div class="h-24 lg:hidden" aria-hidden="true" />
@@ -172,6 +212,11 @@ const form = reactive({
   address: props.branch?.address ?? '',
   map_url: props.branch?.map_url ?? '',
   is_active: props.branch?.is_active ?? true,
+  delivery: {
+    enabled: (props.branch?.delivery ?? defaultDelivery()).enabled,
+    fee: (props.branch?.delivery ?? defaultDelivery()).fee as number | string,
+    free_over: (props.branch?.delivery?.free_over ?? '') as number | string,
+  },
   payment: {
     bank_name: props.branch?.payment.bank_name ?? '',
     account_name: props.branch?.payment.account_name ?? '',
@@ -209,6 +254,11 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     address: form.address.trim(),
     map_url: form.map_url.trim() || null,
     is_active: form.is_active,
+    delivery: {
+      enabled: form.delivery.enabled,
+      fee: Number(String(form.delivery.fee).replace(/,/g, '')) || 0,
+      free_over: String(form.delivery.free_over).trim() ? Number(String(form.delivery.free_over).replace(/,/g, '')) : null,
+    },
     payment: {
       bank_name: form.payment.bank_name.trim(),
       account_name: form.payment.account_name.trim(),

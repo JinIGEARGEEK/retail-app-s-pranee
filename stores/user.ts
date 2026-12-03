@@ -8,6 +8,7 @@ export const useUserStore = defineStore('user', {
     tel: '',
     email: '',
     role: 'Customer',
+    branch_ids: [],
     is_active: false,
     must_change_password: false,
     latest_login: null,
@@ -16,7 +17,13 @@ export const useUserStore = defineStore('user', {
   }),
   getters: {
     fullName: (state): string => `${state.first_name} ${state.last_name}`.trim(),
-    isStaff: (state): boolean => state.role === 'Staff',
+    // Staff and Admin both work the back office; Admin also runs the catalog,
+    // branches and staff accounts.
+    isStaff: (state): boolean => state.role === 'Staff' || state.role === 'Admin',
+    isAdmin: (state): boolean => state.role === 'Admin',
+    // Staff work their assigned branches; Admin works every branch.
+    canAccessBranch: state => (branchId: number): boolean =>
+      state.role === 'Admin' || (state.role === 'Staff' && state.branch_ids.includes(branchId)),
   },
   actions: {
     setUser (user: User) {

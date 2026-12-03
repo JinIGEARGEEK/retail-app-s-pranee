@@ -111,6 +111,18 @@
             />
           </div>
           <p v-if="stockError" class="mt-2 text-xs text-(--color-danger-text)">{{ stockError }}</p>
+          <div class="mt-4 border-t border-(--color-light-gray-2) pt-4 sm:max-w-[calc(50%-0.5rem)]">
+            <InputText
+              v-model="form.low_stock_at"
+              :label="t('items.form.fields.lowStockAt')"
+              name="low_stock_at"
+              rules="required|stock_quantity"
+              thousands
+              size="lg"
+              data-cy="item-low-stock-at"
+            />
+            <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.lowStockAtHint') }}</p>
+          </div>
         </UCard>
       </div>
 
@@ -179,6 +191,7 @@ const form = reactive({
   price: (props.product?.price ?? '') as number | string,
   stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, s.quantity])) as Record<number, number | string>,
   is_active: props.product?.is_active ?? true,
+  low_stock_at: (props.product?.low_stock_at ?? 10) as number | string,
 })
 const photo = ref<File | null>(null)
 const removePhoto = ref(false)
@@ -225,6 +238,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     unit: form.unit.trim(),
     price: toNumber(form.price),
     is_active: form.is_active,
+    low_stock_at: toNumber(form.low_stock_at),
     stock: branchStore.items.map(b => ({ branch_id: b.id, quantity: toNumber(form.stock[b.id]) })),
   }
   try {
