@@ -1,8 +1,13 @@
 <template>
   <div>
     <template v-if="product">
-      <!-- Admin: full item form. Staff: read-only details + stock at their branches. -->
-      <ItemForm v-if="userStore.isAdmin" :key="product.id" :product="product" :title="product.name" />
+      <!-- Admin: full item form, with the stock panel in its stock section.
+      Staff: read-only details + the stock panel for their branches. -->
+      <ItemForm v-if="userStore.isAdmin" :key="product.id" :product="product" :title="product.name">
+        <template #stock>
+          <ItemStockPanel :product="product" :branches="myBranches" @adjust="openAdjust" />
+        </template>
+      </ItemForm>
       <template v-else>
         <PageHeader :title="product.name" @back="navigateTo('/items')" />
         <UCard class="mb-4" data-cy="item-readonly">
@@ -17,32 +22,17 @@
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.readOnly') }}</p>
             </div>
           </div>
-          <div class="mt-4 grid gap-2 sm:grid-cols-2">
-            <div
-              v-for="branch in myBranches"
-              :key="branch.id"
-              class="flex items-center justify-between gap-3 rounded-lg bg-(--color-light-gray-1) px-3.5 py-2.5"
-            >
-              <div>
-                <p class="text-xs text-(--color-gray)">{{ branch.name }}</p>
-                <p class="font-medium tabular-nums" :data-cy="`item-onhand-${branch.id}`">{{ stockOf(branch.id).toLocaleString('en-US') }} {{ product.unit }}</p>
-              </div>
-              <UButton
-                color="neutral"
-                variant="outline"
-                class="rounded-lg"
-                icon="material-symbols:edit-outline"
-                :label="t('items.adjustStock')"
-                :data-cy="`item-adjust-${branch.id}`"
-                @click="openAdjust(branch)"
-              />
-            </div>
-          </div>
+        </UCard>
+        <UCard class="mb-4">
+          <template #header>
+            <p class="font-medium">{{ t('items.form.sections.stock') }}</p>
+          </template>
+          <ItemStockPanel :product="product" :branches="myBranches" @adjust="openAdjust" />
         </UCard>
       </template>
 
       <ItemStockHistory ref="history" :class="{ 'lg:mr-[21rem]': userStore.isAdmin }" :product-id="product.id" :branches="myBranches" />
-      <ItemStockAdjustModal v-model:open="adjustOpen" :product="product" :branch="adjustBranch" @saved="onAdjusted" />
+      <ItemStockAdjustModal v-model:open="adjustOpen" :product="product" :branch="adjustBranch" :initial-mode="adjustMode" @saved="onAdjusted" />
       <div class="h-24 lg:hidden" aria-hidden="true" />
     </template>
     <template v-else>
@@ -73,12 +63,13 @@ const notFound = ref(false)
 const history = ref<{ refresh: () => void } | null>(null)
 const adjustOpen = ref(false)
 const adjustBranch = ref<Branch | null>(null)
+const adjustMode = ref<'add' | 'set'>('add')
 
 const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
-const stockOf = (branchId: number) => product.value?.stock.find(s => s.branch_id === branchId)?.quantity ?? 0
 
-const openAdjust = (branch: Branch) => {
+const openAdjust = (branch: Branch, mode: 'add' | 'set' = 'add') => {
   adjustBranch.value = branch
+  adjustMode.value = mode
   adjustOpen.value = true
 }
 const onAdjusted = (updated: ManagedProduct) => {

@@ -23,7 +23,7 @@ const productForm = (payload: ProductSavePayload, image: File | null, removeImag
   form.append('price', String(payload.price))
   form.append('is_active', payload.is_active ? 'true' : 'false')
   form.append('low_stock_at', String(payload.low_stock_at))
-  form.append('stock', JSON.stringify(payload.stock))
+  if (payload.stock) form.append('stock', JSON.stringify(payload.stock))
   if (image) form.append('image', image)
   else if (removeImage) form.append('remove_image', '1')
   return form

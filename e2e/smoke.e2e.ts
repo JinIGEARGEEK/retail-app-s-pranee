@@ -149,6 +149,30 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await page.getByTestId('stock-adjust-save').click()
   await expect(visible('item-stock-19-2')).toHaveText('4')
 
+  // On the item page: receive more, then correct the quantity after a count.
+  // Editing the item's details never touches stock.
+  await visible('item-link-19').click()
+  await expect(page).toHaveURL(/\/items\/19$/)
+  await expect(input('item-stock-1')).toHaveCount(0)
+  await page.getByTestId('item-adjust-1').click()
+  await input('stock-adjust-quantity').fill('3')
+  await expect(page.getByTestId('stock-adjust-after')).toContainText('5')
+  await page.getByTestId('stock-adjust-save').click()
+  await expect(page.getByTestId('item-onhand-1')).toContainText('5')
+  await page.getByTestId('item-count-1').click()
+  await expect(input('stock-adjust-quantity')).toHaveValue('5')
+  await input('stock-adjust-quantity').fill('2')
+  await input('stock-adjust-note').fill('Two broken in storage')
+  await page.getByTestId('stock-adjust-save').click()
+  await expect(page.getByTestId('item-onhand-1')).toContainText('2')
+  await expect(page.getByTestId('item-level-1')).toContainText('Low')
+  await expect(page.getByTestId('stock-history')).toContainText('Two broken in storage')
+  await input('item-price').fill('260')
+  await page.getByTestId('item-save').click()
+  await expect(page).toHaveURL(/\/items$/)
+  await input('items-search').fill('E2E-LAMP')
+  await expect(visible('item-stock-19-1')).toHaveText('2')
+
   // Customer at branch 1 sees 2 left and can't add a third.
   await logout(page)
   await login(page, CUSTOMER_EMAIL)

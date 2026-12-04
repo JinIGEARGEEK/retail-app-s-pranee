@@ -65,7 +65,7 @@
 <script setup lang="ts">
 // One branch's stock: "goods received" adds, "stock count" replaces. Both
 // land in the item's stock history with the note.
-const props = defineProps<{ product: ManagedProduct | null, branch: Branch | null }>()
+const props = withDefaults(defineProps<{ product: ManagedProduct | null, branch: Branch | null, initialMode?: 'add' | 'set' }>(), { initialMode: 'add' })
 const emit = defineEmits<{ saved: [product: ManagedProduct] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -99,9 +99,8 @@ const setMode = (value: 'add' | 'set') => {
 
 watch(open, (value) => {
   if (!value) return
-  mode.value = 'add'
-  quantity.value = ''
   note.value = ''
+  setMode(props.initialMode)
 })
 
 const save = async () => {

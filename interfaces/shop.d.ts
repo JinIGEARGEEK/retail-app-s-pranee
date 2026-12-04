@@ -112,7 +112,9 @@ interface ProductSavePayload {
   unit: string
   price: number
   is_active: boolean
-  stock: ProductBranchStock[]
+  // Opening stock when creating. Editing leaves it out: stock then changes
+  // only through PATCH …/stock (received / counted, with a note).
+  stock?: ProductBranchStock[]
   low_stock_at: number
 }
 

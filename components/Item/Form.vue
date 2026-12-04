@@ -95,9 +95,12 @@
         <UCard>
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.stock') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('items.form.fields.stockHint') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ product ? t('items.form.fields.stockEditHint') : t('items.form.fields.stockHint') }}</p>
           </template>
-          <div class="grid gap-4 sm:grid-cols-2">
+          <!-- Editing: stock changes through the stock panel (received / counted,
+          saved straight away with a note), never by retyping numbers here. -->
+          <slot v-if="product" name="stock" />
+          <div v-else class="grid gap-4 sm:grid-cols-2">
             <InputText
               v-for="branch in branchStore.items"
               :key="branch.id"
@@ -110,7 +113,7 @@
               :data-cy="`item-stock-${branch.id}`"
             />
           </div>
-          <p v-if="stockError" class="mt-2 text-xs text-(--color-danger-text)">{{ stockError }}</p>
+          <p v-if="stockError && !product" class="mt-2 text-xs text-(--color-danger-text)">{{ stockError }}</p>
           <div class="mt-4 border-t border-(--color-light-gray-2) pt-4 sm:max-w-[calc(50%-0.5rem)]">
             <InputText
               v-model="form.low_stock_at"
@@ -239,7 +242,8 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     price: toNumber(form.price),
     is_active: form.is_active,
     low_stock_at: toNumber(form.low_stock_at),
-    stock: branchStore.items.map(b => ({ branch_id: b.id, quantity: toNumber(form.stock[b.id]) })),
+    // Opening stock on create only; an edit leaves stock alone.
+    ...(props.product ? {} : { stock: branchStore.items.map(b => ({ branch_id: b.id, quantity: toNumber(form.stock[b.id]) })) }),
   }
   try {
     const saved = props.product

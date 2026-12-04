@@ -143,6 +143,18 @@ describe('mock API', () => {
       expect(await shopProduct(2, item.id)).toMatchObject({ stock: 0, in_stock: false })
     })
 
+    it('leaves stock alone when an item edit sends no stock (stock changes go through PATCH …/stock)', async () => {
+      const item = data<ManagedProduct>(await call('POST', '/products', itemForm(), STAFF))
+      const before = (await call('GET', `/products/${item.id}/stock-movements`, null, STAFF, { per_page: '200' }))
+      const form = itemForm({ name: 'Renamed' })
+      form.delete('stock')
+      const saved = data<ManagedProduct>(await call('PUT', `/products/${item.id}`, form, STAFF))
+      expect(saved.name).toBe('Renamed')
+      expect(saved.stock).toEqual(item.stock)
+      const after = await call('GET', `/products/${item.id}/stock-movements`, null, STAFF, { per_page: '200' })
+      expect(data<StockMovement[]>(after)).toHaveLength(data<StockMovement[]>(before).length)
+    })
+
     it('validates the item form and rejects a duplicate SKU', async () => {
       const bad = await call('POST', '/products', itemForm({ sku: 'cem-50', name: '', price: '0', category_id: '999' }), STAFF)
       expect(bad.status).toBe(422)

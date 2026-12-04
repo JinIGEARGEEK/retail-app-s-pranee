@@ -32,8 +32,8 @@ export default {
     title: 'Adjust stock',
     current: 'On hand now',
     modes: {
-      receive: 'Goods received',
-      count: 'Stock count',
+      receive: 'Receive',
+      count: 'Edit quantity',
     },
     receiveQuantity: 'Quantity received',
     countQuantity: 'Counted on hand',
@@ -44,6 +44,19 @@ export default {
     notePlaceholder: 'e.g. supplier delivery note no., damaged bags',
     save: 'Save',
     saved: 'Stock of {name} updated',
+  },
+  stockPanel: {
+    total: 'On hand across your branches: {quantity} {unit}',
+    receive: 'Receive',
+    receiveAt: 'Receive stock at {branch}',
+    edit: 'Edit quantity',
+    editAt: 'Edit stock quantity at {branch}',
+    hint: 'Receive adds incoming goods; Edit quantity sets the number you counted. Both save straight away and appear in the stock history.',
+    level: {
+      out: 'Out of stock',
+      low: 'Low · alert at {at}',
+      ok: 'In stock',
+    },
   },
   history: {
     title: 'Stock history',
@@ -72,7 +85,7 @@ export default {
     low: '{count} running low',
     show: 'Show',
   },
-  readOnly: 'Only admins can edit item details. You can adjust stock at your branch.',
+  readOnly: 'Only admins can edit item details. You can receive and edit stock at your branch.',
   adjustStock: 'Adjust stock',
   form: {
     newTitle: 'Add item',
@@ -96,6 +109,7 @@ export default {
       descriptionPlaceholder: 'A short line customers see under the name',
       price: 'Price per unit (incl. VAT)',
       stockHint: 'How many customers can buy. Orders take stock; cancelled orders give it back.',
+      stockEditHint: 'Change stock with Receive or Edit quantity — each change is saved right away with a note.',
       lowStockAt: 'Low-stock alert at',
       lowStockAtHint: 'Flag this item as running low at or below this many, at any branch.',
       active: 'On sale in the shop',
