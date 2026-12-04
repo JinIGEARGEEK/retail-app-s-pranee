@@ -74,9 +74,23 @@
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <p class="font-medium">{{ t('orders.detail.tracking') }}</p>
-              <span v-if="!isTerminal" class="flex items-center gap-1 text-xs text-(--color-gray)">
-                <UIcon name="material-symbols:sync" class="size-4" />{{ t('orders.detail.autoRefresh') }}
-              </span>
+              <div class="flex items-center gap-3">
+                <span v-if="!isTerminal" class="flex items-center gap-1 text-xs text-(--color-gray)">
+                  <UIcon name="material-symbols:sync" class="size-4" />{{ t('orders.detail.autoRefresh') }}
+                </span>
+                <!-- Staff: what the customer gets on LINE for each status change. -->
+                <UButton
+                  v-if="isStaff"
+                  color="neutral"
+                  variant="soft"
+                  size="sm"
+                  class="rounded-lg"
+                  icon="material-symbols:chat-outline"
+                  :label="t('line.preview.open')"
+                  data-cy="order-line-preview"
+                  @click="() => { linePreviewOpen = true }"
+                />
+              </div>
             </div>
           </template>
           <OrderStatusTracker :order="order" />
@@ -260,6 +274,7 @@
 
           <div class="flex flex-col gap-4">
             <OrderInternalPanel v-if="isStaff" :order-id="order.id" />
+            <OrderLinePreviewModal v-if="isStaff" v-model:open="linePreviewOpen" :order="order" />
 
             <UCard>
               <template #header>
@@ -397,6 +412,7 @@ const loading = ref(true)
 useHead({ title: computed(() => order.value?.number ?? t('orders.detail.pageTitle')) })
 
 const branch = computed(() => branchStore.items.find(b => b.id === order.value?.branch_id) ?? null)
+const linePreviewOpen = ref(false)
 const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')

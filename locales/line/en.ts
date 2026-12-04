@@ -1,0 +1,55 @@
+// Text inside the LINE Flex Message a customer receives on every status
+// change (sent in Thai — see composables/utils/useLineFlex.ts), plus the
+// staff-side preview around it.
+export default {
+  brand: 'S-Pranee',
+  brandSub: 'Building materials, Ban Phue',
+  title: 'Order status update',
+  altText: 'S-Pranee: order {number} — {status}',
+  messages: {
+    pending_review: 'We\'ve got your order and slip and are checking the payment.',
+    payment_rejected: 'We couldn\'t accept the payment. Please attach a new slip.',
+    confirmed: 'Payment confirmed. We\'ll start preparing your order.',
+    preparing: 'We\'re preparing your order.',
+    ready_for_pickup: 'Your order is ready to pick up at {branch} during opening hours.',
+    out_for_delivery: 'Your order is on its way to you.',
+    completed: 'Thank you for ordering with S-Pranee.',
+    cancelled: 'This order has been cancelled.',
+  },
+  noteLabel: 'Note from the store',
+  rows: {
+    number: 'Order no.',
+    branch: 'Branch',
+    fulfillment: 'Receive by',
+    date: 'Wanted on',
+    total: 'Amount paid',
+    carrier: 'Shipped by',
+    tracking: 'Tracking no.',
+    storeDelivery: 'S-Pranee vehicle',
+  },
+  buttons: {
+    view: 'View order status',
+    reupload: 'Attach a new slip',
+  },
+  preview: {
+    open: 'LINE preview',
+    title: 'LINE message to the customer',
+    description: 'The customer gets this on LINE every time the order status changes.',
+    phone: 'Preview of the customer\'s LINE screen',
+    today: 'Today',
+    official: 'Official account',
+    inputPlaceholder: 'Aa',
+    howTitle: 'How it is sent',
+    how: {
+      s1: 'Sent as a Flex Message through the LINE Messaging API (push message) from the store\'s LINE Official Account.',
+      s2: 'The customer must link their LINE account to their account here (LINE Login) to receive it.',
+      s3: 'The button in the message opens the order\'s status page in this app.',
+    },
+    altText: 'Notification text (lock screen and chat list)',
+    copyJson: 'Copy Flex JSON',
+    copied: 'Flex JSON copied',
+    simulator: 'Open LINE Flex Simulator',
+    simulatorHint: 'Paste the copied JSON into the Flex Simulator to see it rendered by LINE.',
+    demo: 'Demo mode: no message is actually sent',
+  },
+}

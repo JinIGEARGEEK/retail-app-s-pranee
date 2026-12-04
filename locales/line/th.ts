@@ -1,0 +1,56 @@
+// Text inside the LINE Flex Message a customer receives on every status
+// change (always rendered in Thai — see composables/utils/useLineFlex.ts),
+// plus the staff-side preview around it.
+export default {
+  brand: 'ส.ปราณี',
+  brandSub: 'วัสดุก่อสร้าง อ.บ้านผือ',
+  title: 'อัปเดตสถานะคำสั่งซื้อ',
+  altText: 'ส.ปราณี: คำสั่งซื้อ {number} — {status}',
+  messages: {
+    pending_review: 'ร้านได้รับคำสั่งซื้อและสลิปแล้ว กำลังตรวจสอบการชำระเงิน',
+    payment_rejected: 'ตรวจสอบการชำระเงินไม่ผ่าน กรุณาแนบสลิปใหม่',
+    confirmed: 'ยืนยันการชำระเงินแล้ว ร้านจะเริ่มจัดเตรียมสินค้าให้',
+    preparing: 'ร้านกำลังจัดเตรียมสินค้าของคุณ',
+    ready_for_pickup: 'สินค้าพร้อมแล้ว รับได้ที่{branch}ในเวลาทำการ',
+    out_for_delivery: 'สินค้ากำลังเดินทางไปส่งที่อยู่ของคุณ',
+    completed: 'ขอบคุณที่สั่งซื้อกับ ส.ปราณี',
+    cancelled: 'คำสั่งซื้อนี้ถูกยกเลิกแล้ว',
+  },
+  noteLabel: 'หมายเหตุจากร้าน',
+  rows: {
+    number: 'เลขที่',
+    branch: 'สาขา',
+    fulfillment: 'รับสินค้า',
+    date: 'วันที่ต้องการ',
+    total: 'ยอดชำระ',
+    carrier: 'ขนส่ง',
+    tracking: 'เลขพัสดุ',
+    storeDelivery: 'รถร้าน ส.ปราณี',
+  },
+  buttons: {
+    view: 'ดูสถานะคำสั่งซื้อ',
+    reupload: 'แนบสลิปใหม่',
+  },
+  // Staff preview
+  preview: {
+    open: 'ตัวอย่าง LINE',
+    title: 'ข้อความ LINE ถึงลูกค้า',
+    description: 'ลูกค้าได้รับข้อความนี้ทาง LINE ทุกครั้งที่สถานะคำสั่งซื้อเปลี่ยน',
+    phone: 'ตัวอย่างหน้าจอ LINE ของลูกค้า',
+    today: 'วันนี้',
+    official: 'บัญชีทางการ',
+    inputPlaceholder: 'Aa',
+    howTitle: 'ส่งอย่างไร',
+    how: {
+      s1: 'ส่งเป็น Flex Message ผ่าน LINE Messaging API (push message) จากบัญชี LINE OA ของร้าน',
+      s2: 'ลูกค้าต้องผูกบัญชี LINE กับบัญชีในระบบก่อน (LINE Login) จึงจะได้รับข้อความ',
+      s3: 'ปุ่มในข้อความเปิดหน้าสถานะคำสั่งซื้อในแอปนี้',
+    },
+    altText: 'ข้อความแจ้งเตือน (แสดงบนหน้าจอล็อกและรายการแชท)',
+    copyJson: 'คัดลอก Flex JSON',
+    copied: 'คัดลอก Flex JSON แล้ว',
+    simulator: 'เปิด LINE Flex Simulator',
+    simulatorHint: 'วาง JSON ที่คัดลอกใน Flex Simulator เพื่อดูหน้าตาจริงบน LINE',
+    demo: 'โหมดสาธิต: ยังไม่ได้ส่งข้อความจริง',
+  },
+}

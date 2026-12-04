@@ -280,6 +280,15 @@ test('staff keep team notes, ship by carrier; the customer sees tracking but not
   await expect(page.getByTestId('order-status-out_for_delivery')).toBeVisible()
   await expect(page.getByTestId('order-tracking-number')).toHaveText('TH0123456789')
 
+  // The LINE message the customer gets (always in Thai), newest at the bottom.
+  await page.getByTestId('order-line-preview').click()
+  const latestBubble = page.getByTestId('line-flex-bubble').last()
+  await expect(latestBubble.getByTestId('line-flex-status')).toHaveText('กำลังจัดส่ง')
+  await expect(latestBubble).toContainText('TH0123456789')
+  await expect(latestBubble.getByTestId('line-flex-button')).toHaveText('ดูสถานะคำสั่งซื้อ')
+  await expect(page.getByTestId('line-preview-alt')).toContainText('กำลังจัดส่ง')
+  await page.keyboard.press('Escape')
+
   await logout(page)
   await login(page, CUSTOMER_EMAIL)
   await page.goto('/orders/2')
