@@ -53,12 +53,12 @@ Staff see customers who have ordered at their branches; Admin sees every custome
 ## Items & stock (Staff — 403 for customers; create/edit Admin only)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/products` | Paged `ManagedProduct[]` (`stock: [{branch_id, quantity}]` for every branch, `low_stock_at`). `search` (name/SKU), `category_id`, `status` (`active`\|`inactive`), `stock_status` (`out` = 0, `low` = 1…`low_stock_at`, in any of the user's branches; narrow with `branch_id`), `sort` (`name` default, `price`, `-…`) |
+| GET | `/products` | Paged `ManagedProduct[]` (`stock: [{branch_id, quantity, low_stock_at}]` for every branch — each branch has its own alert level). `search` (name/SKU), `category_id`, `status` (`active`\|`inactive`), `stock_status` (`out` = 0, `low` = 1…that branch's `low_stock_at`, in any of the user's branches; narrow with `branch_id`), `sort` (`name` default, `price`, `-…`) |
 | GET | `/products/:id` | `ManagedProduct`, 404 if unknown |
-| GET | `/products/stock-alerts` | `StockAlerts { out, low }` — active items out / at or below `low_stock_at` in the user's branches (nav badge) |
+| GET | `/products/stock-alerts` | `StockAlerts { out, low }` — active items out / at or below a branch's own `low_stock_at` in the user's branches (nav badge) |
 | GET | `/products/:id/stock-movements` | Paged `StockMovement[]`, newest first, user's branches only; `branch_id` to narrow. Reasons: `opening`, `receive`, `count`, `order`, `cancel`, `item_form` — each with `change`, `quantity_after`, `note`, `order_id/order_number`, `by_name` |
-| POST | `/products` | Admin. **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl.), `is_active`, `low_stock_at` (integer ≥ 0, default 10), `stock` (JSON `[{branch_id, quantity ≥ 0}]`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
-| PUT | `/products/:id` | Admin. Same body; `remove_image=1` clears the photo. `stock` is optional: the app omits it (stock is changed with `PATCH …/stock`); when sent, changes are logged as `item_form` |
+| POST | `/products` | Admin. **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl.), `is_active`, `stock` (JSON `[{branch_id, quantity ≥ 0, low_stock_at ≥ 0 (default 10)}]`; 422 `stock: invalid`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
+| PUT | `/products/:id` | Admin. Same body; `remove_image=1` clears the photo. `stock` rows may leave out `quantity` (the app does: quantities change with `PATCH …/stock`) to update only `low_stock_at`; a sent `quantity` is logged as `item_form` |
 | PATCH | `/products/:id/stock` | `{ branch_id, mode: 'add'\|'set', quantity, note? (≤ 200) }` — `add` = goods received (quantity > 0), `set` = stock count (new on-hand). Own branches only (403) |
 
 Every stock change (orders, cancellations, receipts, counts, item form) writes a `StockMovement`, so an item's history always adds up to its on-hand count.

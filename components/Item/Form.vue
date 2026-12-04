@@ -91,41 +91,109 @@
           />
         </UCard>
 
-        <!-- Stock per branch -->
+        <!-- Stock per branch: one block per branch, each with its own numbers. -->
         <UCard>
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.stock') }}</p>
             <p class="text-xs text-(--color-gray)">{{ product ? t('items.form.fields.stockEditHint') : t('items.form.fields.stockHint') }}</p>
           </template>
-          <!-- Editing: stock changes through the stock panel (received / counted,
-          saved straight away with a note), never by retyping numbers here. -->
-          <slot v-if="product" name="stock" />
-          <div v-else class="grid gap-4 sm:grid-cols-2">
-            <InputText
+
+          <!-- Editing: quantities change through the stock panel (received /
+          counted, saved straight away with a note); the alert level per
+          branch saves with the form. -->
+          <ItemStockPanel v-if="product" :product="product" :branches="branchStore.items" @adjust="(branch, mode) => emit('adjust', branch, mode)">
+            <template #settings="{ branch }">
+              <div class="flex flex-wrap items-end gap-x-3 gap-y-1">
+                <InputText
+                  v-model="form.stock[branch.id]!.low_stock_at"
+                  class="w-full sm:w-56"
+                  :label="t('items.form.fields.lowStockAt')"
+                  :name="`low_stock_${branch.id}`"
+                  rules="required|stock_quantity"
+                  thousands
+                  :data-cy="`item-low-stock-${branch.id}`"
+                >
+                  <template v-if="form.unit" #trailing>
+                    <span class="text-sm text-(--color-gray)">{{ form.unit }}</span>
+                  </template>
+                </InputText>
+                <UButton
+                  v-if="branch.id === firstBranchId && branchStore.items.length > 1"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  class="mb-1 rounded-lg"
+                  icon="material-symbols:content-copy-outline"
+                  :label="t('items.form.fields.applyToAll')"
+                  data-cy="item-low-stock-apply-all"
+                  @click="applyAlertToAll(branch.id)"
+                />
+              </div>
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.lowStockAtHint') }}</p>
+            </template>
+          </ItemStockPanel>
+
+          <!-- Creating: opening stock and alert level, branch by branch. -->
+          <ul v-else class="flex flex-col gap-3">
+            <li
               v-for="branch in branchStore.items"
               :key="branch.id"
-              v-model="form.stock[branch.id]"
-              :label="form.unit ? `${branch.name} (${form.unit})` : branch.name"
-              :name="`stock_${branch.id}`"
-              rules="required|stock_quantity"
-              thousands
-              size="lg"
-              :data-cy="`item-stock-${branch.id}`"
-            />
-          </div>
-          <p v-if="stockError && !product" class="mt-2 text-xs text-(--color-danger-text)">{{ stockError }}</p>
-          <div class="mt-4 border-t border-(--color-light-gray-2) pt-4 sm:max-w-[calc(50%-0.5rem)]">
-            <InputText
-              v-model="form.low_stock_at"
-              :label="t('items.form.fields.lowStockAt')"
-              name="low_stock_at"
-              rules="required|stock_quantity"
-              thousands
-              size="lg"
-              data-cy="item-low-stock-at"
-            />
-            <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.lowStockAtHint') }}</p>
-          </div>
+              class="rounded-lg ring ring-(--color-light-gray-2)"
+              :data-cy="`item-branch-stock-${branch.id}`"
+            >
+              <div class="flex items-center gap-2 border-b border-(--color-light-gray-2) px-4 py-2.5">
+                <UIcon name="material-symbols:storefront-outline" class="size-5 text-(--color-primary)" aria-hidden="true" />
+                <p class="flex-1 font-medium">{{ branch.name }}</p>
+                <UBadge v-if="!branch.is_active" color="neutral" variant="outline" size="sm">{{ t('items.form.branchClosed') }}</UBadge>
+              </div>
+              <div v-if="form.stock[branch.id]" class="grid gap-4 p-4 sm:grid-cols-2">
+                <div>
+                  <InputText
+                    v-model="form.stock[branch.id]!.quantity"
+                    :label="t('items.form.fields.openingStock')"
+                    :name="`stock_${branch.id}`"
+                    rules="required|stock_quantity"
+                    thousands
+                    size="lg"
+                    :data-cy="`item-stock-${branch.id}`"
+                  >
+                    <template v-if="form.unit" #trailing>
+                      <span class="text-sm text-(--color-gray)">{{ form.unit }}</span>
+                    </template>
+                  </InputText>
+                  <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.openingStockHint') }}</p>
+                </div>
+                <div>
+                  <InputText
+                    v-model="form.stock[branch.id]!.low_stock_at"
+                    :label="t('items.form.fields.lowStockAt')"
+                    :name="`low_stock_${branch.id}`"
+                    rules="required|stock_quantity"
+                    thousands
+                    size="lg"
+                    :data-cy="`item-low-stock-${branch.id}`"
+                  >
+                    <template v-if="form.unit" #trailing>
+                      <span class="text-sm text-(--color-gray)">{{ form.unit }}</span>
+                    </template>
+                  </InputText>
+                  <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.lowStockAtHint') }}</p>
+                  <UButton
+                    v-if="branch.id === firstBranchId && branchStore.items.length > 1"
+                    color="neutral"
+                    variant="link"
+                    size="sm"
+                    class="mt-1 px-0"
+                    icon="material-symbols:content-copy-outline"
+                    :label="t('items.form.fields.applyToAll')"
+                    data-cy="item-low-stock-apply-all"
+                    @click="applyAlertToAll(branch.id)"
+                  />
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p v-if="stockError" class="mt-2 text-xs text-(--color-danger-text)">{{ stockError }}</p>
         </UCard>
       </div>
 
@@ -174,6 +242,8 @@ import type { SubmissionContext } from 'vee-validate'
 // Create/edit an item: details, price, stock per branch, photo and
 // whether the shop shows it. Saves itself and returns to the list.
 const props = defineProps<{ product?: ManagedProduct | null, title: string }>()
+// Editing: Receive / Edit quantity on a branch (the page opens the modal).
+const emit = defineEmits<{ adjust: [branch: Branch, mode: 'add' | 'set'] }>()
 
 const { t } = useI18n()
 const { success, error } = useNotify()
@@ -192,9 +262,9 @@ const form = reactive({
   unit: props.product?.unit ?? '',
   description: props.product?.description ?? '',
   price: (props.product?.price ?? '') as number | string,
-  stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, s.quantity])) as Record<number, number | string>,
+  // Per branch: opening quantity (create only) and the alert level.
+  stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, { quantity: s.quantity, low_stock_at: s.low_stock_at }])) as Record<number, { quantity: number | string, low_stock_at: number | string }>,
   is_active: props.product?.is_active ?? true,
-  low_stock_at: (props.product?.low_stock_at ?? 10) as number | string,
 })
 const photo = ref<File | null>(null)
 const removePhoto = ref(false)
@@ -210,10 +280,18 @@ watch(() => form.sku, (value) => {
 
 const categoryOptions = computed(() => catalogStore.categories.map(c => ({ label: c.name, value: String(c.id) })))
 
-// New items start at 0 in every branch.
+// New items (and branches added since) start at 0, alerting at 10.
+const DEFAULT_LOW_AT = 10
 const fillStock = () => {
   for (const b of branchStore.items) {
-    if (form.stock[b.id] === undefined) form.stock[b.id] = 0
+    form.stock[b.id] ??= { quantity: 0, low_stock_at: DEFAULT_LOW_AT }
+  }
+}
+const firstBranchId = computed(() => branchStore.items[0]?.id)
+const applyAlertToAll = (fromBranchId: number) => {
+  const value = form.stock[fromBranchId]?.low_stock_at ?? DEFAULT_LOW_AT
+  for (const b of branchStore.items) {
+    if (form.stock[b.id]) form.stock[b.id]!.low_stock_at = value
   }
 }
 
@@ -241,9 +319,13 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     unit: form.unit.trim(),
     price: toNumber(form.price),
     is_active: form.is_active,
-    low_stock_at: toNumber(form.low_stock_at),
-    // Opening stock on create only; an edit leaves stock alone.
-    ...(props.product ? {} : { stock: branchStore.items.map(b => ({ branch_id: b.id, quantity: toNumber(form.stock[b.id]) })) }),
+    // Alert level per branch; the opening quantity on create only (an edit
+    // never changes stock — that goes through the stock panel).
+    stock: branchStore.items.map(b => ({
+      branch_id: b.id,
+      low_stock_at: toNumber(form.stock[b.id]?.low_stock_at),
+      ...(props.product ? {} : { quantity: toNumber(form.stock[b.id]?.quantity) }),
+    })),
   }
   try {
     const saved = props.product

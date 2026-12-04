@@ -86,7 +86,7 @@
         <button
           type="button"
           class="inline-flex min-w-16 cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2.5 py-1 text-sm tabular-nums ring transition-colors hover:ring-(--color-primary)"
-          :class="stockChipClass(asProduct(row), stockOf(asProduct(row), branch.id))"
+          :class="stockChipClass(asProduct(row), branch.id)"
           :aria-label="t('items.stock.adjustLabel', { name: asProduct(row).name, branch: branch.name, count: stockOf(asProduct(row), branch.id) })"
           :data-cy="`item-stock-${asProduct(row).id}-${branch.id}`"
           @click="openAdjust(asProduct(row), branch)"
@@ -190,9 +190,11 @@ const categoryName = (id: number) => catalogStore.categories.find(c => c.id === 
 const categoryIcon = (id: number) => catalogStore.categories.find(c => c.id === id)?.icon
 const stockOf = (product: ManagedProduct, branchId: number) => product.stock.find(s => s.branch_id === branchId)?.quantity ?? 0
 
-const stockChipClass = (product: ManagedProduct, qty: number) => {
+const stockChipClass = (product: ManagedProduct, branchId: number) => {
+  const row = product.stock.find(s => s.branch_id === branchId)
+  const qty = row?.quantity ?? 0
   if (qty === 0) return 'bg-(--color-danger-toast-bg) text-(--color-danger-text) ring-(--color-danger-toast)/40'
-  if (qty <= product.low_stock_at) return 'bg-(--color-warning-bg) text-(--color-black) ring-(--color-brand-yellow)'
+  if (qty <= (row?.low_stock_at ?? 0)) return 'bg-(--color-warning-bg) text-(--color-black) ring-(--color-brand-yellow)'
   return 'bg-white text-(--color-black) ring-(--color-light-gray-2)'
 }
 

@@ -16,11 +16,12 @@ export interface MockStock {
   branch_id: number
   product_id: number
   quantity: number
+  // Alert when this branch has this many or fewer left (0 = only when out).
+  low_stock_at: number
 }
 
 export type MockProduct = Omit<Product, 'in_stock' | 'stock'> & {
   is_active: boolean
-  low_stock_at: number
   created_at: string
   updated_at: string
 }
@@ -53,7 +54,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 7
+const VERSION = 8
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -93,7 +94,7 @@ const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
 }
 
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'low_stock_at'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -113,9 +114,14 @@ const seed = (): MockDb => {
     { id: 17, sku: 'TAPE-5', name: 'ตลับเมตร 5 ม.', description: 'สายวัดเหล็ก ล็อกได้', category_id: 6, unit: 'อัน', price: 120, image_url: '/images/products/tape-5.jpg' },
     { id: 18, sku: 'DRL-10', name: 'สว่านไฟฟ้า 10 มม. 450 วัตต์', description: 'ปรับรอบได้ เจาะไม้/เหล็ก', category_id: 6, unit: 'เครื่อง', price: 1290, image_url: '/images/products/drl-10.jpg' },
   ]
-  // Bulk goods alert earlier; single expensive tools only when nearly gone.
+  // Low-stock alert per branch: bulk goods alert earlier, single expensive
+  // tools only when nearly gone; the smaller branch (2) carries about half.
   const LOW_AT: Record<number, number> = { 1: 30, 2: 20, 4: 1000, 5: 40, 6: 20, 18: 2 }
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, is_active: true, low_stock_at: LOW_AT[p.id] ?? 10, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  const lowAt = (branchId: number, productId: number) => {
+    const base = LOW_AT[productId] ?? 10
+    return branchId === 1 ? base : Math.max(1, Math.round(base / 2))
+  }
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -124,7 +130,7 @@ const seed = (): MockDb => {
     2: [60, 40, 0, 2500, 90, 45, 30, 8, 6, 70, 200, 12, 0, 40, 10, 8, 15, 0],
   }
   const stock: MockStock[] = Object.entries(OPENING_STOCK).flatMap(([branchId, quantities]) =>
-    quantities.map((quantity, index) => ({ branch_id: Number(branchId), product_id: index + 1, quantity })))
+    quantities.map((quantity, index) => ({ branch_id: Number(branchId), product_id: index + 1, quantity, low_stock_at: lowAt(Number(branchId), index + 1) })))
 
   const item = (productId: number, quantity: number): OrderItem => {
     const p = baseProducts.find(x => x.id === productId)!

@@ -1,13 +1,10 @@
 <template>
   <div>
     <template v-if="product">
-      <!-- Admin: full item form, with the stock panel in its stock section.
+      <!-- Admin: full item form; its stock section is the stock panel plus each
+      branch's alert level.
       Staff: read-only details + the stock panel for their branches. -->
-      <ItemForm v-if="userStore.isAdmin" :key="product.id" :product="product" :title="product.name">
-        <template #stock>
-          <ItemStockPanel :product="product" :branches="myBranches" @adjust="openAdjust" />
-        </template>
-      </ItemForm>
+      <ItemForm v-if="userStore.isAdmin" :key="product.id" :product="product" :title="product.name" @adjust="openAdjust" />
       <template v-else>
         <PageHeader :title="product.name" @back="navigateTo('/items')" />
         <UCard class="mb-4" data-cy="item-readonly">

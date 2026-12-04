@@ -2,7 +2,7 @@
 // biz_spec/api-system-spec.md: ApiResponse envelope, `{ error: { code,
 // message, fields } }` errors, 401/403/404/422 where a real backend would.
 import { db, save } from './db'
-import type { MockOrder, MockProduct, MockUser } from './db'
+import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
@@ -111,10 +111,12 @@ const slipError = (slip: unknown): string | null => {
 }
 
 // ── Stock ────────────────────────────────────────────────────────────────
+const DEFAULT_LOW_AT = 10
+
 const stockRow = (branchId: number, productId: number) => {
   let row = db().stock.find(s => s.branch_id === branchId && s.product_id === productId)
   if (!row) {
-    row = { branch_id: branchId, product_id: productId, quantity: 0 }
+    row = { branch_id: branchId, product_id: productId, quantity: 0, low_stock_at: DEFAULT_LOW_AT }
     db().stock.push(row)
   }
   return row
@@ -147,25 +149,29 @@ const releaseStock = (order: MockOrder, by: string) => {
 // What the shop sees at one branch: on-sale products with their stock.
 const productsForBranch = (branchId: number): Product[] => db().products
   .filter(p => p.is_active)
-  .map(({ is_active: _a, created_at: _c, updated_at: _u, low_stock_at: _l, ...p }) => {
+  .map(({ is_active: _a, created_at: _c, updated_at: _u, ...p }) => {
     const stock = stockRow(branchId, p.id).quantity
     return { ...p, stock, in_stock: stock > 0 }
   })
 
 const toManaged = (p: MockProduct) => ({
   ...p,
-  stock: db().branches.map(b => ({ branch_id: b.id, quantity: stockRow(b.id, p.id).quantity })),
+  stock: db().branches.map((b) => {
+    const row = stockRow(b.id, p.id)
+    return { branch_id: b.id, quantity: row.quantity, low_stock_at: row.low_stock_at }
+  }),
 })
 
-const isLow = (p: MockProduct, quantity: number) => quantity > 0 && quantity <= p.low_stock_at
+// Running low at one branch: some left, at or below that branch's alert level.
+const isLow = (row: MockStock) => row.quantity > 0 && row.quantity <= row.low_stock_at
 
 // Staff → items: what needs restocking at the branches this user covers.
 const stockAlerts = (user: MockUser): StockAlerts => {
   const alerts: StockAlerts = { out: 0, low: 0 }
   for (const p of db().products.filter(x => x.is_active)) {
-    const quantities = scopedBranches(user).map(b => stockRow(b.id, p.id).quantity)
-    if (quantities.some(q => q === 0)) alerts.out++
-    else if (quantities.some(q => isLow(p, q))) alerts.low++
+    const rows = scopedBranches(user).map(b => stockRow(b.id, p.id))
+    if (rows.some(r => r.quantity === 0)) alerts.out++
+    else if (rows.some(isLow)) alerts.low++
   }
   return alerts
 }
@@ -180,9 +186,9 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   const categoryId = Number(field(body, 'category_id'))
   const price = Number(field(body, 'price'))
   const isActive = field(body, 'is_active') !== 'false' && field(body, 'is_active') !== '0'
-  const lowAtRaw = field(body, 'low_stock_at').trim()
-  const lowStockAt = lowAtRaw ? Number(lowAtRaw) : (existing?.low_stock_at ?? 10)
-  let stock: { branch_id: number, quantity: number }[] = []
+  // Per branch: opening/new `quantity` (optional on edit) and the branch's
+  // `low_stock_at` alert level.
+  let stock: { branch_id: number, quantity?: number, low_stock_at?: number }[] = []
   try {
     stock = JSON.parse(field(body, 'stock') || '[]')
   } catch {
@@ -200,15 +206,15 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   if (!field(body, 'price').trim()) errors.price = ['required']
   else if (!Number.isFinite(price) || price <= 0) errors.price = ['invalid']
   for (const row of stock) {
-    if (!db().branches.some(b => b.id === row.branch_id) || !Number.isInteger(row.quantity) || row.quantity < 0) errors.stock = ['invalid']
+    const bad = (n: unknown) => n !== undefined && (!Number.isInteger(n) || (n as number) < 0)
+    if (!db().branches.some(b => b.id === row.branch_id) || bad(row.quantity) || bad(row.low_stock_at)) errors.stock = ['invalid']
   }
-  if (!Number.isInteger(lowStockAt) || lowStockAt < 0) errors.low_stock_at = ['invalid']
   const image = body instanceof FormData ? body.get('image') : null
   if (image instanceof File && image.size > 0 && slipError(image)) errors.image = ['invalid_file']
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, is_active: isActive, low_stock_at: lowStockAt },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, is_active: isActive },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -816,8 +822,8 @@ const routes: [string, RegExp, Handler][] = [
       .filter(p => !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search))
       .filter((p) => {
         if (!req.params.stock_status) return true
-        const quantities = branchId ? [stockRow(branchId, p.id).quantity] : scopedBranches(user).map(b => stockRow(b.id, p.id).quantity)
-        return req.params.stock_status === 'out' ? quantities.some(q => q === 0) : quantities.some(q => isLow(p, q))
+        const rows = branchId ? [stockRow(branchId, p.id)] : scopedBranches(user).map(b => stockRow(b.id, p.id))
+        return req.params.stock_status === 'out' ? rows.some(r => r.quantity === 0) : rows.some(isLow)
       })
     const sort = req.params.sort || 'name'
     const key = sort.replace(/^-/, '') as 'name' | 'sku' | 'price' | 'updated_at'
@@ -862,7 +868,10 @@ const routes: [string, RegExp, Handler][] = [
       updated_at: now,
     }
     db().products.push(product)
-    for (const row of stock) setStock(row.branch_id, product.id, row.quantity, 'opening', staffName(user))
+    for (const row of stock) {
+      setStock(row.branch_id, product.id, row.quantity ?? 0, 'opening', staffName(user))
+      if (row.low_stock_at !== undefined) stockRow(row.branch_id, product.id).low_stock_at = row.low_stock_at
+    }
     save()
     return ok(toManaged(product), 201)
   })],
@@ -876,7 +885,10 @@ const routes: [string, RegExp, Handler][] = [
     Object.assign(product, values, { updated_at: new Date().toISOString() })
     if (image) product.image_url = await storeImage(image, 640)
     else if (removeImage) product.image_url = null
-    for (const row of stock) setStock(row.branch_id, product.id, row.quantity, 'item_form', staffName(user))
+    for (const row of stock) {
+      if (row.quantity !== undefined) setStock(row.branch_id, product.id, row.quantity, 'item_form', staffName(user))
+      if (row.low_stock_at !== undefined) stockRow(row.branch_id, product.id).low_stock_at = row.low_stock_at
+    }
     save()
     return ok(toManaged(product))
   })],

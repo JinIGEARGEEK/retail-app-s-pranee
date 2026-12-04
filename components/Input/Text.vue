@@ -33,6 +33,10 @@
         @input="props.thousands ? onThousandsInput($event) : undefined"
       >
         <slot />
+        <!-- e.g. a unit after the number: "120 | ถุง" -->
+        <template v-if="$slots.trailing" #trailing>
+          <slot name="trailing" />
+        </template>
       </UInput>
     </template>
   </InputFormField>

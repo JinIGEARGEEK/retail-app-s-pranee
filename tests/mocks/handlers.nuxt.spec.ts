@@ -123,7 +123,7 @@ describe('mock API', () => {
       const form = new FormData()
       const values = {
         sku: 'new-01', name: 'New item', description: '', category_id: '1', unit: 'ชิ้น', price: '99.5', is_active: 'true',
-        stock: JSON.stringify([{ branch_id: 1, quantity: 7 }, { branch_id: 2, quantity: 0 }]),
+        stock: JSON.stringify([{ branch_id: 1, quantity: 7, low_stock_at: 3 }, { branch_id: 2, quantity: 0 }]),
         ...overrides,
       }
       for (const [k, v] of Object.entries(values)) form.append(k, v)
@@ -138,19 +138,19 @@ describe('mock API', () => {
       expect(created.status).toBe(201)
       const item = data<ManagedProduct>(created)
       expect(item.sku).toBe('NEW-01')
-      expect(item.stock).toEqual([{ branch_id: 1, quantity: 7 }, { branch_id: 2, quantity: 0 }])
+      expect(item.stock).toEqual([{ branch_id: 1, quantity: 7, low_stock_at: 3 }, { branch_id: 2, quantity: 0, low_stock_at: 10 }])
       expect(await shopProduct(1, item.id)).toMatchObject({ price: 99.5, stock: 7, in_stock: true })
       expect(await shopProduct(2, item.id)).toMatchObject({ stock: 0, in_stock: false })
     })
 
-    it('leaves stock alone when an item edit sends no stock (stock changes go through PATCH …/stock)', async () => {
+    it('saves each branch\'s alert level on edit without touching quantities (those go through PATCH …/stock)', async () => {
       const item = data<ManagedProduct>(await call('POST', '/products', itemForm(), STAFF))
       const before = (await call('GET', `/products/${item.id}/stock-movements`, null, STAFF, { per_page: '200' }))
-      const form = itemForm({ name: 'Renamed' })
-      form.delete('stock')
+      const form = itemForm({ name: 'Renamed', stock: JSON.stringify([{ branch_id: 1, low_stock_at: 8 }, { branch_id: 2, low_stock_at: 2 }]) })
       const saved = data<ManagedProduct>(await call('PUT', `/products/${item.id}`, form, STAFF))
       expect(saved.name).toBe('Renamed')
-      expect(saved.stock).toEqual(item.stock)
+      expect(saved.stock).toEqual([{ branch_id: 1, quantity: 7, low_stock_at: 8 }, { branch_id: 2, quantity: 0, low_stock_at: 2 }])
+      expect(fields(await call('PUT', `/products/${item.id}`, itemForm({ stock: JSON.stringify([{ branch_id: 1, low_stock_at: -1 }]) }), STAFF)).stock).toEqual(['invalid'])
       const after = await call('GET', `/products/${item.id}/stock-movements`, null, STAFF, { per_page: '200' })
       expect(data<StockMovement[]>(after)).toHaveLength(data<StockMovement[]>(before).length)
     })
@@ -404,7 +404,7 @@ describe('mock API', () => {
       const alerts = data<StockAlerts>(await call('GET', '/products/stock-alerts', null, STAFF))
       expect(alerts.out).toBeGreaterThan(0)
       const low = data<ManagedProduct[]>(await call('GET', '/products', null, STAFF, { stock_status: 'low', per_page: '200' }))
-      expect(low.every(p => p.stock.some(s => s.quantity > 0 && s.quantity <= p.low_stock_at))).toBe(true)
+      expect(low.every(p => p.stock.some(s => s.quantity > 0 && s.quantity <= s.low_stock_at))).toBe(true)
     })
   })
 

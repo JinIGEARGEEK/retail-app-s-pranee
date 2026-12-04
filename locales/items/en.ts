@@ -12,7 +12,7 @@ export default {
   },
   stockFilter: {
     all: 'All stock',
-    low: 'Low (≤ 10)',
+    low: 'Running low',
     out: 'Out of stock',
   },
   columns: {
@@ -46,6 +46,7 @@ export default {
     saved: 'Stock of {name} updated',
   },
   stockPanel: {
+    alertAt: 'Low-stock alert at {at} {unit}',
     total: 'On hand across your branches: {quantity} {unit}',
     receive: 'Receive',
     receiveAt: 'Receive stock at {branch}',
@@ -54,7 +55,7 @@ export default {
     hint: 'Receive adds incoming goods; Edit quantity sets the number you counted. Both save straight away and appear in the stock history.',
     level: {
       out: 'Out of stock',
-      low: 'Low · alert at {at}',
+      low: 'Running low',
       ok: 'In stock',
     },
   },
@@ -88,6 +89,7 @@ export default {
   readOnly: 'Only admins can edit item details. You can receive and edit stock at your branch.',
   adjustStock: 'Adjust stock',
   form: {
+    branchClosed: 'Not taking orders',
     newTitle: 'Add item',
     editTitle: 'Edit item',
     sections: {
@@ -108,10 +110,13 @@ export default {
       description: 'Description',
       descriptionPlaceholder: 'A short line customers see under the name',
       price: 'Price per unit (incl. VAT)',
-      stockHint: 'How many customers can buy. Orders take stock; cancelled orders give it back.',
-      stockEditHint: 'Change stock with Receive or Edit quantity — each change is saved right away with a note.',
+      stockHint: 'Each branch has its own stock and alert level. Orders take stock; cancelled orders give it back.',
+      stockEditHint: 'Receive or Edit quantity saves straight away with a note. Alert levels save with the item.',
       lowStockAt: 'Low-stock alert at',
-      lowStockAtHint: 'Flag this item as running low at or below this many, at any branch.',
+      lowStockAtHint: 'Shows as running low at this branch when it has this many or fewer.',
+      openingStock: 'Opening stock',
+      openingStockHint: 'What this branch has on hand now. Leave 0 if it doesn\'t stock it yet.',
+      applyToAll: 'Use this alert level for all branches',
       active: 'On sale in the shop',
       activeHint: 'Turn off to hide the item from customers. Past orders keep it.',
     },

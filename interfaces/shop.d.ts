@@ -81,6 +81,8 @@ interface Product {
 interface ProductBranchStock {
   branch_id: number
   quantity: number
+  // Alert when this branch has this many or fewer left (0 = only when out).
+  low_stock_at: number
 }
 
 interface ManagedProduct {
@@ -94,9 +96,8 @@ interface ManagedProduct {
   image_url: string | null
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
+  // Per branch: on hand and that branch's low-stock alert level.
   stock: ProductBranchStock[]
-  // Alert when a branch has this many or fewer left (0 = only when out).
-  low_stock_at: number
   created_at: Date
   updated_at: Date
 }
@@ -112,9 +113,15 @@ interface ProductSavePayload {
   unit: string
   price: number
   is_active: boolean
-  // Opening stock when creating. Editing leaves it out: stock then changes
-  // only through PATCH …/stock (received / counted, with a note).
-  stock?: ProductBranchStock[]
+  // Per branch: the low-stock alert level, plus the opening quantity when
+  // creating. An edit sends no quantity: stock then changes only through
+  // PATCH …/stock (received / counted, with a note).
+  stock: ProductStockSetting[]
+}
+
+interface ProductStockSetting {
+  branch_id: number
+  quantity?: number
   low_stock_at: number
 }
 

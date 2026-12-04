@@ -136,6 +136,10 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await input('item-unit').fill('pc')
   await input('item-price').fill('250')
   await input('item-stock-1').fill('2')
+  // Each branch has its own alert level; one click copies it to all.
+  await input('item-low-stock-1').fill('3')
+  await page.getByTestId('item-low-stock-apply-all').click()
+  await expect(input('item-low-stock-2')).toHaveValue('3')
   await page.getByTestId('item-save').click()
 
   await expect(page).toHaveURL(/\/items$/)
@@ -165,13 +169,19 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await input('stock-adjust-note').fill('Two broken in storage')
   await page.getByTestId('stock-adjust-save').click()
   await expect(page.getByTestId('item-onhand-1')).toContainText('2')
-  await expect(page.getByTestId('item-level-1')).toContainText('Low')
+  await expect(page.getByTestId('item-level-1')).toContainText('Running low')
   await expect(page.getByTestId('stock-history')).toContainText('Two broken in storage')
+  // Branch 2 (4 on hand) stops being "in stock" once its own alert is raised.
+  await expect(page.getByTestId('item-level-2')).toContainText('In stock')
+  await input('item-low-stock-2').fill('5')
   await input('item-price').fill('260')
   await page.getByTestId('item-save').click()
   await expect(page).toHaveURL(/\/items$/)
   await input('items-search').fill('E2E-LAMP')
   await expect(visible('item-stock-19-1')).toHaveText('2')
+  await visible('item-link-19').click()
+  await expect(page.getByTestId('item-level-2')).toContainText('Running low')
+  await expect(input('item-low-stock-2')).toHaveValue('5')
 
   // Customer at branch 1 sees 2 left and can't add a third.
   await logout(page)
