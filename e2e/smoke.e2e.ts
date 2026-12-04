@@ -451,6 +451,14 @@ test('the customer page shows how a customer buys, per branch', async ({ page })
   await expect(page.getByRole('link', { name: 'ชัยวัฒน์ ใจงาม' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'ธนพล ก่อสร้างดี' })).toHaveCount(0)
 
+  // Segment pills filter the list in one tap.
+  await page.goto('/customers')
+  await page.getByTestId('segment-lapsed').click()
+  await expect(page).toHaveURL(/segment=lapsed/)
+  await expect(page.getByTestId('segment-lapsed')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('link', { name: 'สุรชัย พานิช' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' })).toHaveCount(0)
+
   await page.goto('/customers/10')
   await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', 'loyal')
   await expect(page.getByTestId('customer-branches').locator('li')).toHaveCount(2)

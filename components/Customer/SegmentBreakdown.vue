@@ -6,8 +6,6 @@
       <NuxtLink
         :to="linkTo(s)"
         class="group flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-(--color-light-gray-1)"
-        :class="{ 'bg-(--color-primary-bg)': active === s }"
-        :aria-current="active === s ? 'true' : undefined"
         :data-cy="`segment-${s}`"
       >
         <UIcon :name="SEGMENT_STYLE[s].icon" class="size-5 shrink-0 text-(--color-primary)" aria-hidden="true" />
@@ -34,7 +32,6 @@ import { SEGMENT_STYLE } from '~/constants/customerSegments'
 const props = defineProps<{
   segments: CustomerReport['segments']
   linkTo: (segment: CustomerSegment) => RouteLocationRaw
-  active?: string | null
 }>()
 
 const { t } = useI18n()

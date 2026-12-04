@@ -64,6 +64,9 @@ export default {
   ordersCount: '{count} orders | {count} order | {count} orders',
   openOrders: '{count} in progress',
   never: 'No orders yet',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  daysAgo: '{count} days ago',
   emptyTitle: 'No customers found',
   emptyDescription: 'Customers appear here once they sign up or order.',
   // Staff: correct a customer's own details.

@@ -64,6 +64,9 @@ export default {
   ordersCount: '{count} รายการ',
   openOrders: 'กำลังดำเนินการ {count}',
   never: 'ยังไม่เคยสั่งซื้อ',
+  today: 'วันนี้',
+  yesterday: 'เมื่อวาน',
+  daysAgo: '{count} วันที่แล้ว',
   emptyTitle: 'ไม่พบลูกค้า',
   emptyDescription: 'ลูกค้าจะแสดงที่นี่เมื่อสมัครสมาชิกหรือสั่งซื้อ',
   // พนักงาน: แก้ไขข้อมูลลูกค้า

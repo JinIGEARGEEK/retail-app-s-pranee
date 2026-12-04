@@ -18,59 +18,47 @@
       />
     </div>
 
-    <!-- Mini dashboard: the last 30 days + segments, for the branch filter. -->
-    <section v-if="showOverview" class="mb-4 grid gap-4 lg:grid-cols-5" data-cy="customers-overview">
-      <div class="flex flex-col gap-3 lg:col-span-3">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <p class="text-sm font-medium">{{ t('customers.overview.title') }} <span class="font-normal text-(--color-gray)">· {{ overviewBranchName }}</span></p>
-          <NuxtLink :to="branchId ? `/dashboard?range=30d&branch=${branchId}` : '/dashboard?range=30d'" class="text-sm text-(--color-primary) hover:underline">
-            {{ t('customers.overview.fullDashboard') }}
-          </NuxtLink>
-        </div>
-        <div v-if="!overview" class="grid grid-cols-2 gap-3">
-          <USkeleton v-for="n in 4" :key="n" class="h-24 rounded-xl" />
-        </div>
-        <div v-else class="grid grid-cols-2 gap-3 transition-opacity" :class="{ 'opacity-60': overviewLoading }">
-          <DashboardStatTile
-            :label="t('customers.overview.buyers')"
-            :value="numberFormat(overview.customers)"
-            icon="material-symbols:group-outline"
-            :trend="trend(overview.customers, overview.previous.customers)"
-            data-cy="overview-buyers"
-          />
-          <DashboardStatTile
-            :label="t('customers.overview.newBuyers')"
-            :value="numberFormat(overview.new_customers)"
-            icon="material-symbols:person-add-outline"
-            :hint="t('customers.overview.newHint')"
-            data-cy="overview-new"
-          />
-          <DashboardStatTile
-            :label="t('customers.overview.repeat')"
-            :value="`${overview.repeat_rate}%`"
-            icon="material-symbols:repeat"
-            :hint="t('customers.overview.repeatHint')"
-            data-cy="overview-repeat"
-          />
-          <DashboardStatTile
-            :label="t('customers.overview.perCustomer')"
-            :value="currency(overview.per_customer)"
-            icon="material-symbols:payments-outline"
-            :hint="t('customers.overview.perCustomerHint', { orders: overview.orders_per_customer })"
-            data-cy="overview-per-customer"
-          />
-        </div>
+    <!-- Last 30 days at a glance (for the branch filter). -->
+    <section v-if="showOverview" class="mb-4" data-cy="customers-overview">
+      <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <p class="text-sm font-medium">{{ t('customers.overview.title') }} <span class="font-normal text-(--color-gray)">· {{ overviewBranchName }}</span></p>
+        <NuxtLink :to="branchId ? `/dashboard?range=30d&branch=${branchId}` : '/dashboard?range=30d'" class="text-sm text-(--color-primary) hover:underline">
+          {{ t('customers.overview.fullDashboard') }}
+        </NuxtLink>
       </div>
-      <UCard class="lg:col-span-2" :ui="{ body: 'p-2 sm:p-3' }">
-        <template #header>
-          <p class="font-medium">{{ t('customers.segments.title') }}</p>
-          <p class="text-xs text-(--color-gray)">{{ t('customers.segments.hint') }}</p>
-        </template>
-        <div v-if="!overview" class="flex flex-col gap-2">
-          <USkeleton v-for="n in 7" :key="n" class="h-10 rounded-lg" />
-        </div>
-        <CustomerSegmentBreakdown v-else :segments="overview.segments" :link-to="segmentLink" :active="segmentFilter !== 'all' ? segmentFilter : null" />
-      </UCard>
+      <div v-if="!overview" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <USkeleton v-for="n in 4" :key="n" class="h-24 rounded-xl" />
+      </div>
+      <div v-else class="grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-4" :class="{ 'opacity-60': overviewLoading }">
+        <DashboardStatTile
+          :label="t('customers.overview.buyers')"
+          :value="numberFormat(overview.customers)"
+          icon="material-symbols:group-outline"
+          :trend="trend(overview.customers, overview.previous.customers)"
+          data-cy="overview-buyers"
+        />
+        <DashboardStatTile
+          :label="t('customers.overview.newBuyers')"
+          :value="numberFormat(overview.new_customers)"
+          icon="material-symbols:person-add-outline"
+          :hint="t('customers.overview.newHint')"
+          data-cy="overview-new"
+        />
+        <DashboardStatTile
+          :label="t('customers.overview.repeat')"
+          :value="`${overview.repeat_rate}%`"
+          icon="material-symbols:repeat"
+          :hint="t('customers.overview.repeatHint')"
+          data-cy="overview-repeat"
+        />
+        <DashboardStatTile
+          :label="t('customers.overview.perCustomer')"
+          :value="currency(overview.per_customer)"
+          icon="material-symbols:payments-outline"
+          :hint="t('customers.overview.perCustomerHint', { orders: overview.orders_per_customer })"
+          data-cy="overview-per-customer"
+        />
+      </div>
     </section>
 
     <UCard class="mb-4" :ui="GLASS_PANEL_UI">
@@ -84,11 +72,45 @@
           data-cy="customers-search"
         />
         <div class="grid grid-cols-2 gap-3 sm:flex">
-          <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="sm:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
-          <InputSelect v-model="segmentFilter" class="sm:w-44" :options="segmentOptions" name="segment" data-cy="customers-segment-filter" />
+          <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="col-span-2 sm:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
           <InputSelect v-model="tierFilter" class="sm:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
           <InputSelect v-model="statusFilter" class="sm:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
         </div>
+      </div>
+
+      <!-- Segment = quick filter: one tap, with how many are in each
+      (customers in the branch filter, as of today). Scrolls sideways on
+      phones — so borders, not rings (a ring is drawn outside the box and
+      the scroll container clips it), and p-1 leaves room for focus outlines. -->
+      <div
+        class="-mx-1 mt-2 flex gap-1.5 overflow-x-auto p-1"
+        role="radiogroup"
+        :aria-label="t('customers.segments.title')"
+        data-cy="customers-segment-filter"
+      >
+        <button
+          v-for="s in (['all', ...CUSTOMER_SEGMENTS] as const)"
+          :key="s"
+          type="button"
+          role="radio"
+          :aria-checked="segmentFilter === s"
+          :title="s === 'all' ? undefined : segmentRule(s)"
+          class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary)"
+          :class="segmentFilter === s
+            ? 'border-(--color-primary) bg-(--color-primary) text-white'
+            : 'border-(--color-card-border) bg-white text-(--color-dark-gray) hover:border-(--color-primary)'"
+          :data-cy="`segment-${s}`"
+          @click="segmentFilter = s"
+        >
+          <UIcon v-if="s !== 'all'" :name="SEGMENT_STYLE[s].icon" class="size-4 shrink-0" aria-hidden="true" />
+          {{ s === 'all' ? t('customers.allSegments') : segmentLabel(s) }}
+          <span
+            v-if="segmentCounts"
+            class="rounded-full px-1.5 text-xs tabular-nums"
+            :class="segmentFilter === s ? 'bg-white/20' : 'bg-(--color-light-gray-1)'"
+            :data-cy="`segment-${s}-count`"
+          >{{ segmentCounts[s] }}</span>
+        </button>
       </div>
     </UCard>
 
@@ -112,14 +134,45 @@
       @change-page="onChangePage"
       @change-per-page="onChangePerPage"
       @sort="onSort"
-    />
+    >
+      <!-- Who: name, segment, contractor / disabled flags, phone (+ email on desktop). -->
+      <template #cell-nameLink="{ row: r, isMobile }">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <NuxtLink :to="`/customers/${cust(r).id}`" class="font-medium text-(--color-primary) hover:underline">{{ fullName(cust(r)) }}</NuxtLink>
+            <CustomerSegmentBadge :segment="cust(r).segment" size="sm" />
+            <UTooltip v-if="cust(r).price_tier === 'contractor'" :text="t('global.priceTier.contractor')">
+              <UIcon name="material-symbols:engineering-outline" class="size-4 shrink-0 text-(--color-gray)" :aria-label="t('global.priceTier.contractor')" />
+            </UTooltip>
+            <UBadge v-if="!cust(r).is_active" color="neutral" variant="outline" size="sm" class="rounded-lg">{{ t('customers.status.inactive') }}</UBadge>
+          </div>
+          <p class="text-xs text-(--color-gray)">
+            {{ phoneFormat(cust(r).tel) }}<template v-if="!isMobile"> · {{ cust(r).email }}</template>
+          </p>
+        </div>
+      </template>
+      <template #cell-ordersText="{ row: r }">
+        <span class="tabular-nums">{{ numberFormat(cust(r).orders) }}</span>
+        <span v-if="cust(r).open_orders" class="ml-1.5 text-xs text-(--color-gray)">{{ t('customers.openOrders', { count: cust(r).open_orders }) }}</span>
+      </template>
+      <template #cell-spentText="{ row: r }">
+        <span class="tabular-nums">{{ currency(cust(r).total_spent) }}</span>
+      </template>
+      <!-- How long ago matters more than the date for follow-ups. -->
+      <template #cell-lastOrderText="{ row: r }">
+        <template v-if="cust(r).last_order_at">
+          <span class="tabular-nums">{{ dateFormat(cust(r).last_order_at!) }}</span>
+          <span class="block text-xs text-(--color-gray)">{{ daysAgo(cust(r).last_order_at!) }}</span>
+        </template>
+        <span v-else class="text-(--color-gray)">{{ t('customers.never') }}</span>
+      </template>
+    </TableData>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
-import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import { GLASS_PANEL_UI } from '~/constants/ui'
 import { CUSTOMER_SEGMENTS, useSegmentText } from '~/composables/utils/useCustomerSegment'
 import { SEGMENT_STYLE } from '~/constants/customerSegments'
@@ -139,7 +192,7 @@ const customersStore = useCustomersStore()
 const reportsStore = useReportsStore()
 const branchStore = useBranchStore()
 const { notifyApiError } = useApiErrorNotifier()
-const { label: segmentLabel } = useSegmentText()
+const { label: segmentLabel, rule: segmentRule } = useSegmentText()
 
 const search = useQuerySyncedRef('search', '', 400)
 const statusFilter = useQuerySyncedRef('status')
@@ -157,10 +210,6 @@ const myBranches = computed(() => branchStore.items.filter(b => userStore.canAcc
 const branchOptions = computed(() => [
   { label: userStore.isAdmin ? t('customers.allBranches') : t('customers.allMyBranches'), value: 'all' },
   ...myBranches.value.map(b => ({ label: b.name, value: String(b.id) })),
-])
-const segmentOptions = computed(() => [
-  { label: t('customers.allSegments'), value: 'all' },
-  ...CUSTOMER_SEGMENTS.map(s => ({ label: segmentLabel(s), value: s })),
 ])
 
 const tierOptions = computed(() => [
@@ -207,7 +256,8 @@ onMounted(() => {
 watch(search, () => refetchDebounced())
 watch([statusFilter, tierFilter, segmentFilter, branchFilter], () => refetchFromStart())
 
-// ── Overview: last 30 days (open/closed is remembered on this device) ──
+// ── Overview: last 30 days (open/closed is remembered on this device).
+// Always loaded — the segment pills' counts come from it too. ──
 const OVERVIEW_KEY = 'spranee-customers-overview'
 const showOverview = ref(true)
 const overview = ref<CustomerReport | null>(null)
@@ -217,7 +267,6 @@ const overviewBranchName = computed(() => (branchId.value
   : branchOptions.value[0]!.label))
 
 const loadOverview = async () => {
-  if (!showOverview.value) return
   overviewLoading.value = true
   try {
     const to = dayjs()
@@ -235,7 +284,6 @@ const loadOverview = async () => {
 const toggleOverview = () => {
   showOverview.value = !showOverview.value
   localStorage.setItem(OVERVIEW_KEY, showOverview.value ? '1' : '0')
-  loadOverview()
 }
 onMounted(() => {
   // No choice yet: open on wide screens, collapsed on phones (list first).
@@ -245,9 +293,20 @@ onMounted(() => {
 })
 watch(branchId, loadOverview)
 
-// Segment rows filter the list (keeping the other filters).
-const route = useRoute()
-const segmentLink = (segment: CustomerSegment) => ({ query: { ...route.query, segment, page: undefined } })
+const segmentCounts = computed(() => {
+  if (!overview.value) return null
+  const counts = Object.fromEntries(CUSTOMER_SEGMENTS.map(s => [s, overview.value!.segments[s].customers])) as Record<CustomerSegment, number>
+  return { all: Object.values(counts).reduce((a, b) => a + b, 0), ...counts }
+})
+
+// TableData's slot rows are untyped; these rows are CustomerSummary.
+const cust = (row: unknown) => row as CustomerSummary
+const fullName = (c: CustomerSummary) => `${c.first_name} ${c.last_name}`.trim()
+
+const daysAgo = (iso: string) => {
+  const days = dayjs().startOf('day').diff(dayjs(iso).startOf('day'), 'day')
+  return days === 0 ? t('customers.today') : days === 1 ? t('customers.yesterday') : t('customers.daysAgo', { count: days })
+}
 
 const trend = (current: number, previous: number): StatTrend => {
   const vs = t('customers.overview.vsPrevious')
@@ -256,42 +315,20 @@ const trend = (current: number, previous: number): StatTrend => {
   return { direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', text: `${pct > 0 ? '+' : ''}${pct}% ${vs}` }
 }
 
+// Display fields: sorting keys off these names (SORT_FIELD_MAP); the cells
+// themselves are the #cell-* slots above.
 const displayRows = computed(() => rows.value.map(c => ({
   ...c,
-  nameLink: { path: `/customers/${c.id}`, label: `${c.first_name} ${c.last_name}`.trim() },
-  contact: { title: phoneFormat(c.tel), description: c.email, isNoData: false },
-  ordersText: {
-    title: t('customers.ordersCount', { count: c.orders }, c.orders),
-    description: c.open_orders ? t('customers.openOrders', { count: c.open_orders }) : '',
-    isNoData: false,
-  },
-  spentText: currency(c.total_spent),
-  segmentBadge: {
-    title: segmentLabel(c.segment),
-    color: SEGMENT_STYLE[c.segment].color,
-    isNoData: false,
-  },
-  tierBadge: {
-    title: t(`global.priceTier.${c.price_tier}Short`),
-    color: c.price_tier === 'contractor' ? 'primary' : 'neutral',
-    isNoData: false,
-  },
-  lastOrderText: c.last_order_at ? dateFormat(c.last_order_at) : t('customers.never'),
-  statusBadge: {
-    title: t(`customers.status.${c.is_active ? 'active' : 'inactive'}`),
-    color: c.is_active ? 'success' : 'neutral',
-    isNoData: false,
-  },
+  nameLink: '',
+  ordersText: '',
+  spentText: '',
+  lastOrderText: '',
 })))
 
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('customers.columns.name'), align: 'left', field: 'nameLink', type: TABLE_CARD_TYPE.LINK, isSort: true },
-  { label: t('customers.columns.contact'), align: 'left', field: 'contact', type: TABLE_CARD_TYPE.MULTI_LINE },
-  { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', type: TABLE_CARD_TYPE.MULTI_LINE, isSort: true, width: 150 },
-  { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true, width: 140 },
+  { label: t('customers.columns.name'), align: 'left', field: 'nameLink', isSort: true },
+  { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', isSort: true, width: 170 },
+  { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true, width: 150 },
   { label: t('customers.columns.lastOrder'), align: 'left', field: 'lastOrderText', isSort: true, width: 150 },
-  { label: t('customers.columns.segment'), align: 'left', field: 'segmentBadge', type: TABLE_CARD_TYPE.STATUS, width: 150 },
-  { label: t('customers.columns.tier'), align: 'left', field: 'tierBadge', type: TABLE_CARD_TYPE.STATUS, width: 120 },
-  { label: t('customers.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 120 },
 ])
 </script>
