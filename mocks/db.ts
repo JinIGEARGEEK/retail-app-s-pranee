@@ -55,7 +55,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 10
+const VERSION = 11
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -159,6 +159,12 @@ const seed = (): MockDb => {
     10: { name: 'วิภา ศรีสุข', tel: '0898765432', address: '25/3 หมู่ 4 ต.หนองแวง อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
     11: { name: 'ประเสริฐ มั่นคง', tel: '0861112233', address: '88 หมู่ 7 ต.หนองนกเขียน อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
     12: { name: 'อนงค์ แก้วมณี', tel: '0954445566', address: '102 หมู่ 2 ต.บ้านค้อ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    13: { name: 'ธนพล ก่อสร้างดี', tel: '0823334455', address: '9 หมู่ 3 ต.บ้านพลับ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    14: { name: 'มาลี ทองดี', tel: '0837778899', address: '41 หมู่ 5 ต.เขือน้ำ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    15: { name: 'สุรชัย พานิช', tel: '0845556677', address: '17 หมู่ 8 ต.คำบง อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    16: { name: 'กาญจนา รุ่งเรือง', tel: '0871231234', address: '63 หมู่ 1 ต.หนองนกเขียน อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    17: { name: 'บุญมี สายทอง', tel: '0889990011', address: '5 หมู่ 6 ต.จำปาโมง อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
+    19: { name: 'ชัยวัฒน์ ใจงาม', tel: '0912223344', address: '120 หมู่ 9 ต.หนองนกเขียน อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
   }
   const baskets = [
     [item(1, 10), item(4, 500)],
@@ -265,28 +271,47 @@ const seed = (): MockDb => {
     }
   }
 
-  // ── Sales history: 60 days of finished orders, so the dashboard has a
-  // trend to show. Deterministic (fixed-seed random), so tests are stable.
+  // ── Sales history: 120 days of finished orders, so the dashboard has a
+  // trend and the customer report has buyers of every kind. Deterministic
+  // (fixed-seed random), so tests are stable.
   let rnd = 20261204
   const random = () => {
     rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0
     return rnd / 2 ** 32
   }
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
+  // Who buys when (days ago, inclusive), where (null = either branch) and
+  // how big their baskets are — one of each customer segment.
+  const BUYERS: { id: number, weight: number, from: number, to: number, branch: number | null, scale: number }[] = [
+    { id: 10, weight: 3, from: 60, to: 1, branch: null, scale: 1 }, // regular
+    { id: 11, weight: 3, from: 120, to: 1, branch: 2, scale: 2 }, // contractor, big spender
+    { id: 12, weight: 2, from: 60, to: 1, branch: null, scale: 1 },
+    { id: 13, weight: 3, from: 110, to: 2, branch: 1, scale: 3 }, // contractor, biggest spender
+    { id: 14, weight: 3, from: 115, to: 55, branch: 1, scale: 1 }, // used to buy, stopped (at risk)
+    { id: 15, weight: 3, from: 120, to: 96, branch: null, scale: 1 }, // gone quiet (lapsed)
+    { id: 16, weight: 4, from: 16, to: 1, branch: 2, scale: 1 }, // new this month
+    { id: 17, weight: 1, from: 40, to: 34, branch: 1, scale: 1 }, // now and then
+    { id: 19, weight: 4, from: 60, to: 1, branch: 2, scale: 1 }, // frequent, small baskets
+  ]
   const historyOrders: MockOrder[] = []
-  for (let day = 60; day >= 1; day--) {
+  for (let day = 120; day >= 1; day--) {
     const date = new Date()
     date.setDate(date.getDate() - day)
     const weekday = isoWeekday(date)
     const ymd = `${String(date.getFullYear()).slice(2)}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
     // Busier mid-week; Sunday only หนองนกเขียน is open.
-    const count = weekday === 7 ? Math.floor(random() * 2) : 1 + Math.floor(random() * (weekday <= 3 ? 4 : 3))
-    for (let seq = 1; seq <= count; seq++) {
-      const branchId = weekday === 7 ? 2 : (random() < 0.62 ? 1 : 2)
-      const customerId = pick([10, 11, 12])
+    // Busier mid-week; quieter before the last two months.
+    const busy = weekday === 7 ? Math.floor(random() * 2) : 1 + Math.floor(random() * (weekday <= 3 ? 4 : 3))
+    const count = day > 60 ? Math.min(busy, 2) : busy
+    const buyers = BUYERS.filter(b => day <= b.from && day >= b.to && !(weekday === 7 && b.branch === 1))
+    for (let seq = 1; seq <= count && buyers.length; seq++) {
+      let roll = random() * buyers.reduce((t, b) => t + b.weight, 0)
+      const buyer = buyers.find(b => (roll -= b.weight) < 0) ?? buyers.at(-1)!
+      const branchId = weekday === 7 ? 2 : (buyer.branch ?? (random() < 0.62 ? 1 : 2))
+      const customerId = buyer.id
       const person = people[customerId]!
       const fulfillment: FulfillmentMethod = random() < 0.45 ? 'delivery' : 'pickup'
-      const scale = random() < 0.25 ? 2 : 1
+      const scale = (random() < 0.25 ? 2 : 1) * buyer.scale
       const items = pick(baskets).map(i => item(i.product_id, i.quantity * scale))
       const subtotal = sum(items)
       const deliveryFee = deliveryFeeFor(deliveryOf(branchId), subtotal, fulfillment)
@@ -342,9 +367,17 @@ const seed = (): MockDb => {
       // Staff working at สาขาบ้านพลับ only.
       { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(28) },
       // Other (fictional) customers, so the staff order list has some variety.
-      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(25) },
-      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(20) },
-      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(15) },
+      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(70) },
+      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(125) },
+      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(70) },
+      // More (fictional) customers, one of each buying pattern for the customer report.
+      { id: 13, first_name: 'ธนพล', last_name: 'ก่อสร้างดี', tel: '0823334455', email: 'thanaphon@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(115) },
+      { id: 14, first_name: 'มาลี', last_name: 'ทองดี', tel: '0837778899', email: 'malee@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(118) },
+      { id: 15, first_name: 'สุรชัย', last_name: 'พานิช', tel: '0845556677', email: 'surachai@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(125) },
+      { id: 16, first_name: 'กาญจนา', last_name: 'รุ่งเรือง', tel: '0871231234', email: 'kanjana@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(17) },
+      { id: 17, first_name: 'บุญมี', last_name: 'สายทอง', tel: '0889990011', email: 'boonmee@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(45) },
+      { id: 18, first_name: 'รัตนา', last_name: 'ศรีวงศ์', tel: '0934445566', email: 'rattana@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(6) },
+      { id: 19, first_name: 'ชัยวัฒน์', last_name: 'ใจงาม', tel: '0912223344', email: 'chaiwat@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(62) },
     ],
     branches: [
       {
@@ -432,7 +465,7 @@ const seed = (): MockDb => {
 
   // ── Stock history that adds up ──
   // OPENING_STOCK is what's on hand *now*, after the orders above took
-  // theirs. So the history opens 30 days ago with now + held, then replays
+  // theirs. So the history opens before the first order with now + held, then replays
   // every order (−) and cancellation (+) in time order.
   const events = data.orders.flatMap((o) => {
     const placed = o.items.map(i => ({ at: o.created_at, branch_id: o.branch_id, product_id: i.product_id, change: -i.quantity, reason: 'order' as const, order: o, by: o.contact_name }))
@@ -448,7 +481,7 @@ const seed = (): MockDb => {
     running.set(key(row.branch_id, row.product_id), opening)
     data.stock_movements.push({
       id: data.stock_movements.length + 1, product_id: row.product_id, branch_id: row.branch_id, change: opening, quantity_after: opening,
-      reason: 'opening', note: '', order_id: null, order_number: null, created_at: daysAgo(62, 8), by_name: 'ระบบ',
+      reason: 'opening', note: '', order_id: null, order_number: null, created_at: daysAgo(122, 8), by_name: 'ระบบ',
     })
   }
   for (const e of events) {

@@ -6,6 +6,7 @@ import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
+import { CUSTOMER_SEGMENTS, customerSegment } from '~/composables/utils/useCustomerSegment'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 
@@ -428,16 +429,27 @@ const money = (n: number) => Math.round(n * 100) / 100
 
 // ── Customers (Staff) ──
 // Staff see the customers who have ordered at their branches; Admin sees
-// every customer account. Figures count only the orders this user can see.
-const customerOrders = (customer: MockUser, user: MockUser) =>
-  db().orders.filter(o => o.customer_id === customer.id && canSeeOrder(user, o))
+// every customer account. Figures count only the orders this user can see
+// (and, with a branch filter, only that branch's).
+const inScope = (user: MockUser, branchId: number | null = null) => (o: MockOrder) =>
+  canSeeOrder(user, o) && (!branchId || o.branch_id === branchId)
 
-const visibleCustomers = (user: MockUser) => db().users.filter(u =>
-  u.role === 'Customer' && (user.role === 'Admin' || db().orders.some(o => o.customer_id === u.id && canSeeOrder(user, o))))
+const customerOrders = (customer: MockUser, user: MockUser, branchId: number | null = null) =>
+  db().orders.filter(o => o.customer_id === customer.id && inScope(user, branchId)(o))
 
-const toCustomer = (customer: MockUser, user: MockUser): CustomerSummary => {
-  const orders = customerOrders(customer, user)
-  const paid = orders.filter(o => orderHasReceipt(o.status))
+// A branch filter (Admin: any; Staff: their own) narrows to customers who
+// ordered there.
+const visibleCustomers = (user: MockUser, branchId: number | null = null) => db().users.filter(u =>
+  u.role === 'Customer'
+  && ((user.role === 'Admin' && !branchId) || db().orders.some(o => o.customer_id === u.id && inScope(user, branchId)(o))))
+
+const paidOf = (orders: MockOrder[]) => orders.filter(o => orderHasReceipt(o.status))
+const latestAt = (orders: MockOrder[]) =>
+  orders.reduce<string | null>((latest, o) => (!latest || o.created_at > latest ? o.created_at : latest), null)
+
+const toCustomer = (customer: MockUser, user: MockUser, branchId: number | null = null): CustomerSummary => {
+  const orders = customerOrders(customer, user, branchId)
+  const paid = paidOf(orders)
   return {
     id: customer.id,
     first_name: customer.first_name,
@@ -450,17 +462,62 @@ const toCustomer = (customer: MockUser, user: MockUser): CustomerSummary => {
     orders: orders.length,
     open_orders: orders.filter(o => !TERMINAL_ORDER_STATUSES.includes(o.status)).length,
     total_spent: money(paid.reduce((t, o) => t + o.total, 0)),
-    last_order_at: orders.reduce<string | null>((latest, o) => (!latest || o.created_at > latest ? o.created_at : latest), null),
+    last_order_at: latestAt(orders),
+    paid_orders: paid.length,
+    segment: customerSegment(paid),
   }
 }
 
 const toCustomerDetail = (customer: MockUser, user: MockUser): CustomerDetail => {
   const summary = toCustomer(customer, user)
   const orders = customerOrders(customer, user).sort((a, b) => b.created_at.localeCompare(a.created_at))
-  const paid = orders.filter(o => orderHasReceipt(o.status))
+  const paid = paidOf(orders)
   const note = db().customer_notes.find(n => n.customer_id === customer.id)
   const branchCounts = new Map<string, number>()
   for (const o of orders) branchCounts.set(o.branch_name, (branchCounts.get(o.branch_name) ?? 0) + 1)
+
+  const byBranch: CustomerBranchFigures[] = db().branches
+    .filter(b => orders.some(o => o.branch_id === b.id))
+    .map((b) => {
+      const here = orders.filter(o => o.branch_id === b.id)
+      const herePaid = paidOf(here)
+      const spent = money(herePaid.reduce((t, o) => t + o.total, 0))
+      return {
+        branch_id: b.id,
+        branch_name: b.name,
+        orders: here.length,
+        paid_orders: herePaid.length,
+        total_spent: spent,
+        average_order: herePaid.length ? money(spent / herePaid.length) : 0,
+        last_order_at: latestAt(here),
+        share: summary.total_spent ? Math.round((spent / summary.total_spent) * 100) : 0,
+      }
+    })
+    .sort((a, b) => b.total_spent - a.total_spent || b.orders - a.orders)
+
+  const now = new Date()
+  const byMonth = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1)
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const inMonth = paid.filter(o => localDate(o.created_at).startsWith(month))
+    return { month, sales: money(inMonth.reduce((t, o) => t + o.total, 0)), orders: inMonth.length }
+  })
+
+  const products = new Map<number, CustomerDetail['top_products'][number]>()
+  for (const o of paid) {
+    for (const i of o.items) {
+      const row = products.get(i.product_id) ?? { product_id: i.product_id, name: i.name, unit: i.unit, quantity: 0, sales: 0 }
+      row.quantity += i.quantity
+      row.sales = money(row.sales + i.line_total)
+      products.set(i.product_id, row)
+    }
+  }
+
+  const paidAsc = [...paid].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const span = paidAsc.length >= 2
+    ? (new Date(paidAsc.at(-1)!.created_at).getTime() - new Date(paidAsc[0]!.created_at).getTime()) / 86_400_000
+    : null
+
   return {
     ...summary,
     average_order: paid.length ? money(summary.total_spent / paid.length) : 0,
@@ -469,13 +526,125 @@ const toCustomerDetail = (customer: MockUser, user: MockUser): CustomerDetail =>
     delivery_share: orders.length ? Math.round((orders.filter(o => o.fulfillment === 'delivery').length / orders.length) * 100) : 0,
     addresses: [...new Set(orders.map(o => o.delivery_address?.trim()).filter((a): a is string => !!a))].slice(0, 3),
     note: note ? { body: note.body, updated_at: note.updated_at, updated_by_name: note.updated_by_name } : null,
+    first_order_at: paidAsc[0]?.created_at ?? null,
+    days_between_orders: span == null ? null : Math.round((span / (paidAsc.length - 1)) * 10) / 10,
+    orders_90d: paid.filter(o => now.getTime() - new Date(o.created_at).getTime() <= 90 * 86_400_000).length,
+    by_branch: byBranch,
+    by_month: byMonth,
+    top_products: [...products.values()].sort((a, b) => b.sales - a.sales).slice(0, 5),
   }
 }
 
-const CUSTOMER_SORTS = ['last_order_at', 'total_spent', 'orders', 'created_at', 'first_name'] as const
+// Who bought in [from, to] and how much, plus every in-scope customer's
+// segment as of today.
+const customerReport = (user: MockUser, from: string, to: string, branchId: number | null): CustomerReport => {
+  const scope = inScope(user, branchId)
+  const paidInScope = paidOf(db().orders.filter(scope))
+  const dayIn = (a: string, b: string) => (iso: string) => {
+    const d = localDate(iso)
+    return d >= a && d <= b
+  }
+  const between = (a: string, b: string) => (o: MockOrder) => dayIn(a, b)(o.created_at)
+  const firstPaid = new Map<number, string>()
+  for (const o of paidInScope) {
+    const seen = firstPaid.get(o.customer_id)
+    if (!seen || o.created_at < seen) firstPaid.set(o.customer_id, o.created_at)
+  }
+  const names = new Map(db().users.map(u => [u.id, u]))
 
-const salesReport = (from: string, to: string, branchId: number | null): SalesReport => {
-  const inBranch = db().orders.filter(o => !branchId || o.branch_id === branchId)
+  const figures = (orders: MockOrder[], a: string, b: string) => {
+    const perCustomer = new Map<number, MockOrder[]>()
+    for (const o of orders) perCustomer.set(o.customer_id, [...(perCustomer.get(o.customer_id) ?? []), o])
+    const sales = money(orders.reduce((t, o) => t + o.total, 0))
+    const customers = perCustomer.size
+    return {
+      perCustomer,
+      customers,
+      new_customers: [...perCustomer.keys()].filter(id => dayIn(a, b)(firstPaid.get(id)!)).length,
+      repeat_rate: customers ? Math.round(([...perCustomer.values()].filter(l => l.length >= 2).length / customers) * 100) : 0,
+      orders: orders.length,
+      sales,
+      per_customer: customers ? money(sales / customers) : 0,
+    }
+  }
+
+  const current = paidInScope.filter(between(from, to))
+  const all = figures(current, from, to)
+  const length = daysBetween(from, to)
+  const before = figures(paidInScope.filter(between(shiftDate(from, -length), shiftDate(from, -1))), shiftDate(from, -length), shiftDate(from, -1))
+
+  const segments = Object.fromEntries(CUSTOMER_SEGMENTS.map(k => [k, { customers: 0, sales: 0 }])) as CustomerReport['segments']
+  for (const c of visibleCustomers(user, branchId)) {
+    const paid = paidInScope.filter(o => o.customer_id === c.id)
+    const row = segments[customerSegment(paid)]
+    row.customers++
+    row.sales = money(row.sales + paid.filter(between(from, to)).reduce((t, o) => t + o.total, 0))
+  }
+
+  const top_customers: CustomerReportRow[] = [...all.perCustomer]
+    .map(([id, list]) => {
+      const u = names.get(id)!
+      const sales = money(list.reduce((t, o) => t + o.total, 0))
+      return {
+        customer_id: id,
+        name: `${u.first_name} ${u.last_name}`.trim(),
+        price_tier: u.price_tier,
+        segment: customerSegment(paidInScope.filter(o => o.customer_id === id)),
+        orders: list.length,
+        sales,
+        share: all.sales ? Math.round((sales / all.sales) * 100) : 0,
+        last_order_at: latestAt(list)!,
+      }
+    })
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 10)
+
+  const by_branch = db().branches
+    .filter(b => (!branchId || b.id === branchId) && canAccessBranch(user, b.id))
+    .map((b) => {
+      const f = figures(current.filter(o => o.branch_id === b.id), from, to)
+      return { branch_id: b.id, branch_name: b.name, customers: f.customers, new_customers: f.new_customers, repeat_rate: f.repeat_rate, orders: f.orders, sales: f.sales, per_customer: f.per_customer }
+    })
+    .sort((a, b) => b.sales - a.sales)
+
+  return {
+    from,
+    to,
+    customers: all.customers,
+    new_customers: all.new_customers,
+    repeat_rate: all.repeat_rate,
+    sales: all.sales,
+    orders: all.orders,
+    per_customer: all.per_customer,
+    orders_per_customer: all.customers ? Math.round((all.orders / all.customers) * 10) / 10 : 0,
+    previous: { customers: before.customers, sales: before.sales },
+    segments,
+    top_customers,
+    by_branch,
+  }
+}
+
+// from/to/branch_id for the report endpoints; a branch outside a Staff
+// member's scope is refused.
+const reportRange = (req: MockRequest, user: MockUser) => {
+  const to = req.params.to || todayDateOnly()
+  const from = req.params.from || shiftDate(to, -6)
+  const errors: Record<string, string[]> = {}
+  if (!DATE_ONLY.test(from)) errors.from = ['invalid']
+  if (!DATE_ONLY.test(to)) errors.to = ['invalid']
+  else if (from > to) errors.to = ['invalid']
+  else if (daysBetween(from, to) > 366) errors.to = ['too_long']
+  if (Object.keys(errors).length) return { error: validation(errors) }
+  const branchId = Number(req.params.branch_id) || null
+  if (branchId && !db().branches.some(b => b.id === branchId)) return { error: validation({ branch_id: ['not_found'] }) }
+  if (branchId && !canAccessBranch(user, branchId)) return { error: fail(403, 'FORBIDDEN', 'Not your branch') }
+  return { from, to, branchId }
+}
+
+const CUSTOMER_SORTS = ['last_order_at', 'total_spent', 'orders', 'paid_orders', 'created_at', 'first_name'] as const
+
+const salesReport = (user: MockUser, from: string, to: string, branchId: number | null): SalesReport => {
+  const inBranch = db().orders.filter(inScope(user, branchId))
   const inRange = (a: string, b: string) => inBranch.filter((o) => {
     const d = localDate(o.created_at)
     return d >= a && d <= b
@@ -491,7 +660,7 @@ const salesReport = (from: string, to: string, branchId: number | null): SalesRe
     const date = shiftDate(from, i)
     return { date, ...figures(paid.filter(o => localDate(o.created_at) === date)) }
   })
-  const branches = db().branches.filter(b => !branchId || b.id === branchId)
+  const branches = db().branches.filter(b => (!branchId || b.id === branchId) && canAccessBranch(user, b.id))
   const byBranch = branches
     .map(b => ({ branch_id: b.id, branch_name: b.name, ...figures(paid.filter(o => o.branch_id === b.id)) }))
     .sort((a, b) => b.sales - a.sales)
@@ -527,20 +696,20 @@ const salesReport = (from: string, to: string, branchId: number | null): SalesRe
 }
 
 const routes: [string, RegExp, Handler][] = [
+  // Staff: their branches only; Admin: every branch.
   ['GET', /^\/reports\/sales$/, authed((req, _m, user) => {
-    const denied = adminOnly(user)
+    const denied = staffOnly(user)
     if (denied) return denied
-    const to = req.params.to || todayDateOnly()
-    const from = req.params.from || shiftDate(to, -6)
-    const errors: Record<string, string[]> = {}
-    if (!DATE_ONLY.test(from)) errors.from = ['invalid']
-    if (!DATE_ONLY.test(to)) errors.to = ['invalid']
-    else if (from > to) errors.to = ['invalid']
-    else if (daysBetween(from, to) > 366) errors.to = ['too_long']
-    if (Object.keys(errors).length) return validation(errors)
-    const branchId = Number(req.params.branch_id) || null
-    if (branchId && !db().branches.some(b => b.id === branchId)) return validation({ branch_id: ['not_found'] })
-    return ok(salesReport(from, to, branchId))
+    const range = reportRange(req, user)
+    if ('error' in range) return range.error!
+    return ok(salesReport(user, range.from, range.to, range.branchId))
+  })],
+  ['GET', /^\/reports\/customers$/, authed((req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const range = reportRange(req, user)
+    if ('error' in range) return range.error!
+    return ok(customerReport(user, range.from, range.to, range.branchId))
   })],
   ['POST', /^\/auth\/login$/, (req) => {
     const email = field(req.body, 'email').trim().toLowerCase()
@@ -1003,14 +1172,19 @@ const routes: [string, RegExp, Handler][] = [
     if (denied) return denied
     const search = (req.params.search || '').trim().toLowerCase()
     const digits = search.replace(/\D/g, '')
-    let items = visibleCustomers(user)
+    const branchId = Number(req.params.branch_id) || null
+    if (branchId && !canAccessBranch(user, branchId)) return fail(403, 'FORBIDDEN', 'Not your branch')
+    const segment = req.params.segment && req.params.segment !== 'all' ? req.params.segment : null
+    if (segment && !CUSTOMER_SEGMENTS.includes(segment as CustomerSegment)) return validation({ segment: ['not_an_option'] })
+    let items = visibleCustomers(user, branchId)
       .filter(c => !req.params.status || req.params.status === 'all' || (req.params.status === 'active') === c.is_active)
       .filter(c => !req.params.price_tier || req.params.price_tier === 'all' || c.price_tier === req.params.price_tier)
       .filter(c => !search
         || `${c.first_name} ${c.last_name}`.toLowerCase().includes(search)
         || c.email.toLowerCase().includes(search)
         || (digits.length >= 3 && c.tel.includes(digits)))
-      .map(c => toCustomer(c, user))
+      .map(c => toCustomer(c, user, branchId))
+      .filter(c => !segment || c.segment === segment)
     const sort = req.params.sort || '-last_order_at'
     const key = sort.replace(/^-/, '') as typeof CUSTOMER_SORTS[number]
     if (!CUSTOMER_SORTS.includes(key)) return validation({ sort: ['not_an_option'] })

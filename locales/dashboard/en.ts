@@ -2,6 +2,8 @@ export default {
   pageTitle: 'Dashboard',
   heading: 'Sales dashboard',
   description: 'Paid orders (confirmed onward), by the day they were placed. VAT and delivery included.',
+  descriptionScoped: 'Your branches only. Paid orders (confirmed onward), by the day they were placed. VAT and delivery included.',
+  allMyBranches: 'All my branches',
   ranges: {
     today: 'Today',
     '7d': '7 days',
@@ -57,4 +59,36 @@ export default {
     empty: 'Nothing sold in this period',
   },
   cancelled: '{count} orders cancelled in this period',
+  // Customers: who bought in the period, how often, how much.
+  customers: {
+    heading: 'Customers',
+    description: 'Who bought in this period — for follow-ups and loyalty.',
+    open: 'All customers',
+    tiles: {
+      buyers: 'Customers who bought',
+      newBuyers: 'New customers',
+      newHint: 'First paid order in this period',
+      repeat: 'Bought again',
+      repeatHint: '2+ paid orders in this period',
+      perCustomer: 'Spend per customer',
+      perCustomerHint: '{orders} orders each on average',
+    },
+    top: {
+      title: 'Top customers',
+      hint: 'By spend in this period',
+      orders: '{count} orders | {count} order | {count} orders',
+      share: '{pct}% of sales',
+      last: 'Latest {date}',
+      empty: 'No paid orders in this period',
+    },
+    branches: {
+      title: 'Customers by branch',
+      hint: 'Same period',
+      branch: 'Branch',
+      customers: 'Customers',
+      newBuyers: 'New',
+      repeat: 'Bought again',
+      perCustomer: 'Per customer',
+    },
+  },
 }

@@ -2,7 +2,7 @@
   <div>
     <div class="mb-4">
       <h2 class="text-xl font-medium">{{ t('dashboard.heading') }}</h2>
-      <p class="text-sm text-(--color-gray)">{{ t('dashboard.description') }}</p>
+      <p class="text-sm text-(--color-gray)">{{ userStore.isAdmin ? t('dashboard.description') : t('dashboard.descriptionScoped') }}</p>
     </div>
 
     <!-- Filters: one row above everything they control. -->
@@ -22,7 +22,7 @@
           {{ t(`dashboard.ranges.${r}`) }}
         </button>
       </div>
-      <InputSelect v-model="branchFilter" class="w-48" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
+      <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="w-48" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
       <span class="text-sm text-(--color-gray)" data-cy="dashboard-period">{{ periodText }}</span>
     </div>
 
@@ -135,6 +135,106 @@
       </div>
 
       <p v-if="report.cancelled" class="text-xs text-(--color-gray)" data-cy="dashboard-cancelled">{{ t('dashboard.cancelled', { count: report.cancelled }) }}</p>
+
+      <!-- Customers: who bought in the same period -->
+      <section v-if="customers" class="mt-2 flex flex-col gap-4" data-cy="dashboard-customers">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-medium">{{ t('dashboard.customers.heading') }}</h3>
+            <p class="text-sm text-(--color-gray)">{{ t('dashboard.customers.description') }}</p>
+          </div>
+          <UButton
+            :to="branchId ? `/customers?branch=${branchId}` : '/customers'"
+            color="neutral"
+            variant="ghost"
+            class="rounded-lg"
+            trailing-icon="material-symbols:arrow-forward"
+            :label="t('dashboard.customers.open')"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <DashboardStatTile
+            :label="t('dashboard.customers.tiles.buyers')"
+            :value="numberFormat(customers.customers)"
+            icon="material-symbols:group-outline"
+            :trend="trend(customers.customers, customers.previous.customers)"
+            data-cy="tile-buyers"
+          />
+          <DashboardStatTile
+            :label="t('dashboard.customers.tiles.newBuyers')"
+            :value="numberFormat(customers.new_customers)"
+            icon="material-symbols:person-add-outline"
+            :hint="t('dashboard.customers.tiles.newHint')"
+            data-cy="tile-new-buyers"
+          />
+          <DashboardStatTile
+            :label="t('dashboard.customers.tiles.repeat')"
+            :value="`${customers.repeat_rate}%`"
+            icon="material-symbols:repeat"
+            :hint="t('dashboard.customers.tiles.repeatHint')"
+            data-cy="tile-repeat"
+          />
+          <DashboardStatTile
+            :label="t('dashboard.customers.tiles.perCustomer')"
+            :value="currency(customers.per_customer)"
+            icon="material-symbols:person-outline"
+            :trend="trend(customers.per_customer, previousPerCustomer)"
+            data-cy="tile-per-customer"
+          />
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-2">
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('dashboard.customers.top.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('dashboard.customers.top.hint') }}</p>
+            </template>
+            <CustomerTopCustomers :rows="customers.top_customers" />
+          </UCard>
+
+          <div class="flex flex-col gap-4">
+            <UCard>
+              <template #header>
+                <p class="font-medium">{{ t('customers.segments.title') }}</p>
+                <p class="text-xs text-(--color-gray)">{{ t('customers.segments.hint') }}</p>
+              </template>
+              <CustomerSegmentBreakdown :segments="customers.segments" :link-to="segmentLink" />
+            </UCard>
+
+            <UCard v-if="customers.by_branch.length > 1" :ui="{ body: 'p-0 sm:p-0' }">
+              <template #header>
+                <p class="font-medium">{{ t('dashboard.customers.branches.title') }}</p>
+                <p class="text-xs text-(--color-gray)">{{ t('dashboard.customers.branches.hint') }}</p>
+              </template>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm" data-cy="dashboard-customer-branches">
+                  <thead>
+                    <tr class="border-b border-(--color-light-gray-2) text-xs text-(--color-gray)">
+                      <th class="px-4 py-2 text-left font-normal">{{ t('dashboard.customers.branches.branch') }}</th>
+                      <th class="px-2 py-2 text-right font-normal">{{ t('dashboard.customers.branches.customers') }}</th>
+                      <th class="px-2 py-2 text-right font-normal">{{ t('dashboard.customers.branches.newBuyers') }}</th>
+                      <th class="px-2 py-2 text-right font-normal">{{ t('dashboard.customers.branches.repeat') }}</th>
+                      <th class="px-4 py-2 text-right font-normal">{{ t('dashboard.customers.branches.perCustomer') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in customers.by_branch" :key="b.branch_id" class="border-b border-(--color-light-gray-1) last:border-0">
+                      <td class="px-4 py-2">
+                        <NuxtLink :to="`/customers?branch=${b.branch_id}`" class="text-(--color-primary) hover:underline">{{ b.branch_name }}</NuxtLink>
+                      </td>
+                      <td class="px-2 py-2 text-right tabular-nums">{{ numberFormat(b.customers) }}</td>
+                      <td class="px-2 py-2 text-right tabular-nums">{{ numberFormat(b.new_customers) }}</td>
+                      <td class="px-2 py-2 text-right tabular-nums">{{ b.repeat_rate }}%</td>
+                      <td class="px-4 py-2 text-right tabular-nums">{{ currency(b.per_customer) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </UCard>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -144,17 +244,18 @@ import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
 
-// Admin: how the business is doing — sales, orders and best sellers for a
-// period, per branch, against the period before.
+// Staff (their branches) + Admin (all): how the business is doing — sales,
+// orders, best sellers and customers for a period, per branch, against the
+// period before.
 const { t } = useI18n()
 
-definePageMeta({ adminOnly: true })
 useHead({ title: t('dashboard.pageTitle') })
 
 const { currency, numberFormat } = useFormatter()
 const { notifyApiError } = useApiErrorNotifier()
 const reportsStore = useReportsStore()
 const branchStore = useBranchStore()
+const userStore = useUserStore()
 
 const RANGES = ['today', '7d', '30d', 'thisMonth', 'lastMonth'] as const
 type RangeKey = typeof RANGES[number]
@@ -166,9 +267,10 @@ const range = computed<RangeKey>({
 })
 const branchFilter = useQuerySyncedRef('branch')
 const branchId = computed(() => (branchFilter.value && branchFilter.value !== 'all' ? Number(branchFilter.value) : null))
+const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
 const branchOptions = computed(() => [
-  { label: t('dashboard.allBranches'), value: 'all' },
-  ...branchStore.items.map(b => ({ label: b.name, value: String(b.id) })),
+  { label: userStore.isAdmin ? t('dashboard.allBranches') : t('dashboard.allMyBranches'), value: 'all' },
+  ...myBranches.value.map(b => ({ label: b.name, value: String(b.id) })),
 ])
 
 const ymd = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
@@ -193,13 +295,17 @@ const periodText = computed(() => {
 })
 
 const report = ref<SalesReport | null>(null)
+const customers = ref<CustomerReport | null>(null)
 const loading = ref(false)
 const asTable = ref(false)
 
 const load = async () => {
   loading.value = true
   try {
-    report.value = await reportsStore.fetchSales({ ...period.value, ...(branchId.value ? { branch_id: branchId.value } : {}) })
+    const params = { ...period.value, ...(branchId.value ? { branch_id: branchId.value } : {}) }
+    const [sales, buyers] = await Promise.all([reportsStore.fetchSales(params), reportsStore.fetchCustomers(params)])
+    report.value = sales
+    customers.value = buyers
   } catch (err) {
     notifyApiError(err)
   } finally {
@@ -213,6 +319,8 @@ onMounted(() => {
 })
 watch([period, branchId], () => load())
 
+const previousPerCustomer = computed(() => (customers.value?.previous.customers ? customers.value.previous.sales / customers.value.previous.customers : 0))
+const segmentLink = (segment: CustomerSegment) => ({ path: '/customers', query: { segment, ...(branchId.value ? { branch: String(branchId.value) } : {}) } })
 const previousAverage = computed(() => (report.value?.previous.orders ? report.value.previous.sales / report.value.previous.orders : 0))
 
 // "+12% vs previous 7 days" — arrow and words, so it never relies on colour.

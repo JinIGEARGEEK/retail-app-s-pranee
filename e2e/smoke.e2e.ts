@@ -402,7 +402,7 @@ test('an admin adds a staff account and hands over a one-time password', async (
   await expect(page).toHaveURL(/change-password/)
 })
 
-test('the admin dashboard shows sales by period and branch', async ({ page }) => {
+test('the dashboard shows sales and customers by period and branch; branch staff see their own', async ({ page }) => {
   await login(page, STAFF_EMAIL)
   await page.getByTestId('nav-dashboard').click()
   await expect(page).toHaveURL(/\/dashboard/)
@@ -423,12 +423,39 @@ test('the admin dashboard shows sales by period and branch', async ({ page }) =>
   await page.getByTestId('tile-awaiting').click()
   await expect(page).toHaveURL(/status=pending_review/)
 
-  // Branch staff don't get the dashboard.
+  // Customers: who bought, top buyers, segments that open the customer list.
+  await page.goto('/dashboard?range=30d')
+  await expect(page.getByTestId('tile-buyers-value')).toHaveText(/^\d+$/)
+  await expect(page.getByTestId('top-customers').locator('li').first()).toBeVisible()
+  await expect(page.getByTestId('dashboard-customer-branches').locator('tbody tr')).toHaveCount(2)
+  await page.getByTestId('segment-at_risk').click()
+  await expect(page).toHaveURL(/\/customers\?segment=at_risk/)
+  await expect(page.getByRole('link', { name: 'มาลี ทองดี' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' })).toHaveCount(0)
+
+  // Branch staff get the same dashboard for their own branch only.
   await logout(page)
   await login(page, 'bpl@spranee.demo')
-  await expect(page.getByTestId('nav-dashboard')).toHaveCount(0)
-  await page.goto('/dashboard')
-  await expect(page).toHaveURL(/\/orders$/)
+  await page.getByTestId('nav-dashboard').click()
+  await expect(page).toHaveURL(/\/dashboard/)
+  await expect(page.getByTestId('dashboard-branches').locator('li')).toHaveCount(1)
+  await expect(page.getByTestId('dashboard-branch')).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-customer-branches')).toHaveCount(0)
+})
+
+test('the customer page shows how a customer buys, per branch', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.goto('/customers?branch=2')
+  await expect(page.getByTestId('overview-buyers-value')).toHaveText(/^\d+$/)
+  // ธนพล buys only at สาขาบ้านพลับ.
+  await expect(page.getByRole('link', { name: 'ชัยวัฒน์ ใจงาม' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'ธนพล ก่อสร้างดี' })).toHaveCount(0)
+
+  await page.goto('/customers/10')
+  await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', 'loyal')
+  await expect(page.getByTestId('customer-branches').locator('li')).toHaveCount(2)
+  await expect(page.getByTestId('customer-monthly')).toBeVisible()
+  await expect(page.getByTestId('customer-products').locator('li').first()).toBeVisible()
 })
 
 test('staff look up a customer, keep a team note, and an admin can disable the account', async ({ page }) => {

@@ -258,12 +258,13 @@ const homeItem = computed<NavItem>(() => ({
 }))
 
 // Desktop header links; the profile lives in the avatar menu there.
-// Branches and staff accounts are the Admin's.
+// Branches and staff accounts are the Admin's; Staff's dashboard covers
+// their branches.
 const navItems = computed(() => {
   if (!isStaff.value) return [homeItem.value, ordersItem.value]
   return isAdmin.value
     ? [dashboardItem.value, ordersItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
-    : [ordersItem.value, itemsItem.value, customersItem.value]
+    : [ordersItem.value, dashboardItem.value, itemsItem.value, customersItem.value]
 })
 // Mobile tab bar: at most four sections plus Profile (Admin reaches
 // Branches and Staff accounts from the profile page on a phone).

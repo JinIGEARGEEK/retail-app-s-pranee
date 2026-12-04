@@ -62,6 +62,9 @@ interface StaffCreated {
 
 // Staff → customers. Figures cover only the orders the viewer can see
 // (Staff: their branches; Admin: all). total_spent counts paid orders.
+// CRM label from paid orders (composables/utils/useCustomerSegment.ts).
+type CustomerSegment = 'vip' | 'loyal' | 'new' | 'occasional' | 'at_risk' | 'lapsed' | 'prospect'
+
 interface CustomerSummary {
   id: number
   first_name: string
@@ -76,6 +79,9 @@ interface CustomerSummary {
   open_orders: number
   total_spent: number
   last_order_at: string | null
+  // Orders that count as sales (confirmed onward, not cancelled).
+  paid_orders: number
+  segment: CustomerSegment
 }
 
 // Staff → PUT /customers/:id: correct the customer's own details.
@@ -91,4 +97,60 @@ interface CustomerDetail extends CustomerSummary {
   addresses: string[]
   // Staff-only pinned note, never shown to the customer.
   note: OrderInternalNote | null
+  first_order_at: string | null
+  // Average days between paid orders (null below two).
+  days_between_orders: number | null
+  // Paid orders in the last 90 days.
+  orders_90d: number
+  // The same figures per branch (only branches the viewer can see), most spent first.
+  by_branch: CustomerBranchFigures[]
+  // Paid spending per calendar month, the last 6 months, oldest first.
+  by_month: { month: string, sales: number, orders: number }[]
+  // What they buy most (paid orders), top 5 by amount.
+  top_products: { product_id: number, name: string, unit: string, quantity: number, sales: number }[]
+}
+
+interface CustomerBranchFigures {
+  branch_id: number
+  branch_name: string
+  orders: number
+  paid_orders: number
+  total_spent: number
+  average_order: number
+  last_order_at: string | null
+  // % of this customer's (visible) spending.
+  share: number
+}
+
+// GET /reports/customers — who bought in a period (Staff: their branches).
+interface CustomerReport {
+  from: string
+  to: string
+  // Distinct customers with a paid order in the period.
+  customers: number
+  // ...whose first paid order ever (in scope) is in the period.
+  new_customers: number
+  // % of the period's customers with two or more paid orders in it.
+  repeat_rate: number
+  sales: number
+  orders: number
+  per_customer: number
+  orders_per_customer: number
+  previous: { customers: number, sales: number }
+  // Right now, across every customer in scope (branch filter applies).
+  segments: Record<CustomerSegment, { customers: number, sales: number }>
+  top_customers: CustomerReportRow[]
+  by_branch: { branch_id: number, branch_name: string, customers: number, new_customers: number, repeat_rate: number, orders: number, sales: number, per_customer: number }[]
+}
+
+interface CustomerReportRow {
+  customer_id: number
+  name: string
+  price_tier: PriceTier
+  segment: CustomerSegment
+  orders: number
+  sales: number
+  // % of the period's sales.
+  share: number
+  last_order_at: string
 }

@@ -427,18 +427,25 @@ describe('mock API', () => {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     }
     const report = async (params: Record<string, string> = {}, token = STAFF) => call('GET', '/reports/sales', null, token, params)
+    const allOrders = async () => [
+      ...data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200', page: '1' })),
+      ...data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200', page: '2' })),
+    ]
 
-    it('is for admins only', async () => {
+    it('is for staff, scoped to their branches', async () => {
       expect((await report({}, CUSTOMER)).status).toBe(403)
-      expect((await report({}, 'mock-token-3')).status).toBe(403)
+      const scoped = data<SalesReport>(await report({}, 'mock-token-3'))
+      expect(scoped.by_branch.map(b => b.branch_id)).toEqual([1])
+      expect(scoped.sales).toBeCloseTo(data<SalesReport>(await report({ branch_id: '1' })).sales, 2)
+      expect((await report({ branch_id: '2' }, 'mock-token-3')).status).toBe(403)
     })
 
     it('adds up paid orders by day, branch and product', async () => {
       const start = new Date()
-      start.setDate(start.getDate() - 90)
+      start.setDate(start.getDate() - 200)
       const from = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
       const r = data<SalesReport>(await report({ from, to: today() }))
-      const all = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200' }))
+      const all = await allOrders()
       const paid = all.filter(o => ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(o.status))
       expect(r.orders).toBe(paid.length)
       expect(r.sales).toBeCloseTo(paid.reduce((t, o) => t + o.total, 0), 2)
@@ -533,6 +540,70 @@ describe('mock API', () => {
       await call('PATCH', '/customers/1', { is_active: true }, STAFF)
       expect((await call('GET', '/orders', null, CUSTOMER)).status).toBe(200)
     })
+
+    // ── CRM: segments, per-branch figures, the customer report ──
+    it('puts every customer in one segment, from their paid orders', async () => {
+      const all = data<CustomerSummary[]>(await list({ per_page: '50' }))
+      const segmentOf = (id: number) => all.find(c => c.id === id)!.segment
+      // The seed has one of each buying pattern.
+      expect(segmentOf(11)).toBe('vip')
+      expect(segmentOf(13)).toBe('vip')
+      expect(segmentOf(10)).toBe('loyal')
+      expect(segmentOf(16)).toBe('new')
+      expect(segmentOf(17)).toBe('occasional')
+      expect(segmentOf(14)).toBe('at_risk')
+      expect(segmentOf(15)).toBe('lapsed')
+      expect(segmentOf(18)).toBe('prospect')
+      expect(data<CustomerSummary[]>(await list({ segment: 'at_risk' })).map(c => c.id)).toEqual([14])
+      expect(fields(await list({ segment: 'gold' })).segment).toEqual(['not_an_option'])
+    })
+
+    it('narrows the list and its figures to one branch', async () => {
+      const both = data<CustomerSummary[]>(await list({ per_page: '50' })).find(c => c.id === 10)!
+      const one = data<CustomerSummary[]>(await list({ branch_id: '1', per_page: '50' }))
+      const two = data<CustomerSummary[]>(await list({ branch_id: '2', per_page: '50' }))
+      // ธนพล buys only at branch 1, ชัยวัฒน์ only at branch 2.
+      expect(one.map(c => c.id)).toContain(13)
+      expect(one.map(c => c.id)).not.toContain(19)
+      expect(two.map(c => c.id)).toContain(19)
+      expect(one.find(c => c.id === 10)!.total_spent + two.find(c => c.id === 10)!.total_spent).toBeCloseTo(both.total_spent, 2)
+      expect((await list({ branch_id: '2' }, BRANCH_STAFF)).status).toBe(403)
+    })
+
+    it('breaks a customer down by branch, month and item', async () => {
+      const c = data<CustomerDetail>(await call('GET', '/customers/10', null, STAFF))
+      expect(c.by_branch.reduce((t, b) => t + b.total_spent, 0)).toBeCloseTo(c.total_spent, 2)
+      expect(c.by_branch.reduce((t, b) => t + b.orders, 0)).toBe(c.orders)
+      expect(c.by_month).toHaveLength(6)
+      expect(c.top_products.length).toBeGreaterThan(0)
+      expect(c.top_products[0]!.sales).toBeGreaterThanOrEqual(c.top_products.at(-1)!.sales)
+      expect(c.days_between_orders).toBeGreaterThan(0)
+      expect(c.first_order_at).not.toBeNull()
+      // Branch staff see only their branch's share.
+      const scoped = data<CustomerDetail>(await call('GET', '/customers/10', null, BRANCH_STAFF))
+      expect(scoped.by_branch.map(b => b.branch_id)).toEqual([1])
+      expect(scoped.by_branch[0]!.share).toBe(100)
+    })
+
+    it('reports who bought in a period, scoped like everything else', async () => {
+      const report = (params: Record<string, string> = {}, token = STAFF) => call('GET', '/reports/customers', null, token, params)
+      expect((await report({}, CUSTOMER)).status).toBe(403)
+      const r = data<CustomerReport>(await report())
+      expect(r.customers).toBeGreaterThan(0)
+      expect(r.top_customers.reduce((t, c) => t + c.sales, 0)).toBeLessThanOrEqual(r.sales + 0.01)
+      expect(r.top_customers.map(c => c.sales)).toEqual([...r.top_customers.map(c => c.sales)].sort((a, b) => b - a))
+      expect(r.per_customer).toBeCloseTo(r.sales / r.customers, 2)
+      // Segments cover every visible customer, once.
+      const everyone = data<CustomerSummary[]>(await list({ per_page: '50' }))
+      expect(Object.values(r.segments).reduce((t, s) => t + s.customers, 0)).toBe(everyone.length)
+      expect(r.by_branch.map(b => b.branch_id).sort()).toEqual([1, 2])
+      // Branch staff: their branch only.
+      const scoped = data<CustomerReport>(await report({}, BRANCH_STAFF))
+      expect(scoped.by_branch.map(b => b.branch_id)).toEqual([1])
+      expect(scoped.sales).toBeCloseTo(data<CustomerReport>(await report({ branch_id: '1' })).sales, 2)
+      expect((await report({ branch_id: '2' }, BRANCH_STAFF)).status).toBe(403)
+      expect(fields(await report({ from: '2026-12-10', to: '2026-12-01' })).to).toEqual(['invalid'])
+    })
   })
   describe('price tiers', () => {
     const CONTRACTOR = 'mock-token-11'
@@ -578,7 +649,7 @@ describe('mock API', () => {
       expect(fields(await call('PATCH', '/customers/1', { price_tier: 'vip' }, STAFF)).price_tier).toEqual(['not_an_option'])
       expect(data<CustomerDetail>(await call('PATCH', '/customers/1', { price_tier: 'contractor' }, STAFF))).toMatchObject({ price_tier: 'contractor', is_active: true })
       expect((await shop(CUSTOMER)).find(p => p.id === 1)!.price).toBeLessThan(145)
-      expect(data<CustomerSummary[]>(await call('GET', '/customers', null, STAFF, { price_tier: 'contractor' })).map(c => c.id).sort()).toEqual([1, 11])
+      expect(data<CustomerSummary[]>(await call('GET', '/customers', null, STAFF, { price_tier: 'contractor' })).map(c => c.id).sort()).toEqual([1, 11, 13])
       expect(data<AuthResponse['user']>(await call('GET', '/auth/me', null, CUSTOMER)).price_tier).toBe('contractor')
     })
   })
