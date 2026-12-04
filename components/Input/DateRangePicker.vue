@@ -7,11 +7,11 @@
     :label="props.label"
     :data-cy="props.dataCy"
   >
-    <UPopover>
+    <UPopover v-model:open="open">
       <UInput
         :id="fieldId"
         readonly
-        v-bind="field"
+        v-bind="omitFieldValue(field)"
         :data-cy="dataCy"
         :placeholder="placeholder || t('global.input.dateRangePlaceholder')"
         :model-value="rangeLabel"
@@ -29,7 +29,7 @@
         </template>
       </UInput>
       <template #content>
-        <InputCalendar v-model="calendarValue" range class="p-2" />
+        <InputCalendar v-model="calendarValue" range class="p-2" :max-value="maxDate" :number-of-months="numberOfMonths" />
       </template>
     </UPopover>
   </InputFormField>
@@ -50,8 +50,17 @@ const props = defineProps({
     default: false,
   },
   size: {
-    type: String,
+    type: String as PropType<'xs' | 'sm' | 'md' | 'lg' | 'xl'>,
     default: 'md',
+  },
+  // Latest pickable day, 'YYYY-MM-DD' (e.g. today for reports).
+  max: {
+    type: String,
+    default: null,
+  },
+  numberOfMonths: {
+    type: Number,
+    default: 1,
   },
 })
 
@@ -61,6 +70,9 @@ const emit = defineEmits(['update:model-value'])
 // Buddhist-era date the field shows.
 const { t } = useI18n()
 const { dateFormat } = useFormatter()
+
+const open = ref(false)
+const maxDate = computed(() => (props.max ? parseDate(props.max) : undefined))
 
 const rangeLabel = computed(() => {
   if (!props.modelValue?.start || !props.modelValue?.end) return ''
@@ -104,5 +116,7 @@ watch(calendarValue, (value) => {
   const end = value.end.toString()
   if (props.modelValue?.start === start && props.modelValue?.end === end) return
   emit('update:model-value', { start, end })
+  // A finished range closes the popover (the second click).
+  open.value = false
 })
 </script>

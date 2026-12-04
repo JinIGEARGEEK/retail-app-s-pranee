@@ -418,6 +418,21 @@ test('the dashboard shows sales and customers by period and branch; branch staff
 
   await page.getByTestId('sales-chart-toggle').click()
   await expect(page.getByTestId('sales-table').locator('tbody tr')).toHaveCount(30)
+  await page.getByTestId('sales-chart-toggle').click()
+
+  // Any period: pick the 10th to the 20th of the month on screen.
+  await page.locator('input[data-cy="dashboard-period"]').click()
+  const days = page.getByRole('dialog').locator('[data-reka-calendar-cell-trigger]:not([data-outside-view])')
+  await days.nth(9).click()
+  await days.nth(19).click()
+  await expect(page).toHaveURL(/range=custom/)
+  await expect(page).toHaveURL(/from=\d{4}-\d{2}-10&to=\d{4}-\d{2}-20|to=\d{4}-\d{2}-20.*from=\d{4}-\d{2}-10/)
+  await expect(page.locator('input[data-cy="dashboard-period"]')).toHaveValue(/^10\/\d{2}\/\d{4} - 20\/\d{2}\/\d{4}$/)
+  await expect(page.locator('[data-cy^="sales-bar-"]')).toHaveCount(11)
+  // A preset clears it again.
+  await page.getByTestId('dashboard-range-7d').click()
+  await expect(page).not.toHaveURL(/from=/)
+  await expect(page.locator('[data-cy^="sales-bar-"]')).toHaveCount(7)
 
   // The awaiting tile goes straight to the slips to check.
   await page.getByTestId('tile-awaiting').click()

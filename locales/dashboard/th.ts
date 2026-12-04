@@ -12,6 +12,8 @@ export default {
     lastMonth: 'เดือนที่แล้ว',
   },
   rangeLabel: 'ช่วงเวลา',
+  customRange: 'เลือกช่วงวันที่',
+  rangeTooLong: 'เลือกได้ไม่เกิน {days} วัน — แสดง {days} วันสุดท้ายของช่วงที่เลือก',
   allBranches: 'ทุกสาขา',
   tiles: {
     sales: 'ยอดขาย',
@@ -25,10 +27,10 @@ export default {
     down: '{pct}% เทียบ {days} วันก่อนหน้า',
     same: 'เท่ากับ {days} วันก่อนหน้า',
     none: 'ไม่มียอดขายใน {days} วันก่อนหน้า',
-    upDay: '{pct}% เทียบเมื่อวาน',
-    downDay: '{pct}% เทียบเมื่อวาน',
-    sameDay: 'เท่ากับเมื่อวาน',
-    noneDay: 'เมื่อวานไม่มียอดขาย',
+    upDay: '{pct}% เทียบวันก่อนหน้า',
+    downDay: '{pct}% เทียบวันก่อนหน้า',
+    sameDay: 'เท่ากับวันก่อนหน้า',
+    noneDay: 'วันก่อนหน้าไม่มียอดขาย',
   },
   chart: {
     title: 'ยอดขายรายวัน',

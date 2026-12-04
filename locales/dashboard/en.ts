@@ -12,6 +12,8 @@ export default {
     lastMonth: 'Last month',
   },
   rangeLabel: 'Period',
+  customRange: 'Pick dates',
+  rangeTooLong: 'Up to {days} days at a time — showing the last {days} days of your pick',
   allBranches: 'All branches',
   tiles: {
     sales: 'Sales',
@@ -25,10 +27,10 @@ export default {
     down: '{pct}% vs previous {days} days',
     same: 'Same as previous {days} days',
     none: 'No sales in the previous {days} days',
-    upDay: '{pct}% vs yesterday',
-    downDay: '{pct}% vs yesterday',
-    sameDay: 'Same as yesterday',
-    noneDay: 'No sales yesterday',
+    upDay: '{pct}% vs the day before',
+    downDay: '{pct}% vs the day before',
+    sameDay: 'Same as the day before',
+    noneDay: 'No sales the day before',
   },
   chart: {
     title: 'Daily sales',

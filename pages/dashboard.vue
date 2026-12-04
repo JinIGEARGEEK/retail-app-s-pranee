@@ -22,8 +22,18 @@
           {{ t(`dashboard.ranges.${r}`) }}
         </button>
       </div>
+      <!-- Any period: pick a start and end day (shown with the preset's
+      dates otherwise). Max 366 days, nothing after today. -->
+      <InputDateRangePicker
+        v-model="pickedRange"
+        class="w-64"
+        name="period"
+        :max="todayYmd"
+        :number-of-months="2"
+        :aria-label="t('dashboard.customRange')"
+        data-cy="dashboard-period"
+      />
       <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="w-48" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
-      <span class="text-sm text-(--color-gray)" data-cy="dashboard-period">{{ periodText }}</span>
     </div>
 
     <div v-if="!report" class="grid gap-4">
@@ -258,12 +268,27 @@ const branchStore = useBranchStore()
 const userStore = useUserStore()
 
 const RANGES = ['today', '7d', '30d', 'thisMonth', 'lastMonth'] as const
-type RangeKey = typeof RANGES[number]
+type RangeKey = typeof RANGES[number] | 'custom'
+const MAX_DAYS = 366
 
+// ?range=<preset>, or ?range=custom&from=YYYY-MM-DD&to=YYYY-MM-DD.
 const rangeQuery = useQuerySyncedRef('range', '7d')
+const fromQuery = useQuerySyncedRef('from', '')
+const toQuery = useQuerySyncedRef('to', '')
+const YMD = /^\d{4}-\d{2}-\d{2}$/
+const customValid = computed(() => YMD.test(fromQuery.value) && YMD.test(toQuery.value) && fromQuery.value <= toQuery.value)
 const range = computed<RangeKey>({
-  get: () => (RANGES as readonly string[]).includes(rangeQuery.value) ? rangeQuery.value as RangeKey : '7d',
-  set: (value) => { rangeQuery.value = value },
+  get: () => {
+    if (rangeQuery.value === 'custom' && customValid.value) return 'custom'
+    return (RANGES as readonly string[]).includes(rangeQuery.value) ? rangeQuery.value as RangeKey : '7d'
+  },
+  set: (value) => {
+    rangeQuery.value = value
+    if (value !== 'custom') {
+      fromQuery.value = ''
+      toQuery.value = ''
+    }
+  },
 })
 const branchFilter = useQuerySyncedRef('branch')
 const branchId = computed(() => (branchFilter.value && branchFilter.value !== 'all' ? Number(branchFilter.value) : null))
@@ -274,9 +299,11 @@ const branchOptions = computed(() => [
 ])
 
 const ymd = (d: dayjs.Dayjs) => d.format('YYYY-MM-DD')
+const todayYmd = ymd(dayjs())
 const period = computed(() => {
   const today = dayjs()
   switch (range.value) {
+    case 'custom': return { from: fromQuery.value, to: toQuery.value }
     case 'today': return { from: ymd(today), to: ymd(today) }
     case '30d': return { from: ymd(today.subtract(29, 'day')), to: ymd(today) }
     case 'thisMonth': return { from: ymd(today.startOf('month')), to: ymd(today) }
@@ -288,10 +315,23 @@ const period = computed(() => {
   }
 })
 const periodDays = computed(() => dayjs(period.value.to).diff(dayjs(period.value.from), 'day') + 1)
-const periodText = computed(() => {
-  const { from, to } = period.value
-  const f = (d: string) => dayjs(d).format('D/M/BBBB')
-  return from === to ? f(from) : `${f(from)} – ${f(to)}`
+
+// The picker shows the current period; picking one makes it a custom range
+// (kept to the last MAX_DAYS days of it, like the API).
+const { warning } = useNotify()
+const pickedRange = computed<{ start: string, end: string } | null>({
+  get: () => ({ start: period.value.from, end: period.value.to }),
+  set: (value) => {
+    if (!value) return
+    let start = value.start
+    if (dayjs(value.end).diff(dayjs(start), 'day') + 1 > MAX_DAYS) {
+      start = ymd(dayjs(value.end).subtract(MAX_DAYS - 1, 'day'))
+      warning(t('dashboard.rangeTooLong', { days: MAX_DAYS }))
+    }
+    fromQuery.value = start
+    toQuery.value = value.end
+    rangeQuery.value = 'custom'
+  },
 })
 
 const report = ref<SalesReport | null>(null)

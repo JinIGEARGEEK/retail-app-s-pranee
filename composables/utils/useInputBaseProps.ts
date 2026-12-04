@@ -53,3 +53,12 @@ export function inputAriaLabel(
   if (props.label) return undefined
   return placeholder || undefined
 }
+
+// The vee-validate `field` binding without its `value`: a picker shows a
+// formatted label via :model-value, and the raw value (e.g. 'YYYY-MM-DD')
+// would otherwise fall through onto the native <input> and win, so a
+// prefilled date read "2026-09-27" instead of "27/09/2569".
+export const omitFieldValue = <T extends { value?: unknown }>(field: T): Omit<T, 'value'> => {
+  const { value: _value, ...rest } = field
+  return rest
+}
