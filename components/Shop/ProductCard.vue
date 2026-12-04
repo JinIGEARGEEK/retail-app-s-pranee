@@ -27,8 +27,13 @@
         <UIcon name="material-symbols:barcode" class="size-3" aria-hidden="true" />
         {{ product.sku }}
       </span>
-      <div class="mt-auto flex flex-wrap items-baseline gap-x-1 pt-2">
-        <span class="text-base font-medium text-(--color-primary) sm:text-lg">{{ currency(product.price) }}</span>
+      <!-- Contractor accounts: their price, with the general one struck through. -->
+      <p v-if="discounted" class="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2 text-xs" :data-cy="`product-contractor-${product.id}`">
+        <span class="rounded bg-(--color-primary-bg) px-1.5 py-0.5 text-[11px] leading-none text-(--color-primary)">{{ t('global.priceTier.contractor') }}</span>
+        <s class="text-(--color-gray)" :aria-label="t('shop.generalPrice', { price: currency(product.general_price) })">{{ currency(product.general_price) }}</s>
+      </p>
+      <div class="flex flex-wrap items-baseline gap-x-1" :class="discounted ? 'pt-0.5' : 'mt-auto pt-2'">
+        <span class="text-base font-medium text-(--color-primary) sm:text-lg" :data-cy="`product-price-${product.id}`">{{ currency(product.price) }}</span>
         <span class="text-xs text-(--color-gray)">/ {{ product.unit }}</span>
         <span
           v-if="product.in_stock"
@@ -66,6 +71,10 @@ const props = defineProps<{
   branchId: number
   categoryIcon?: string
 }>()
+
+// Contractor accounts get a lower price on some items (general_price is the
+// list price; older cart snapshots may not carry it).
+const discounted = computed(() => (props.product.general_price ?? props.product.price) > props.product.price)
 
 const { t } = useI18n()
 const { currency } = useFormatter()

@@ -470,3 +470,32 @@ test('staff look up a customer, keep a team note, and an admin can disable the a
   await page.getByTestId('login-submit').click()
   await expect(page).toHaveURL(/\/login/)
 })
+
+test('an admin sets contractor prices and tiers; a contractor sees and pays the contractor price', async ({ page }) => {
+  const input = (cy: string) => page.locator(`input[data-cy="${cy}"]`)
+  await login(page, STAFF_EMAIL)
+  // Item 2: set a contractor price; the hint says how much below general it is.
+  await page.goto('/items/2')
+  await input('item-contractor-price').fill('100')
+  await expect(page.getByTestId('item-contractor-hint')).toContainText('(17%)')
+  await input('item-contractor-price').fill('130')
+  await expect(page.getByTestId('item-contractor-hint')).toContainText('higher than the general price')
+  await input('item-contractor-price').fill('100')
+  await page.getByTestId('item-save').click()
+  await expect(page).toHaveURL(/\/items$/)
+
+  // Move the demo customer to the contractor price list.
+  await page.goto('/customers/1')
+  await page.getByTestId('customer-tier-contractor').click()
+  await expect(page.getByTestId('customer-tier-badge')).toBeVisible()
+
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.getByTestId('branch-select-1').click()
+  await expect(page.getByTestId('shop-contractor-banner')).toBeVisible()
+  await expect(page.getByTestId('product-contractor-2')).toContainText('฿120.00')
+  await expect(page.getByTestId('product-price-2')).toHaveText('฿100.00')
+  await page.getByTestId('product-add-2').click()
+  await page.goto('/checkout')
+  await expect(page.getByTestId('checkout-contractor-savings')).toContainText('฿20.00')
+})

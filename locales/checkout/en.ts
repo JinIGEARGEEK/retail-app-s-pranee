@@ -78,6 +78,7 @@ export default {
     deliveryLater: 'Store will confirm',
     free: 'Free',
     untilFree: 'Add {amount} more for free delivery',
+    contractorSavings: 'Contractor prices save you {amount}',
     total: 'Total',
   },
   success: {

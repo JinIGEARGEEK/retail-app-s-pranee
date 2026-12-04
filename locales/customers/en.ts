@@ -5,6 +5,7 @@ export default {
   descriptionScoped: 'Customers who have ordered at your branches.',
   searchPlaceholder: 'Search name, email or phone',
   allStatuses: 'All accounts',
+  allTiers: 'All price lists',
   status: {
     active: 'Active',
     inactive: 'Disabled',
@@ -18,6 +19,7 @@ export default {
     first_name: 'Name',
   },
   columns: {
+    tier: 'Prices',
     name: 'Customer',
     contact: 'Contact',
     orders: 'Orders',
@@ -30,6 +32,20 @@ export default {
   never: 'No orders yet',
   emptyTitle: 'No customers found',
   emptyDescription: 'Customers appear here once they sign up or order.',
+  // Staff: correct a customer's own details.
+  edit: {
+    open: 'Edit',
+    title: 'Edit customer',
+    description: 'Past orders keep the contact they were placed with.',
+    firstName: 'First name',
+    lastName: 'Last name',
+    tel: 'Phone',
+    email: 'Email',
+    emailHint: 'The customer signs in with the new email from now on.',
+    cancel: 'Cancel',
+    save: 'Save',
+    saved: '{name}\'s details updated',
+  },
   detail: {
     pageTitle: 'Customer',
     notFound: 'This customer was not found, or has not ordered at your branches.',
@@ -68,6 +84,11 @@ export default {
       saved: 'Note saved',
       removed: 'Note removed',
       editedBy: '{name} · {time}',
+    },
+    tier: {
+      label: 'Price list',
+      hint: 'Contractors pay each item\'s contractor price (when it has one). Applies to new orders.',
+      saved: '{name} now buys at {tier}',
     },
     account: {
       heading: 'Account',

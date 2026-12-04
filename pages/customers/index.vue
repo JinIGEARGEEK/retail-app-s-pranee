@@ -15,6 +15,7 @@
           type="search"
           data-cy="customers-search"
         />
+        <InputSelect v-model="tierFilter" class="sm:w-48" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
         <InputSelect v-model="statusFilter" class="sm:w-48" :options="statusOptions" name="status" data-cy="customers-status-filter" />
       </div>
     </UCard>
@@ -60,12 +61,18 @@ const customersStore = useCustomersStore()
 
 const search = useQuerySyncedRef('search', '', 400)
 const statusFilter = useQuerySyncedRef('status')
+const tierFilter = useQuerySyncedRef('tier')
 
 const { hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: statusFilter }],
+  filters: [{ ref: statusFilter }, { ref: tierFilter }],
 })
 
+const tierOptions = computed(() => [
+  { label: t('customers.allTiers'), value: 'all' },
+  { label: t('global.priceTier.general'), value: 'general' },
+  { label: t('global.priceTier.contractor'), value: 'contractor' },
+])
 const statusOptions = computed(() => [
   { label: t('customers.allStatuses'), value: 'all' },
   { label: t('customers.status.active'), value: 'active' },
@@ -78,6 +85,7 @@ const { sortField, sortDir, onSort } = useQuerySyncedSort(() => refetchFromStart
 const buildParams = () => ({
   search: search.value || undefined,
   status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
+  price_tier: tierFilter.value !== 'all' ? tierFilter.value : undefined,
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : '-last_order_at',
 })
 
@@ -97,7 +105,7 @@ const {
 
 onMounted(fetch)
 watch(search, () => refetchDebounced())
-watch(statusFilter, () => refetchFromStart())
+watch([statusFilter, tierFilter], () => refetchFromStart())
 
 const displayRows = computed(() => rows.value.map(c => ({
   ...c,
@@ -109,6 +117,11 @@ const displayRows = computed(() => rows.value.map(c => ({
     isNoData: false,
   },
   spentText: currency(c.total_spent),
+  tierBadge: {
+    title: t(`global.priceTier.${c.price_tier}Short`),
+    color: c.price_tier === 'contractor' ? 'primary' : 'neutral',
+    isNoData: false,
+  },
   lastOrderText: c.last_order_at ? dateFormat(c.last_order_at) : t('customers.never'),
   statusBadge: {
     title: t(`customers.status.${c.is_active ? 'active' : 'inactive'}`),
@@ -123,6 +136,7 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', type: TABLE_CARD_TYPE.MULTI_LINE, isSort: true, width: 150 },
   { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true, width: 140 },
   { label: t('customers.columns.lastOrder'), align: 'left', field: 'lastOrderText', isSort: true, width: 150 },
+  { label: t('customers.columns.tier'), align: 'left', field: 'tierBadge', type: TABLE_CARD_TYPE.STATUS, width: 120 },
   { label: t('customers.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 120 },
 ])
 </script>

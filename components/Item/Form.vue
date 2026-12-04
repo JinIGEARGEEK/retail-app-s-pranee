@@ -77,18 +77,48 @@
         <UCard>
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.pricing') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('items.form.fields.pricingHint') }}</p>
           </template>
-          <InputText
-            v-model="form.price"
-            class="sm:max-w-xs"
-            :label="t('items.form.fields.price')"
-            name="price"
-            rules="required|positive_amount"
-            thousands
-            :decimals="2"
-            size="lg"
-            data-cy="item-price"
-          />
+          <!-- Two price lists: general, and contractor (optional, never above). -->
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <InputText
+                v-model="form.price"
+                :label="t('items.form.fields.price')"
+                name="price"
+                rules="required|positive_amount"
+                thousands
+                :decimals="2"
+                size="lg"
+                data-cy="item-price"
+              >
+                <template v-if="form.unit" #trailing>
+                  <span class="text-sm text-(--color-gray)">/ {{ form.unit }}</span>
+                </template>
+              </InputText>
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.priceHint') }}</p>
+            </div>
+            <div>
+              <InputText
+                v-model="form.contractor_price"
+                :label="t('items.form.fields.contractorPrice')"
+                :placeholder="t('items.form.fields.contractorPricePlaceholder')"
+                name="contractor_price"
+                :rules="isBlank(form.contractor_price) ? '' : 'positive_amount'"
+                thousands
+                :decimals="2"
+                size="lg"
+                data-cy="item-contractor-price"
+              >
+                <template v-if="form.unit" #trailing>
+                  <span class="text-sm text-(--color-gray)">/ {{ form.unit }}</span>
+                </template>
+              </InputText>
+              <p class="mt-1 text-xs" :class="contractorAbove ? 'text-(--color-danger-text)' : 'text-(--color-gray)'" data-cy="item-contractor-hint">
+                {{ contractorHint }}
+              </p>
+            </div>
+          </div>
         </UCard>
 
         <!-- Stock per branch: one block per branch, each with its own numbers. -->
@@ -246,6 +276,7 @@ const props = defineProps<{ product?: ManagedProduct | null, title: string }>()
 const emit = defineEmits<{ adjust: [branch: Branch, mode: 'add' | 'set'] }>()
 
 const { t } = useI18n()
+const { currency } = useFormatter()
 const { success, error } = useNotify()
 const { notifyApiError } = useApiErrorNotifier()
 const showFieldErrors = useApiFieldErrors()
@@ -262,6 +293,7 @@ const form = reactive({
   unit: props.product?.unit ?? '',
   description: props.product?.description ?? '',
   price: (props.product?.price ?? '') as number | string,
+  contractor_price: (props.product?.contractor_price ?? '') as number | string,
   // Per branch: opening quantity (create only) and the alert level.
   stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, { quantity: s.quantity, low_stock_at: s.low_stock_at }])) as Record<number, { quantity: number | string, low_stock_at: number | string }>,
   is_active: props.product?.is_active ?? true,
@@ -276,6 +308,21 @@ const saving = ref(false)
 watch(() => form.sku, (value) => {
   const upper = value.toUpperCase()
   if (upper !== value) form.sku = upper
+})
+
+// Contractor price: how much below the general price, live as it's typed.
+const isBlank = (v: unknown) => String(v ?? '').trim() === ''
+const contractorAbove = computed(() => !isBlank(form.contractor_price) && !isBlank(form.price) && toNumber(form.contractor_price) > toNumber(form.price))
+const contractorHint = computed(() => {
+  if (isBlank(form.contractor_price)) return t('items.form.fields.contractorPriceEmpty')
+  if (contractorAbove.value) return t('global.apiFieldError.above_price')
+  const general = toNumber(form.price)
+  const contractor = toNumber(form.contractor_price)
+  if (!general || !contractor) return t('items.form.fields.contractorPriceHint')
+  const off = general - contractor
+  return off > 0
+    ? t('items.form.fields.contractorSaving', { amount: currency(off), pct: Math.round((off / general) * 100) })
+    : t('items.form.fields.contractorSame')
 })
 
 const categoryOptions = computed(() => catalogStore.categories.map(c => ({ label: c.name, value: String(c.id) })))
@@ -309,6 +356,10 @@ onMounted(async () => {
 
 const onSubmit = async (values: Record<string, unknown>, context: SubmissionContext) => {
   if (saving.value) return
+  if (contractorAbove.value) {
+    context.setErrors({ contractor_price: t('global.apiFieldError.above_price') })
+    return
+  }
   saving.value = true
   stockError.value = ''
   const payload: ProductSavePayload = {
@@ -318,6 +369,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     category_id: Number(form.category_id),
     unit: form.unit.trim(),
     price: toNumber(form.price),
+    contractor_price: String(form.contractor_price ?? '').trim() === '' ? null : toNumber(form.contractor_price),
     is_active: form.is_active,
     // Alert level per branch; the opening quantity on create only (an edit
     // never changes stock — that goes through the stock panel).

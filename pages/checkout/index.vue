@@ -162,6 +162,10 @@
                 <dt>{{ t('checkout.price.subtotal', { count: cartStore.count }) }}</dt>
                 <dd>{{ currency(cartStore.total) }}</dd>
               </div>
+              <p v-if="cartStore.savings > 0" class="flex items-center gap-1.5 rounded-lg bg-(--color-success-bg) px-3 py-2 text-xs text-(--color-success-text)" data-cy="checkout-contractor-savings">
+                <UIcon name="material-symbols:engineering-outline" class="size-4 shrink-0" aria-hidden="true" />
+                {{ t('checkout.price.contractorSavings', { amount: currency(cartStore.savings) }) }}
+              </p>
               <div v-if="form.fulfillment === 'delivery'" class="flex justify-between gap-3" data-cy="checkout-delivery-fee">
                 <dt>{{ t('checkout.price.delivery') }}</dt>
                 <dd :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>

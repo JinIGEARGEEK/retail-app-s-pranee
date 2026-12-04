@@ -77,6 +77,7 @@ export default {
     deliveryLater: 'ร้านแจ้งยืนยัน',
     free: 'ฟรี',
     untilFree: 'ซื้อเพิ่มอีก {amount} ส่งฟรี',
+    contractorSavings: 'ราคาผู้รับเหมา ประหยัดไป {amount}',
     total: 'ยอดรวม',
   },
   success: {

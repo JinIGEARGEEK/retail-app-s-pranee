@@ -69,7 +69,11 @@ interface Product {
   description: string
   category_id: number
   unit: string
+  // What this customer pays: the contractor price for contractor accounts
+  // (when the item has one), else the general price.
   price: number
+  // The general price — above `price` when a contractor gets a better one.
+  general_price: number
   image_url: string | null
   // Units available to buy at this branch right now (on hand minus what
   // open orders have taken). in_stock === stock > 0.
@@ -93,6 +97,8 @@ interface ManagedProduct {
   category_id: number
   unit: string
   price: number
+  // Contractor accounts pay this instead; null = same as `price`.
+  contractor_price: number | null
   image_url: string | null
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
@@ -112,6 +118,7 @@ interface ProductSavePayload {
   category_id: number
   unit: string
   price: number
+  contractor_price: number | null
   is_active: boolean
   // Per branch: the low-stock alert level, plus the opening quantity when
   // creating. An edit sends no quantity: stock then changes only through
@@ -176,6 +183,8 @@ interface Order {
   branch_id: number
   branch_name: string
   customer_id: number
+  // The price list the items were charged at.
+  price_tier: PriceTier
   contact_name: string
   contact_tel: string
   fulfillment: FulfillmentMethod
@@ -234,6 +243,18 @@ interface OrderCreatePayload {
   note: string
   items: { product_id: number, quantity: number }[]
   // Sent as JSON; null when no full tax invoice is wanted.
+  tax_invoice: TaxInvoiceRequest | null
+}
+
+// Staff → PUT /orders/:id: details fixable after the order was placed.
+// Items, prices and fulfillment stay as paid.
+interface OrderUpdatePayload {
+  contact_name: string
+  contact_tel: string
+  // Delivery orders only (required there); null for pickup.
+  delivery_address: string | null
+  preferred_date: string | null
+  note: string
   tax_invoice: TaxInvoiceRequest | null
 }
 

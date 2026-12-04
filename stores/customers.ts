@@ -17,9 +17,21 @@ export const useCustomersStore = defineStore('customers', {
       const response = await $api.put<ApiResponse<OrderInternalNote | null>>(`/customers/${id}/note`, { body })
       return response.data.data
     },
+    // Staff (customers in their scope) + Admin: name, phone, sign-in email.
+    async updateProfile (id: number, payload: CustomerProfilePayload): Promise<CustomerDetail> {
+      const { $api } = useNuxtApp()
+      const response = await $api.put<ApiResponse<CustomerDetail>>(`/customers/${id}`, payload)
+      return response.data.data
+    },
     async setActive (id: number, isActive: boolean): Promise<CustomerDetail> {
       const { $api } = useNuxtApp()
       const response = await $api.patch<ApiResponse<CustomerDetail>>(`/customers/${id}`, { is_active: isActive })
+      return response.data.data
+    },
+    // Admin: which price list the customer buys at.
+    async setPriceTier (id: number, priceTier: PriceTier): Promise<CustomerDetail> {
+      const { $api } = useNuxtApp()
+      const response = await $api.patch<ApiResponse<CustomerDetail>>(`/customers/${id}`, { price_tier: priceTier })
       return response.data.data
     },
   },

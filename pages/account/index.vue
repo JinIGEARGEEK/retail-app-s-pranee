@@ -8,6 +8,9 @@
       </span>
       <div class="min-w-0">
         <p class="truncate text-lg font-medium">{{ userStore.fullName || t('layout.user.defaultName') }}</p>
+        <UBadge v-if="!userStore.isStaff && userStore.price_tier === 'contractor'" color="primary" variant="subtle" size="sm" icon="material-symbols:engineering-outline" data-cy="account-contractor">
+          {{ t('global.priceTier.contractor') }}
+        </UBadge>
         <UBadge :color="userStore.isStaff ? 'secondary' : 'primary'" variant="subtle" size="sm">{{ roleLabel(userStore.role) }}</UBadge>
       </div>
     </div>

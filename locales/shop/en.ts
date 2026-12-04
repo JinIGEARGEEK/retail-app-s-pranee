@@ -4,6 +4,8 @@ export default {
   greeting: 'Hello, {name}',
   greetingFallback: 'Hello',
   subheading: 'What do you need today?',
+  contractorBanner: 'You\'re buying at contractor prices.',
+  generalPrice: 'General price {price}',
   changeBranch: 'Change branch',
   searchPlaceholder: 'Search by product name or SKU',
   scrollCategoriesLeft: 'Scroll categories left',

@@ -79,6 +79,9 @@
 
       <template #cell-priceText="{ row }">
         <span class="whitespace-nowrap">{{ asProduct(row).priceText }}</span>
+        <span v-if="asProduct(row).contractor_price != null" class="block text-xs whitespace-nowrap text-(--color-gray)" :data-cy="`item-contractor-price-${asProduct(row).id}`">
+          {{ t('global.priceTier.contractorShort') }} {{ currency(asProduct(row).contractor_price!) }}
+        </span>
         <span class="ml-1 text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).unit }) }}</span>
       </template>
 

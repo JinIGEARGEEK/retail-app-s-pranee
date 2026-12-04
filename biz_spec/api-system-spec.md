@@ -31,14 +31,17 @@ A disabled account's existing tokens stop working (401) as soon as it is disable
 | POST | `/staff/:id/reset-password` | → `StaffCreated` with a new temporary password; `must_change_password: true` |
 
 ## Customers (Staff; enabling/disabling Admin only)
+
+**Price tiers.** Every user has `price_tier: general | contractor` (default `general`, shown in `User`). Only an Admin changes it: `PATCH /customers/:id { price_tier }` (422 `price_tier: not_an_option`). `POST /orders` prices items server-side from the customer's tier and stores it as `order.price_tier`.
 Staff see customers who have ordered at their branches; Admin sees every customer account. Figures count only the orders the viewer can see; `total_spent` counts paid orders (confirmed onwards).
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/customers` | Paged `CustomerSummary[] { id, first_name, last_name, email, tel, is_active, created_at, orders, open_orders, total_spent, last_order_at }`. `search` (name, email, or ≥ 3 phone digits), `status` (`active`\|`inactive`), `sort` (`-last_order_at` default, `total_spent`, `orders`, `created_at`, `first_name`; never-ordered last); 422 `sort: not_an_option` |
+| GET | `/customers` | Paged `CustomerSummary[] { id, first_name, last_name, email, tel, is_active, price_tier, created_at, orders, open_orders, total_spent, last_order_at }`. `search` (name, email, or ≥ 3 phone digits), `status` (`active`\|`inactive`), `sort` (`-last_order_at` default, `total_spent`, `orders`, `created_at`, `first_name`; never-ordered last); 422 `sort: not_an_option`; filter `price_tier` (`general`\|`contractor`) |
 | GET | `/customers/:id` | `CustomerDetail` = summary + `average_order`, `cancelled_orders`, `favourite_branch`, `delivery_share` (%), `addresses` (up to 3 recent delivery addresses), `note` (`OrderInternalNote \| null`, staff-only). 404 outside the viewer's scope |
 | PUT | `/customers/:id/note` | `{ body }` (≤ 1000) → the note, or `null` when `body` is empty (removes it); 422 `body: too_long` |
-| PATCH | `/customers/:id` | Admin. `{ is_active: boolean }` → `CustomerDetail`; 422 `is_active: required`. Disabling blocks sign-in (403 `ACCOUNT_DISABLED`) and ends open sessions |
+| PUT | `/customers/:id` | Staff (customers in their scope; Admin all). `CustomerProfilePayload { first_name, last_name (≤ 60), tel (9–10 digits), email (unique — the sign-in email) }` → `CustomerDetail`; 422 `email: invalid\|duplicate`, `tel: invalid`. Past orders keep their `contact_name` / `contact_tel` |
+| PATCH | `/customers/:id` | Admin. `{ is_active?: boolean, price_tier?: 'general'\|'contractor' }` (at least one) → `CustomerDetail`; 422 `is_active: required` (neither sent) / `invalid`, `price_tier: not_an_option`. Disabling blocks sign-in (403 `ACCOUNT_DISABLED`) and ends open sessions |
 
 ## Catalog
 | Method | Path | Notes |
@@ -48,7 +51,7 @@ Staff see customers who have ordered at their branches; Admin sees every custome
 | POST | `/branches` | Admin only. JSON `BranchSavePayload`: `code` (2–10 of A–Z 0–9 -, upper-cased, unique), `name` (unique, ≤ 80), `address` (≤ 300), `tel` (9–10 digits), `map_url` (http(s) or empty), `is_active`, `payment { bank_name, account_name, account_number, promptpay_id? }` (errors as `payment.bank_name` …), `delivery { enabled, fee ≥ 0, free_over > 0 \| null }` (errors `delivery.fee` …), `opening_hours` — exactly 7 days Monday→Sunday `{ day, is_open, open, close, breaks: [{ start, end }] }` ('HH:MM'; close after open; up to 4 breaks, each inside the hours, not overlapping; stored earliest first). Day errors come back as `opening_hours.<index>`: `time` / `order` / `break` / `overlap` / `too_many`. → 201 |
 | PUT | `/branches/:id` | Admin only. Same body. Closing the last open branch → 422 `is_active: last_active`. Past orders keep their `branch_name` |
 | GET | `/categories` | `Category[]` |
-| GET | `/branches/:id/products` | `search` (name/SKU), `category_id`; `Product[]` (active items only) with this branch's `stock` and `in_stock` (`stock > 0`) |
+| GET | `/branches/:id/products` | `search` (name/SKU), `category_id`; `Product[]` (active items only) with this branch's `stock` and `in_stock` (`stock > 0`). **Priced for the caller's `price_tier`**: `price` = what they pay (the item's `contractor_price` for contractor accounts when set, else the general price), `general_price` = the general price |
 
 ## Items & stock (Staff — 403 for customers; create/edit Admin only)
 | Method | Path | Notes |
@@ -57,7 +60,7 @@ Staff see customers who have ordered at their branches; Admin sees every custome
 | GET | `/products/:id` | `ManagedProduct`, 404 if unknown |
 | GET | `/products/stock-alerts` | `StockAlerts { out, low }` — active items out / at or below a branch's own `low_stock_at` in the user's branches (nav badge) |
 | GET | `/products/:id/stock-movements` | Paged `StockMovement[]`, newest first, user's branches only; `branch_id` to narrow. Reasons: `opening`, `receive`, `count`, `order`, `cancel`, `item_form` — each with `change`, `quantity_after`, `note`, `order_id/order_number`, `by_name` |
-| POST | `/products` | Admin. **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl.), `is_active`, `stock` (JSON `[{branch_id, quantity ≥ 0, low_stock_at ≥ 0 (default 10)}]`; 422 `stock: invalid`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
+| POST | `/products` | Admin. **multipart**: `sku` (unique, upper-cased, ≤ 30), `name` (≤ 120), `category_id`, `unit`, `description` (≤ 300), `price` (> 0, VAT-incl. — the general price), `contractor_price` (optional, empty = none; > 0 and ≤ `price`, else 422 `contractor_price: invalid / above_price`), `is_active`, `stock` (JSON `[{branch_id, quantity ≥ 0, low_stock_at ≥ 0 (default 10)}]`; 422 `stock: invalid`), `image` (optional, JPG/PNG/WEBP ≤ 5 MB). 422 per field (`sku: duplicate` …) → 201 |
 | PUT | `/products/:id` | Admin. Same body; `remove_image=1` clears the photo. `stock` rows may leave out `quantity` (the app does: quantities change with `PATCH …/stock`) to update only `low_stock_at`; a sent `quantity` is logged as `item_form` |
 | PATCH | `/products/:id/stock` | `{ branch_id, mode: 'add'\|'set', quantity, note? (≤ 200) }` — `add` = goods received (quantity > 0), `set` = stock count (new on-hand). Own branches only (403) |
 
@@ -70,6 +73,7 @@ Every stock change (orders, cancellations, receipts, counts, item form) writes a
 | GET | `/orders/summary` | Staff | `OrderStatusCounts` — orders per status in the user's branches (status chips, nav badge) |
 | GET | `/orders/:id` | both | 404 if not the customer's, or outside a Staff member's branches |
 | POST | `/orders` | Customer | **multipart/form-data**: `branch_id`, `contact_name`, `contact_tel`, `fulfillment` (`pickup`\|`delivery`), `delivery_address` (required for delivery), `preferred_date` (≥ today, on a day the branch is open — else `branch_closed`), `note`, `items` (JSON `[{product_id, quantity}]`), `tax_invoice` (optional JSON `{ name, tax_id (13 digits), branch_label (default สำนักงานใหญ่), address }`, errors `tax_invoice.tax_id` …), `slip` (file, JPG/PNG/WEBP ≤ 5 MB). Server prices items from the branch catalog and sets `subtotal`, `delivery_fee` (branch `delivery.fee`, 0 for pickup or from `free_over`) and `total = subtotal + delivery_fee`; 422 `fulfillment: delivery_unavailable` (branch doesn't deliver), `branch_id: closed` (branch not taking orders), `items: out_of_stock` / `insufficient_stock` (more than the branch has). Placing the order deducts the stock; cancelling (by the customer or Staff) returns it. → 201 `Order` in `pending_review` |
+| PUT | `/orders/:id` | Staff | `OrderUpdatePayload { contact_name (≤ 120), contact_tel (9–10 digits), delivery_address (required for delivery orders, ignored for pickup), preferred_date (a *changed* date must be ≥ today and a day the branch is open — `past_date` / `branch_closed`; an unchanged past date may stay), note (≤ 500), tax_invoice (object or null, errors as on POST) }` → `Order`. Items, prices, totals and fulfillment never change. 409 once `completed` / `cancelled` |
 | POST | `/orders/:id/slip` | Customer | multipart `slip`; only from `payment_rejected` → `pending_review` (else 409) |
 | POST | `/orders/:id/cancel` | Customer | `{ note }`; only from `pending_review` / `payment_rejected` (else 409) |
 | PATCH | `/orders/:id/status` | Staff | `{ status, note, shipment? }`; only allowed moves (feature-spec §4), else 409; `note` required for `payment_rejected` / `cancelled` (422). `out_for_delivery` requires `shipment`: `{ method: 'store', driver_name? }` or `{ method: 'courier', carrier: thailand_post\|kex\|flash\|jt\|best\|other, carrier_name (when other), tracking_number (6–40 of A–Z 0–9 -, upper-cased) }` → stored as `order.shipment` (+ `shipped_at`), shown to the customer |

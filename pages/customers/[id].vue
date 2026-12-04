@@ -24,13 +24,19 @@
       <div class="flex flex-wrap items-center gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border) sm:p-5">
         <UAvatar :text="nameInitials(customer.first_name, customer.last_name)" size="xl" class="bg-(--color-primary-bg) text-(--color-primary)" />
         <div class="min-w-0 flex-1 basis-56">
-          <p class="text-lg font-medium" data-cy="customer-name">{{ fullName }}</p>
+          <p class="flex flex-wrap items-center gap-2">
+            <span class="text-lg font-medium" data-cy="customer-name">{{ fullName }}</span>
+            <UBadge v-if="customer.price_tier === 'contractor'" color="primary" variant="subtle" icon="material-symbols:engineering-outline" data-cy="customer-tier-badge">
+              {{ t('global.priceTier.contractor') }}
+            </UBadge>
+          </p>
           <p class="text-sm text-(--color-dark-gray)">{{ phoneFormat(customer.tel) }} · {{ customer.email }}</p>
           <p class="text-xs text-(--color-gray)">{{ t('customers.detail.memberSince', { date: dateFormat(customer.created_at) }) }}</p>
         </div>
         <div class="flex gap-2">
           <UButton :to="`tel:${customer.tel}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
           <UButton :to="`mailto:${customer.email}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
+          <UButton color="neutral" variant="outline" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('customers.edit.open')" data-cy="customer-edit" @click="() => { editOpen = true }" />
         </div>
       </div>
 
@@ -118,6 +124,27 @@
             <template #header>
               <p class="font-medium">{{ t('customers.detail.account.heading') }}</p>
             </template>
+            <!-- Which price list they buy at; saves straight away. -->
+            <fieldset class="mb-4">
+              <legend class="mb-1 text-sm">{{ t('customers.detail.tier.label') }}</legend>
+              <p class="mb-2 text-xs text-(--color-gray)">{{ t('customers.detail.tier.hint') }}</p>
+              <div class="grid grid-cols-2 gap-1 rounded-lg bg-(--color-light-gray-1) p-1" role="radiogroup" :aria-label="t('customers.detail.tier.label')">
+                <button
+                  v-for="tier in (['general', 'contractor'] as const)"
+                  :key="tier"
+                  type="button"
+                  role="radio"
+                  :aria-checked="customer.price_tier === tier"
+                  :disabled="savingTier"
+                  class="cursor-pointer rounded-lg px-3 py-2 text-sm transition-colors disabled:cursor-wait"
+                  :class="customer.price_tier === tier ? 'bg-white text-(--color-primary) shadow-sm' : 'text-(--color-dark-gray) hover:text-(--color-black)'"
+                  :data-cy="`customer-tier-${tier}`"
+                  @click="setTier(tier)"
+                >
+                  {{ t(`global.priceTier.${tier}`) }}
+                </button>
+              </div>
+            </fieldset>
             <UButton
               v-if="customer.is_active"
               block
@@ -146,6 +173,7 @@
       </div>
     </div>
 
+    <CustomerEditModal v-if="customer" v-model:open="editOpen" :customer="customer" @saved="(saved) => { customer = saved }" />
     <ConfirmDeleteModal
       v-model:open="disableOpen"
       :title="t('customers.detail.account.disableTitle', { name: customer?.first_name ?? '' })"
@@ -223,7 +251,25 @@ const load = async () => {
 }
 onMounted(load)
 
+// ── Admin: price tier ──
+const savingTier = ref(false)
+const setTier = async (tier: PriceTier) => {
+  if (!customer.value || savingTier.value || customer.value.price_tier === tier) return
+  savingTier.value = true
+  try {
+    customer.value = await customersStore.setPriceTier(customer.value.id, tier)
+    success(t('customers.detail.tier.saved', { name: customer.value.first_name, tier: t(`global.priceTier.${tier}`) }))
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    savingTier.value = false
+  }
+}
+
 // ── Admin: disable / enable ──
+// ── Staff: edit name / phone / email ──
+const editOpen = ref(false)
+
 const disableOpen = ref(false)
 const toggling = ref(false)
 

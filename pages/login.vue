@@ -39,6 +39,7 @@
       <p class="mb-1 font-medium text-white">{{ t('global.demo.title') }}</p>
       <ul class="space-y-0.5">
         <li>{{ t('global.demo.customer') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('customer@spranee.demo')">customer@spranee.demo</button></li>
+        <li>{{ t('global.demo.contractor') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('prasert@example.com')">prasert@example.com</button></li>
         <li>{{ t('global.demo.admin') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('staff@spranee.demo')">staff@spranee.demo</button></li>
         <li>{{ t('global.demo.branchStaff') }}: <button type="button" class="cursor-pointer underline" @click="fillDemo('bpl@spranee.demo')">bpl@spranee.demo</button></li>
         <li>{{ t('global.demo.password') }}: demo1234</li>

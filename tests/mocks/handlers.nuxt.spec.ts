@@ -534,4 +534,52 @@ describe('mock API', () => {
       expect((await call('GET', '/orders', null, CUSTOMER)).status).toBe(200)
     })
   })
+  describe('price tiers', () => {
+    const CONTRACTOR = 'mock-token-11'
+    const shop = async (token: string) =>
+      data<Product[]>(await call('GET', '/branches/1/products', null, token, { per_page: '200' }))
+
+    it('prices the shop per customer: contractors get the contractor price where there is one', async () => {
+      const general = await shop(CUSTOMER)
+      const contractor = await shop(CONTRACTOR)
+      const cement = (list: Product[]) => list.find(p => p.id === 1)!
+      expect(cement(general)).toMatchObject({ price: 145, general_price: 145 })
+      expect(cement(contractor).price).toBeLessThan(145)
+      expect(cement(contractor).general_price).toBe(145)
+      // No contractor price on hand tools: contractors pay the general price.
+      expect(contractor.find(p => p.id === 16)!.price).toBe(general.find(p => p.id === 16)!.price)
+      expect(JSON.stringify(contractor)).not.toContain('contractor_price')
+    })
+
+    it('charges a contractor order at contractor prices and records the tier', async () => {
+      const contractorCement = (await shop(CONTRACTOR)).find(p => p.id === 1)!.price
+      const order = data<Order>(await call('POST', '/orders', orderForm(), CONTRACTOR))
+      expect(order.price_tier).toBe('contractor')
+      expect(order.items[0]).toMatchObject({ unit_price: contractorCement, line_total: contractorCement * 2 })
+      const general = data<Order>(await call('POST', '/orders', orderForm(), CUSTOMER))
+      expect(general.price_tier).toBe('general')
+      expect(general.items[0]!.unit_price).toBe(145)
+    })
+
+    it('keeps the contractor price optional and never above the general price', async () => {
+      const form = (contractor: string) => {
+        const f = new FormData()
+        for (const [k, v] of Object.entries({ sku: `T-${contractor || 'none'}`, name: 'Tier test', description: '', category_id: '1', unit: 'pc', price: '100', is_active: 'true', contractor_price: contractor, stock: '[]' })) f.append(k, v)
+        return f
+      }
+      expect(fields(await call('POST', '/products', form('120'), STAFF)).contractor_price).toEqual(['above_price'])
+      expect(data<ManagedProduct>(await call('POST', '/products', form('90'), STAFF)).contractor_price).toBe(90)
+      expect(data<ManagedProduct>(await call('POST', '/products', form(''), STAFF)).contractor_price).toBeNull()
+    })
+
+    it('lets only an admin move a customer between price lists', async () => {
+      const BRANCH_STAFF = 'mock-token-3'
+      expect((await call('PATCH', '/customers/1', { price_tier: 'contractor' }, BRANCH_STAFF)).status).toBe(403)
+      expect(fields(await call('PATCH', '/customers/1', { price_tier: 'vip' }, STAFF)).price_tier).toEqual(['not_an_option'])
+      expect(data<CustomerDetail>(await call('PATCH', '/customers/1', { price_tier: 'contractor' }, STAFF))).toMatchObject({ price_tier: 'contractor', is_active: true })
+      expect((await shop(CUSTOMER)).find(p => p.id === 1)!.price).toBeLessThan(145)
+      expect(data<CustomerSummary[]>(await call('GET', '/customers', null, STAFF, { price_tier: 'contractor' })).map(c => c.id).sort()).toEqual([1, 11])
+      expect(data<AuthResponse['user']>(await call('GET', '/auth/me', null, CUSTOMER)).price_tier).toBe('contractor')
+    })
+  })
 })

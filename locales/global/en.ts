@@ -95,6 +95,7 @@ const lang = {
     opensOn: 'Closed · opens {day} {time}',
   },
   apiFieldError: {
+    above_price: 'Must not be higher than the general price',
     too_short: 'This is too short.',
     past_date: 'Pick today or a later date.',
     out_of_stock: 'Some items are out of stock.',
@@ -151,12 +152,20 @@ const lang = {
       cancelled: 'Cancelled',
     },
   },
+  // Price lists: who pays which price.
+  priceTier: {
+    general: 'General price',
+    contractor: 'Contractor price',
+    generalShort: 'General',
+    contractorShort: 'Contractor',
+  },
   demo: {
     title: 'Demo mode — no backend needed',
     customer: 'Customer',
     staff: 'Staff',
     admin: 'Admin',
     branchStaff: 'Staff (Ban Phlap)',
+    contractor: 'Contractor customer',
     password: 'Password',
     reset: 'Reset demo data',
     resetDone: 'Demo data reset',

@@ -81,6 +81,12 @@ export const useOrdersStore = defineStore('orders', {
       const response = await $api.delete<ApiResponse<OrderInternal>>(`/orders/${id}/comments/${commentId}`)
       return response.data.data
     },
+    // Fix contact / address / date / note / tax-invoice details (not once completed or cancelled).
+    async update (id: number, payload: OrderUpdatePayload): Promise<Order> {
+      const { $api } = useNuxtApp()
+      const response = await $api.put<ApiResponse<ApiOrder>>(`/orders/${id}`, payload)
+      return parseOrder(response.data.data)
+    },
     async updateStatus (id: number, payload: OrderStatusUpdatePayload): Promise<Order> {
       const { $api } = useNuxtApp()
       const response = await $api.patch<ApiResponse<ApiOrder>>(`/orders/${id}/status`, payload)

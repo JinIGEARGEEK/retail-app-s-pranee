@@ -4,6 +4,10 @@
       <div class="mb-4">
         <h2 class="text-xl font-medium" data-cy="shop-greeting">{{ greeting }}</h2>
         <p class="text-sm text-(--color-gray)">{{ t('shop.subheading') }}</p>
+        <p v-if="price_tier === 'contractor'" class="mt-2 flex w-fit items-center gap-1.5 rounded-lg bg-(--color-primary-bg) px-3 py-1.5 text-sm text-(--color-primary)" data-cy="shop-contractor-banner">
+          <UIcon name="material-symbols:engineering-outline" class="size-5" aria-hidden="true" />
+          {{ t('shop.contractorBanner') }}
+        </p>
       </div>
 
       <InputText
@@ -153,7 +157,7 @@ const catalogStore = useCatalogStore()
 const cartStore = useCartStore()
 
 const branch = computed(() => branchStore.selected)
-const { first_name } = storeToRefs(useUserStore())
+const { first_name, price_tier } = storeToRefs(useUserStore())
 const greeting = computed(() => (first_name.value ? t('shop.greeting', { name: first_name.value }) : t('shop.greetingFallback')))
 
 // Query-synced so a search/category survives a reload or back-button return.

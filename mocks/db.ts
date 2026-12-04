@@ -20,7 +20,8 @@ export interface MockStock {
   low_stock_at: number
 }
 
-export type MockProduct = Omit<Product, 'in_stock' | 'stock'> & {
+export type MockProduct = Omit<Product, 'in_stock' | 'stock' | 'general_price'> & {
+  contractor_price: number | null
   is_active: boolean
   created_at: string
   updated_at: string
@@ -54,7 +55,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 8
+const VERSION = 10
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -94,7 +95,7 @@ const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
 }
 
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -121,7 +122,15 @@ const seed = (): MockDb => {
     const base = LOW_AT[productId] ?? 10
     return branchId === 1 ? base : Math.max(1, Math.round(base / 2))
   }
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  // Contractor price: building materials ~7% off, everything else ~5%;
+  // hand tools (16, 17) have none (contractors pay the general price).
+  const NO_CONTRACTOR_PRICE = new Set([16, 17])
+  const contractorPrice = (p: { id: number, price: number, category_id: number }) =>
+    NO_CONTRACTOR_PRICE.has(p.id)
+      ? null
+      // Whole baht, except cheap items (bricks at ฿1.50) keep satang.
+      : (p.price < 10 ? Math.round(p.price * (p.category_id <= 2 ? 0.93 : 0.95) * 100) / 100 : Math.floor(p.price * (p.category_id <= 2 ? 0.93 : 0.95)))
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -232,6 +241,7 @@ const seed = (): MockDb => {
         branch_id: branchId,
         branch_name: branchId === 1 ? 'สาขาบ้านพลับ' : 'สาขาหนองนกเขียน',
         customer_id: customerId,
+        price_tier: 'general', // repriced below for contractors
         contact_name: person.name,
         contact_tel: person.tel,
         fulfillment,
@@ -300,6 +310,7 @@ const seed = (): MockDb => {
         branch_id: branchId,
         branch_name: branchId === 1 ? 'สาขาบ้านพลับ' : 'สาขาหนองนกเขียน',
         customer_id: customerId,
+        price_tier: 'general', // repriced below for contractors
         contact_name: person.name,
         contact_tel: person.tel,
         fulfillment,
@@ -325,15 +336,15 @@ const seed = (): MockDb => {
   const data: MockDb = {
     version: VERSION,
     users: [
-      { id: 1, first_name: 'สมชาย', last_name: 'ใจดี', tel: '0812345678', email: 'customer@spranee.demo', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(30) },
+      { id: 1, first_name: 'สมชาย', last_name: 'ใจดี', tel: '0812345678', email: 'customer@spranee.demo', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(30) },
       // Admin: every branch, plus catalog, branches and staff accounts.
-      { id: 2, first_name: 'พนักงาน', last_name: 'ส.ปราณี', tel: '0420000000', email: 'staff@spranee.demo', password: 'demo1234', role: 'Admin', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(30) },
+      { id: 2, first_name: 'พนักงาน', last_name: 'ส.ปราณี', tel: '0420000000', email: 'staff@spranee.demo', password: 'demo1234', role: 'Admin', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(30) },
       // Staff working at สาขาบ้านพลับ only.
-      { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, created_at: daysAgo(28) },
+      { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(28) },
       // Other (fictional) customers, so the staff order list has some variety.
-      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(25) },
-      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(20) },
-      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: daysAgo(15) },
+      { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(25) },
+      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(20) },
+      { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(15) },
     ],
     branches: [
       {
@@ -359,7 +370,7 @@ const seed = (): MockDb => {
     stock,
     orders: [
       {
-        id: 1, number: 'SP-DEMO-0001', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1,
+        id: 1, number: 'SP-DEMO-0001', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'pickup', delivery_address: null, preferred_date: null, note: '',
         items: order1Items, subtotal: sum(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
         slip: { url: placeholderSlip(sum(order1Items)), file_name: 'slip.png', uploaded_at: daysAgo(6, 9) },
@@ -375,7 +386,7 @@ const seed = (): MockDb => {
         created_at: daysAgo(6, 9), updated_at: daysAgo(5, 9),
       },
       {
-        id: 2, number: 'SP-DEMO-0002', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1,
+        id: 2, number: 'SP-DEMO-0002', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)', preferred_date: null, note: 'โทรก่อนส่ง',
         items: order2Items, subtotal: sum(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
         slip: { url: placeholderSlip(sum(order2Items) + order2Fee), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
@@ -403,6 +414,20 @@ const seed = (): MockDb => {
       { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'พนักงาน ส.ปราณี' },
     ],
+  }
+
+  // ── Contractor accounts' orders are charged contractor prices ──
+  const contractors = new Set(data.users.filter(u => u.price_tier === 'contractor').map(u => u.id))
+  for (const o of data.orders) {
+    o.price_tier = contractors.has(o.customer_id) ? 'contractor' : 'general'
+    if (o.price_tier === 'general') continue
+    for (const i of o.items) {
+      const p = products.find(x => x.id === i.product_id)!
+      i.unit_price = p.contractor_price ?? p.price
+      i.line_total = Math.round(i.unit_price * i.quantity * 100) / 100
+    }
+    o.subtotal = Math.round(o.items.reduce((t, i) => t + i.line_total, 0) * 100) / 100
+    o.total = Math.round((o.subtotal + o.delivery_fee) * 100) / 100
   }
 
   // ── Stock history that adds up ──

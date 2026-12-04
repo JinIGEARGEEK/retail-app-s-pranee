@@ -4,6 +4,10 @@
 // Labels: global.roles.*. Keep identical to the backend's role enum.
 type Role = 'Customer' | 'Staff' | 'Admin'
 
+// Which price list a customer buys at. Contractors get each item's
+// contractor price (when it has one); everyone else the general price.
+type PriceTier = 'general' | 'contractor'
+
 interface User {
   id: number
   first_name: string
@@ -15,6 +19,7 @@ interface User {
   branch_ids: number[]
   is_active: boolean
   must_change_password: boolean
+  price_tier: PriceTier
   latest_login: Date | null
   created_at: Date | null
   updated_at: Date | null
@@ -64,6 +69,7 @@ interface CustomerSummary {
   email: string
   tel: string
   is_active: boolean
+  price_tier: PriceTier
   created_at: string
   orders: number
   // Orders not yet completed or cancelled.
@@ -71,6 +77,9 @@ interface CustomerSummary {
   total_spent: number
   last_order_at: string | null
 }
+
+// Staff → PUT /customers/:id: correct the customer's own details.
+type CustomerProfilePayload = Pick<CustomerSummary, 'first_name' | 'last_name' | 'tel' | 'email'>
 
 interface CustomerDetail extends CustomerSummary {
   average_order: number

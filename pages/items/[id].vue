@@ -15,7 +15,14 @@
             <div class="min-w-0">
               <p class="text-xs text-(--color-gray)">{{ product.sku }}</p>
               <p class="font-medium">{{ product.name }}</p>
-              <p class="text-sm">{{ currency(product.price) }} <span class="text-(--color-gray)">/ {{ product.unit }}</span></p>
+              <p class="text-sm">
+                {{ t('global.priceTier.general') }} {{ currency(product.price) }}
+                <span class="text-(--color-gray)">/ {{ product.unit }}</span>
+              </p>
+              <p class="text-sm" data-cy="item-readonly-contractor">
+                {{ t('global.priceTier.contractor') }} {{ currency(product.contractor_price ?? product.price) }}
+                <span class="text-(--color-gray)">/ {{ product.unit }}</span>
+              </p>
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.readOnly') }}</p>
             </div>
           </div>

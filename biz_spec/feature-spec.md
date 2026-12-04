@@ -33,6 +33,8 @@ Nuxt 4 SPA. The backend contract is `api-system-spec.md`; until it exists, the a
 | FR-TRK-4 | Customer cancels while the order is under review / payment rejected | `/orders/:id` | ✅ |
 | FR-STF-1 | Staff order list: all branches, branch/status filters, search by number or customer | `/orders` | ✅ |
 | FR-STF-2 | Staff status change limited to allowed moves; reason required for reject/cancel | `/orders/:id` | ✅ |
+| FR-STF-3 | Staff/Admin edit an open order's contact, delivery address, preferred date, note and tax-invoice details (not items/prices/fulfillment) | `/orders/:id` | ✅ |
+| FR-STF-4 | Staff/Admin edit a customer's name, phone and sign-in email | `/customers/:id` | ✅ |
 | FR-NTF-1 | Notify the customer (LINE/SMS) when the status changes | — | ⬜ |
 
 ## 4. Order statuses

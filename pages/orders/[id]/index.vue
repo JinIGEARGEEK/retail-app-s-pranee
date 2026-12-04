@@ -16,6 +16,17 @@
         />
         <template #actions>
           <UButton
+            v-if="isStaff && staffCanEditOrder(order.status)"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="rounded-lg"
+            icon="material-symbols:edit-outline"
+            :label="t('orders.edit.open')"
+            data-cy="order-edit"
+            @click="() => { editOpen = true }"
+          />
+          <UButton
             v-if="orderHasReceipt(order.status)"
             color="neutral"
             variant="outline"
@@ -275,6 +286,7 @@
           <div class="flex flex-col gap-4">
             <OrderInternalPanel v-if="isStaff" :order-id="order.id" />
             <OrderLinePreviewModal v-if="isStaff" v-model:open="linePreviewOpen" :order="order" />
+            <OrderEditModal v-if="isStaff" v-model:open="editOpen" :order="order" :branch="branch" @saved="(saved) => { order = saved }" />
 
             <UCard>
               <template #header>
@@ -284,6 +296,13 @@
                 <div>
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.branch') }}</dt>
                   <dd>{{ order.branch_name }}</dd>
+                </div>
+                <div v-if="order.price_tier === 'contractor'" data-cy="order-price-tier">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.priceTier') }}</dt>
+                  <dd class="flex items-center gap-1.5">
+                    <UIcon name="material-symbols:engineering-outline" class="size-4 text-(--color-primary)" aria-hidden="true" />
+                    {{ t('global.priceTier.contractor') }}
+                  </dd>
                 </div>
                 <div>
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.fulfillment') }}</dt>
@@ -388,7 +407,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
+import { orderHasReceipt, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 import { openStateAt } from '~/composables/utils/useOpeningHours'
 
 // Order tracking: progress, details and slip for the customer; Staff also
@@ -413,6 +432,7 @@ useHead({ title: computed(() => order.value?.number ?? t('orders.detail.pageTitl
 
 const branch = computed(() => branchStore.items.find(b => b.id === order.value?.branch_id) ?? null)
 const linePreviewOpen = ref(false)
+const editOpen = ref(false)
 const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
@@ -443,7 +463,7 @@ onMounted(() => {
 // Keep the tracker live while the order is still moving.
 const POLL_MS = 20_000
 const poll = setInterval(() => {
-  if (order.value && !isTerminal.value && document.visibilityState === 'visible' && !updating.value && !reuploading.value) load(true)
+  if (order.value && !isTerminal.value && document.visibilityState === 'visible' && !updating.value && !reuploading.value && !editOpen.value) load(true)
 }, POLL_MS)
 onBeforeUnmount(() => clearInterval(poll))
 

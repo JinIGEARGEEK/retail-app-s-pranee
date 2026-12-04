@@ -91,6 +91,7 @@ export default {
     opensOn: 'ปิดอยู่ · เปิด{day} {time} น.',
   },
   apiFieldError: {
+    above_price: 'ต้องไม่สูงกว่าราคาทั่วไป',
     too_short: 'ข้อมูลสั้นเกินไป',
     past_date: 'กรุณาเลือกวันที่ตั้งแต่วันนี้เป็นต้นไป',
     out_of_stock: 'มีสินค้าบางรายการหมด',
@@ -147,12 +148,20 @@ export default {
       cancelled: 'ยกเลิกแล้ว',
     },
   },
+  // ราคาที่ลูกค้าแต่ละกลุ่มจ่าย
+  priceTier: {
+    general: 'ราคาทั่วไป',
+    contractor: 'ราคาผู้รับเหมา',
+    generalShort: 'ทั่วไป',
+    contractorShort: 'ผู้รับเหมา',
+  },
   demo: {
     title: 'โหมดสาธิต — ไม่ต้องใช้ backend',
     customer: 'ลูกค้า',
     staff: 'พนักงาน',
     admin: 'ผู้ดูแลระบบ',
     branchStaff: 'พนักงาน (บ้านพลับ)',
+    contractor: 'ลูกค้าผู้รับเหมา',
     password: 'รหัสผ่าน',
     reset: 'รีเซ็ตข้อมูลสาธิต',
     resetDone: 'รีเซ็ตข้อมูลสาธิตสำเร็จ',

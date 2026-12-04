@@ -7,7 +7,7 @@ import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/ut
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
-import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
+import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 
 export interface MockRequest {
   method: string
@@ -146,12 +146,19 @@ const releaseStock = (order: MockOrder, by: string) => {
   for (const item of order.items) moveStock(order.branch_id, item.product_id, item.quantity, 'cancel', by, { order })
 }
 
-// What the shop sees at one branch: on-sale products with their stock.
-const productsForBranch = (branchId: number): Product[] => db().products
+// What a customer pays for an item: contractors get its contractor price
+// when it has one; everyone else the general price.
+const priceFor = (p: MockProduct, tier: PriceTier) =>
+  tier === 'contractor' && p.contractor_price != null ? p.contractor_price : p.price
+
+// What the shop sees at one branch: on-sale products with their stock,
+// priced for the viewer's price tier.
+const productsForBranch = (branchId: number, tier: PriceTier = 'general'): Product[] => db().products
   .filter(p => p.is_active)
-  .map(({ is_active: _a, created_at: _c, updated_at: _u, ...p }) => {
+  .map((p) => {
+    const { is_active: _a, created_at: _c, updated_at: _u, contractor_price: _cp, ...shop } = p
     const stock = stockRow(branchId, p.id).quantity
-    return { ...p, stock, in_stock: stock > 0 }
+    return { ...shop, price: priceFor(p, tier), general_price: p.price, stock, in_stock: stock > 0 }
   })
 
 const toManaged = (p: MockProduct) => ({
@@ -205,6 +212,13 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   if (!db().categories.some(c => c.id === categoryId)) errors.category_id = ['not_an_option']
   if (!field(body, 'price').trim()) errors.price = ['required']
   else if (!Number.isFinite(price) || price <= 0) errors.price = ['invalid']
+  // Optional: empty = contractors pay the general price. Never above it.
+  const contractorRaw = field(body, 'contractor_price').trim()
+  const contractorPrice = contractorRaw ? Number(contractorRaw) : null
+  if (contractorPrice !== null) {
+    if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) errors.contractor_price = ['invalid']
+    else if (Number.isFinite(price) && contractorPrice > price) errors.contractor_price = ['above_price']
+  }
   for (const row of stock) {
     const bad = (n: unknown) => n !== undefined && (!Number.isInteger(n) || (n as number) < 0)
     if (!db().branches.some(b => b.id === row.branch_id) || bad(row.quantity) || bad(row.low_stock_at)) errors.stock = ['invalid']
@@ -214,7 +228,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, is_active: isActive },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -431,6 +445,7 @@ const toCustomer = (customer: MockUser, user: MockUser): CustomerSummary => {
     email: customer.email,
     tel: customer.tel,
     is_active: customer.is_active,
+    price_tier: customer.price_tier,
     created_at: customer.created_at,
     orders: orders.length,
     open_orders: orders.filter(o => !TERMINAL_ORDER_STATUSES.includes(o.status)).length,
@@ -544,7 +559,7 @@ const routes: [string, RegExp, Handler][] = [
     const user: MockUser = {
       id: Math.max(...db().users.map(u => u.id)) + 1,
       first_name: values.first_name!, last_name: values.last_name!, tel: values.tel!.replace(/\D/g, ''), email: values.email!, password: values.password!,
-      role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, created_at: new Date().toISOString(),
+      role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: new Date().toISOString(),
     }
     db().users.push(user)
     save()
@@ -599,7 +614,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!shopBranch || (!shopBranch.is_active && !isStaffRole(user.role))) return fail(404, 'NOT_FOUND', 'Branch not found')
     const search = (req.params.search || '').trim().toLowerCase()
     const categoryId = Number(req.params.category_id) || null
-    const items = productsForBranch(branchId)
+    const items = productsForBranch(branchId, user.price_tier)
       .filter(p => !categoryId || p.category_id === categoryId)
       .filter(p => !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search))
     return paged(items, { ...req.params, per_page: req.params.per_page || '200' })
@@ -657,7 +672,8 @@ const routes: [string, RegExp, Handler][] = [
     const slipCode = slipError(slip)
     if (slipCode) errors.slip = [slipCode]
 
-    const catalog = productsForBranch(branch.id)
+    // Priced on the server from the customer's own price tier.
+    const catalog = productsForBranch(branch.id, user.price_tier)
     const items: OrderItem[] = []
     for (const line of lines) {
       const product = catalog.find(p => p.id === line.product_id)
@@ -682,6 +698,7 @@ const routes: [string, RegExp, Handler][] = [
       branch_id: branch.id,
       branch_name: branch.name,
       customer_id: user.id,
+      price_tier: user.price_tier,
       contact_name: field(req.body, 'contact_name').trim(),
       contact_tel: field(req.body, 'contact_tel').replace(/\D/g, ''),
       fulfillment,
@@ -706,6 +723,48 @@ const routes: [string, RegExp, Handler][] = [
     for (const item of items) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
     save()
     return ok(order, 201)
+  })],
+  // Staff: fix an order's details. Items, prices and fulfillment stay as paid.
+  ['PUT', /^\/orders\/(\d+)$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const order = findOrderFor(Number(m[1]), user)
+    if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
+    if (!staffCanEditOrder(order.status)) return fail(409, 'INVALID_STATUS', 'A completed or cancelled order can no longer be edited')
+    const branch = db().branches.find(b => b.id === order.branch_id)
+    const contactName = field(req.body, 'contact_name').trim()
+    const contactTel = field(req.body, 'contact_tel').replace(/\D/g, '')
+    const address = field(req.body, 'delivery_address').trim()
+    const preferredDate = field(req.body, 'preferred_date') || null
+    const note = field(req.body, 'note').trim()
+    const errors: Record<string, string[]> = {}
+    if (!contactName) errors.contact_name = ['required']
+    else if (contactName.length > 120) errors.contact_name = ['too_long']
+    if (!contactTel) errors.contact_tel = ['required']
+    else if (contactTel.length < 9 || contactTel.length > 10) errors.contact_tel = ['invalid']
+    if (order.fulfillment === 'delivery' && !address) errors.delivery_address = ['required']
+    else if (address.length > 300) errors.delivery_address = ['too_long']
+    // A date already on the order may stay even if it has passed; a new one can't be past or a closed day.
+    if (preferredDate && preferredDate !== order.preferred_date) {
+      if (!DATE_ONLY.test(preferredDate)) errors.preferred_date = ['invalid']
+      else if (preferredDate < todayDateOnly()) errors.preferred_date = ['past_date']
+      else if (branch && !isOpenOnDate(branch.opening_hours, preferredDate)) errors.preferred_date = ['branch_closed']
+    }
+    if (note.length > 500) errors.note = ['too_long']
+    const taxInvoice = parseTaxInvoice((req.body as Record<string, unknown> | null)?.tax_invoice)
+    Object.assign(errors, taxInvoice.errors)
+    if (Object.keys(errors).length) return validation(errors)
+    Object.assign(order, {
+      contact_name: contactName,
+      contact_tel: contactTel,
+      delivery_address: order.fulfillment === 'delivery' ? address : null,
+      preferred_date: preferredDate,
+      note,
+      tax_invoice: taxInvoice.value,
+      updated_at: new Date().toISOString(),
+    })
+    save()
+    return ok(order)
   })],
   ['POST', /^\/orders\/(\d+)\/slip$/, authed(async (req, m, user) => {
     const order = findOrderFor(Number(m[1]), user)
@@ -946,6 +1005,7 @@ const routes: [string, RegExp, Handler][] = [
     const digits = search.replace(/\D/g, '')
     let items = visibleCustomers(user)
       .filter(c => !req.params.status || req.params.status === 'all' || (req.params.status === 'active') === c.is_active)
+      .filter(c => !req.params.price_tier || req.params.price_tier === 'all' || c.price_tier === req.params.price_tier)
       .filter(c => !search
         || `${c.first_name} ${c.last_name}`.toLowerCase().includes(search)
         || c.email.toLowerCase().includes(search)
@@ -982,14 +1042,50 @@ const routes: [string, RegExp, Handler][] = [
     save()
     return ok(toCustomerDetail(customer, user).note)
   })],
+  // Staff (customers in their scope) + Admin: name, phone, sign-in email.
+  // Past orders keep the contact they were placed with.
+  ['PUT', /^\/customers\/(\d+)$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
+    const raw = (req.body ?? {}) as Record<string, unknown>
+    const text = (v: unknown) => (v == null ? '' : String(v).trim())
+    const values = {
+      first_name: text(raw.first_name),
+      last_name: text(raw.last_name),
+      tel: text(raw.tel).replace(/\D/g, ''),
+      email: text(raw.email).toLowerCase(),
+    }
+    const errors: Record<string, string[]> = {}
+    if (!values.first_name) errors.first_name = ['required']
+    else if (values.first_name.length > 60) errors.first_name = ['too_long']
+    if (!values.last_name) errors.last_name = ['required']
+    else if (values.last_name.length > 60) errors.last_name = ['too_long']
+    if (!values.tel) errors.tel = ['required']
+    else if (values.tel.length < 9 || values.tel.length > 10) errors.tel = ['invalid']
+    if (!values.email) errors.email = ['required']
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = ['invalid']
+    else if (db().users.some(u => u.id !== customer.id && u.email.toLowerCase() === values.email)) errors.email = ['duplicate']
+    if (Object.keys(errors).length) return validation(errors)
+    Object.assign(customer, values)
+    save()
+    return ok(toCustomerDetail(customer, user))
+  })],
   ['PATCH', /^\/customers\/(\d+)$/, authed((req, m, user) => {
     const denied = adminOnly(user)
     if (denied) return denied
     const customer = db().users.find(u => u.id === Number(m[1]) && u.role === 'Customer')
     if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
-    const isActive = (req.body as { is_active?: unknown } | null)?.is_active
-    if (typeof isActive !== 'boolean') return validation({ is_active: ['required'] })
-    customer.is_active = isActive
+    // Either or both: enable/disable the account, switch its price tier.
+    const body = (req.body ?? {}) as { is_active?: unknown, price_tier?: unknown }
+    const errors: Record<string, string[]> = {}
+    if (body.is_active !== undefined && typeof body.is_active !== 'boolean') errors.is_active = ['invalid']
+    if (body.price_tier !== undefined && !['general', 'contractor'].includes(String(body.price_tier))) errors.price_tier = ['not_an_option']
+    if (body.is_active === undefined && body.price_tier === undefined) errors.is_active = ['required']
+    if (Object.keys(errors).length) return validation(errors)
+    if (typeof body.is_active === 'boolean') customer.is_active = body.is_active
+    if (body.price_tier !== undefined) customer.price_tier = body.price_tier as PriceTier
     save()
     return ok(toCustomerDetail(customer, user))
   })],
@@ -1012,7 +1108,7 @@ const routes: [string, RegExp, Handler][] = [
     const password = tempPassword()
     const member: MockUser = {
       id: Math.max(...db().users.map(u => u.id)) + 1, ...values, password,
-      must_change_password: true, created_at: new Date().toISOString(),
+      must_change_password: true, price_tier: 'general', created_at: new Date().toISOString(),
     }
     db().users.push(member)
     save()

@@ -5,6 +5,7 @@ export default {
   descriptionScoped: 'ลูกค้าที่เคยสั่งซื้อที่สาขาของคุณ',
   searchPlaceholder: 'ค้นหาชื่อ อีเมล หรือเบอร์โทร',
   allStatuses: 'ทุกบัญชี',
+  allTiers: 'ทุกกลุ่มราคา',
   status: {
     active: 'ใช้งาน',
     inactive: 'ระงับแล้ว',
@@ -18,6 +19,7 @@ export default {
     first_name: 'ชื่อ',
   },
   columns: {
+    tier: 'ราคา',
     name: 'ลูกค้า',
     contact: 'ติดต่อ',
     orders: 'คำสั่งซื้อ',
@@ -30,6 +32,20 @@ export default {
   never: 'ยังไม่เคยสั่งซื้อ',
   emptyTitle: 'ไม่พบลูกค้า',
   emptyDescription: 'ลูกค้าจะแสดงที่นี่เมื่อสมัครสมาชิกหรือสั่งซื้อ',
+  // พนักงาน: แก้ไขข้อมูลลูกค้า
+  edit: {
+    open: 'แก้ไข',
+    title: 'แก้ไขข้อมูลลูกค้า',
+    description: 'คำสั่งซื้อเดิมยังใช้ข้อมูลผู้ติดต่อตามที่สั่งไว้',
+    firstName: 'ชื่อ',
+    lastName: 'นามสกุล',
+    tel: 'เบอร์โทร',
+    email: 'อีเมล',
+    emailHint: 'ลูกค้าต้องใช้อีเมลใหม่ในการเข้าสู่ระบบตั้งแต่นี้',
+    cancel: 'ยกเลิก',
+    save: 'บันทึก',
+    saved: 'แก้ไขข้อมูลคุณ{name}สำเร็จ',
+  },
   detail: {
     pageTitle: 'ลูกค้า',
     notFound: 'ไม่พบลูกค้ารายนี้ หรือลูกค้ายังไม่เคยสั่งซื้อที่สาขาของคุณ',
@@ -68,6 +84,11 @@ export default {
       saved: 'บันทึกโน้ตแล้ว',
       removed: 'ลบโน้ตแล้ว',
       editedBy: '{name} · {time}',
+    },
+    tier: {
+      label: 'กลุ่มราคา',
+      hint: 'ผู้รับเหมาจ่ายราคาผู้รับเหมาของสินค้า (ถ้ามี) มีผลกับคำสั่งซื้อใหม่',
+      saved: 'คุณ{name}ได้{tier}แล้ว',
     },
     account: {
       heading: 'บัญชี',

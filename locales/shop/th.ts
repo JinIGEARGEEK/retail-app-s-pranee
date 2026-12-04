@@ -4,6 +4,8 @@ export default {
   greeting: 'สวัสดี {name}',
   greetingFallback: 'สวัสดี',
   subheading: 'วันนี้ต้องการสินค้าอะไรดี',
+  contractorBanner: 'คุณได้รับราคาผู้รับเหมา',
+  generalPrice: 'ราคาทั่วไป {price}',
   changeBranch: 'เปลี่ยนสาขา',
   searchPlaceholder: 'ค้นหาด้วยชื่อสินค้าหรือรหัสสินค้า',
   scrollCategoriesLeft: 'เลื่อนหมวดหมู่ไปทางซ้าย',

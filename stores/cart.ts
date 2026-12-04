@@ -34,6 +34,9 @@ export const useCartStore = defineStore('cart', {
   getters: {
     count: (state): number => state.lines.reduce((sum, line) => sum + line.quantity, 0),
     total: (state): number => roundSatang(state.lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0)),
+    // Contractor accounts: how much less than general prices this cart costs.
+    savings: (state): number => roundSatang(state.lines.reduce((sum, line) =>
+      sum + Math.max(0, (line.product.general_price ?? line.product.price) - line.product.price) * line.quantity, 0)),
     isEmpty: (state): boolean => state.lines.length === 0,
     quantityOf: state => (productId: number): number => state.lines.find(line => line.product.id === productId)?.quantity ?? 0,
   },

@@ -45,6 +45,9 @@ export const statusRequiresNote = (status: OrderStatus) => status === 'payment_r
 export const customerCanCancel = (status: OrderStatus) => status === 'pending_review' || status === 'payment_rejected'
 export const customerCanReuploadSlip = (status: OrderStatus) => status === 'payment_rejected'
 
+// Staff may fix an order's details (PUT /orders/:id) until it is finished.
+export const staffCanEditOrder = (status: OrderStatus) => !TERMINAL_ORDER_STATUSES.includes(status)
+
 // Paid and accepted: the store can issue a receipt / tax invoice.
 export const orderHasReceipt = (status: OrderStatus) =>
   ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(status)
