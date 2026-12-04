@@ -8,27 +8,38 @@
       <ButtonPrimary v-if="!isStaff" icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
     </div>
 
-    <!-- Staff: what's waiting at each step; a chip filters the list. -->
-    <div v-if="isStaff" class="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" data-cy="orders-status-chips">
-      <button
-        v-for="status in WORK_STATUSES"
-        :key="status"
-        type="button"
-        class="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-sm ring transition-colors"
-        :class="statusFilter === status ? 'bg-(--color-primary) text-white ring-(--color-primary)' : 'bg-white text-(--color-black) ring-(--color-light-gray-2) hover:ring-(--color-primary)'"
-        :aria-pressed="statusFilter === status"
-        :data-cy="`orders-chip-${status}`"
-        @click="statusFilter = statusFilter === status ? 'all' : status"
-      >
-        {{ orderStatusLabel(status) }}
-        <span
-          class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none tabular-nums"
-          :class="statusFilter === status ? 'bg-white/20 text-white' : (status === 'pending_review' && counts[status] ? 'bg-(--color-brand-orange) text-white' : 'bg-(--color-light-gray-1) text-(--color-dark-gray)')"
-        >{{ counts[status] ?? 0 }}</span>
-      </button>
-    </div>
-
     <UCard class="mb-4" :ui="GLASS_PANEL_UI">
+      <!-- Staff: what's waiting at each step; a pill filters the list (replaces the status dropdown). -->
+      <div
+        v-if="isStaff"
+        class="-mx-3 mb-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-3 scrollbar-hide sm:-mx-4 sm:px-4 lg:flex-wrap border-b border-(--color-light-gray-2)/60"
+        role="group"
+        :aria-label="t('orders.index.columns.status')"
+        data-cy="orders-status-chips"
+      >
+        <template v-for="(chip, i) in statusChips" :key="chip.value">
+          <span v-if="chip.value === 'completed' && i > 0" class="mx-1 h-5 w-px shrink-0 bg-(--color-light-gray-2)" aria-hidden="true" />
+          <button
+            type="button"
+            class="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
+            :class="statusFilter === chip.value
+              ? 'border-(--color-primary) bg-(--color-primary) font-medium text-white shadow-sm'
+              : 'border-(--color-light-gray-2) bg-white text-(--color-dark-gray) hover:border-(--color-primary)/50 hover:bg-(--color-primary-bg) hover:text-(--color-primary)'"
+            :aria-pressed="statusFilter === chip.value"
+            :data-cy="`orders-chip-${chip.value}`"
+            @click="statusFilter = chip.value"
+          >
+            <span>{{ chip.label }}</span>
+            <span
+              class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-medium tabular-nums"
+              :class="statusFilter === chip.value
+                ? 'bg-white text-(--color-primary)'
+                : chip.urgent ? 'bg-(--color-brand-orange) text-white' : 'bg-(--color-light-gray-1) text-(--color-gray)'"
+            >{{ chip.count }}</span>
+          </button>
+        </template>
+      </div>
+
       <div class="flex flex-col gap-3 sm:flex-row">
         <InputText
           v-model="search"
@@ -38,7 +49,7 @@
           type="search"
           data-cy="orders-search"
         />
-        <InputSelect v-model="statusFilter" class="sm:w-56" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
+        <InputSelect v-if="!isStaff" v-model="statusFilter" class="sm:w-56" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
         <InputSelect v-if="isStaff" v-model="branchFilter" class="sm:w-56" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
       </div>
     </UCard>
@@ -72,7 +83,7 @@
 import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import { GLASS_PANEL_UI } from '~/constants/ui'
-import { orderStatusLabel } from '~/composables/utils/useOrderStatus'
+import { ORDER_STATUSES, orderStatusLabel } from '~/composables/utils/useOrderStatus'
 
 // Step 4 (tracking): the customer's own orders, or every order for Staff.
 const { t } = useI18n()
@@ -87,8 +98,21 @@ const { isStaff } = storeToRefs(userStore)
 const alertsStore = useAlertsStore()
 const counts = computed(() => alertsStore.orderCounts)
 
-// The steps that still need someone to act.
-const WORK_STATUSES: OrderStatus[] = ['pending_review', 'payment_rejected', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery']
+// Staff status pills: "All", then every status in lifecycle order (the
+// finished ones — completed/cancelled — sit after a divider). Only a slip
+// waiting for review is flagged as needing attention.
+const statusChips = computed(() => {
+  const all = ORDER_STATUSES.reduce((sum, s) => sum + (counts.value[s] ?? 0), 0)
+  return [
+    { value: 'all', label: t('orders.index.allStatuses'), count: all, urgent: false },
+    ...ORDER_STATUSES.map(s => ({
+      value: s as string,
+      label: orderStatusLabel(s),
+      count: counts.value[s] ?? 0,
+      urgent: s === 'pending_review' && (counts.value[s] ?? 0) > 0,
+    })),
+  ]
+})
 const ordersStore = useOrdersStore()
 const branchStore = useBranchStore()
 

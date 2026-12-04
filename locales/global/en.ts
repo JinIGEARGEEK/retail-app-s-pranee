@@ -16,6 +16,7 @@ const lang = {
   backToList: 'Back to list',
   back: 'Back',
   retry: 'Retry',
+  loadMore: 'Load more',
   // Accessible name of an info-icon button that opens an explanatory tooltip.
   infoAbout: 'About {name}',
   // Shared default for <AccessGate> — pages/crm/reports/*.vue pass their own

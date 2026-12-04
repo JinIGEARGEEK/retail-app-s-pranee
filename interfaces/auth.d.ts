@@ -54,3 +54,32 @@ interface StaffCreated {
   staff: StaffMember
   temporary_password: string
 }
+
+// Staff → customers. Figures cover only the orders the viewer can see
+// (Staff: their branches; Admin: all). total_spent counts paid orders.
+interface CustomerSummary {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+  tel: string
+  is_active: boolean
+  created_at: string
+  orders: number
+  // Orders not yet completed or cancelled.
+  open_orders: number
+  total_spent: number
+  last_order_at: string | null
+}
+
+interface CustomerDetail extends CustomerSummary {
+  average_order: number
+  cancelled_orders: number
+  favourite_branch: string | null
+  // % of orders delivered (vs picked up).
+  delivery_share: number
+  // Recent distinct delivery addresses, newest first.
+  addresses: string[]
+  // Staff-only pinned note, never shown to the customer.
+  note: OrderInternalNote | null
+}

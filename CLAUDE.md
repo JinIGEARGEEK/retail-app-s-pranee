@@ -34,6 +34,7 @@ pages/
 ├── checkout/success.vue    #    Order placed → track / order more
 ├── items/index.vue, new.vue, [id].vue   # Staff: items, prices, per-branch stock
 ├── branches/index.vue, new.vue, [id].vue   # Staff: branches, weekly hours, payment account, open/closed
+├── customers/index.vue, [id].vue   # Staff: customers, their figures, orders and a team note; Admin disables accounts
 ├── orders/index.vue, [id]/index.vue   # 4. Tracking (Customer) / order management (Staff)
 ├── orders/[id]/receipt.vue  #    Printable receipt / tax invoice (confirmed onward)
 └── staff/index.vue          # Admin: staff accounts (role, branches, one-time password)
@@ -47,7 +48,7 @@ components/
 ├── Order/                  # StatusTracker, StatusBadge, ItemsList, PaymentAccount, PromptPayQr, SlipUpload, SlipView, InternalPanel
 └── Auth/ Button/ Container/ Input/ Table/ …   # shared building blocks (from Sales System)
 stores/                     # user, branch (selected branch, persisted), catalog, cart (persisted), orders, items (staff),
-                            # alerts (nav badges / bell, polled by the layout), staff (admin), reports (dashboard)
+                            # alerts (nav badges / bell, polled by the layout), staff (admin), reports (dashboard), customers (staff)
 composables/utils/          # useOrderStatus (status rules/labels/colours), useDeliveryFee, promptpay, useReorder,
                             # useOpeningHours, useShipment, useSlipFile, useAPI, useNotify,
                             # useFormatter, useDateOnly, useServerListPage, useQuerySynced*, …
@@ -72,6 +73,7 @@ locales/                    # en.ts / th.ts + global, layout, branches, shop, ca
 - **Dashboard** (`/reports/sales`, Admin): sales = paid orders (confirmed onward, not cancelled) by the day placed, VAT and delivery included; compares with the same number of days before. Charts are plain HTML bars in brand blue (single series, no legend), each bar with a tooltip and a table view.
 - **Slip files**: `useSlipFile.ts` (JPG/PNG/WEBP ≤ 5 MB) must match the API. POST `/orders` and `/orders/:id/slip` are multipart (`ordersStore.create` / `uploadSlip`).
 - Order detail polls every 20 s while the order isn't completed/cancelled. Customers can *order again* (`useReorder`: today's prices, capped to stock, unavailable items skipped).
+- **Customers** (`/customers`, Staff + Admin): Staff see only customers who ordered at their branches, and every figure (`orders`, `open_orders`, `total_spent` = paid orders only, `last_order_at`) counts only the orders the viewer can see; Admin sees every customer account. The customer page lists their orders via `GET /orders?customer_id=`, has a staff-only pinned note (`Customer/NotePanel.vue`, `PUT /customers/:id/note`, empty removes it), and Admin can disable the account (`PATCH /customers/:id`), which also ends the customer's open sessions. Staff order pages link the contact name to the customer.
 - **Staff order page**: one action row (`staff-status-panel`) — the normal next step is one click; reject/cancel ask for a reason; *out for delivery* asks how it ships (`useShipment.ts`: store vehicle, or carrier + tracking number → `order.shipment`, visible to the customer). The **Team** panel (`Order/InternalPanel.vue`) holds a pinned internal note and team comments from `/orders/:id/internal` — staff-only data that is never part of `Order`.
 
 ## Key Conventions

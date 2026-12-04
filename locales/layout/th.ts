@@ -12,6 +12,7 @@ export default {
     branches: 'จัดการสาขา',
     staff: 'บัญชีพนักงาน',
     dashboard: 'แดชบอร์ด',
+    customers: 'ลูกค้า',
   },
   badges: {
     pendingReview: 'รอตรวจสลิป {count} รายการ',

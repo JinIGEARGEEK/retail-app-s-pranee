@@ -16,6 +16,8 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 | POST | `/auth/login` | `{ email, password }` → `AuthResponse { access_token, user }` (`user.branch_ids`); 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_DISABLED` when `is_active` is false |
 | POST | `/auth/register` | `RegisterPayload` → 201 `AuthResponse` (role Customer); 422 `email: duplicate` |
 | GET | `/auth/me` | → `User` |
+
+A disabled account's existing tokens stop working (401) as soon as it is disabled.
 | POST | `/auth/logout` | → 204 |
 | POST | `/auth/change-password` | `{ current_password, new_password, confirm_password }` → `User & { access_token }`; clears `must_change_password` |
 
@@ -27,6 +29,16 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 | POST | `/staff` | `StaffSavePayload { first_name, last_name, email (unique), tel, role: Staff\|Admin, branch_ids (required for Staff, ignored for Admin), is_active }` → 201 `StaffCreated { staff, temporary_password }`; the account has `must_change_password: true` |
 | PUT | `/staff/:id` | Same body. 422 `is_active: self` (turning off your own account), `role: last_admin` (no active Admin would be left) |
 | POST | `/staff/:id/reset-password` | → `StaffCreated` with a new temporary password; `must_change_password: true` |
+
+## Customers (Staff; enabling/disabling Admin only)
+Staff see customers who have ordered at their branches; Admin sees every customer account. Figures count only the orders the viewer can see; `total_spent` counts paid orders (confirmed onwards).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/customers` | Paged `CustomerSummary[] { id, first_name, last_name, email, tel, is_active, created_at, orders, open_orders, total_spent, last_order_at }`. `search` (name, email, or ≥ 3 phone digits), `status` (`active`\|`inactive`), `sort` (`-last_order_at` default, `total_spent`, `orders`, `created_at`, `first_name`; never-ordered last); 422 `sort: not_an_option` |
+| GET | `/customers/:id` | `CustomerDetail` = summary + `average_order`, `cancelled_orders`, `favourite_branch`, `delivery_share` (%), `addresses` (up to 3 recent delivery addresses), `note` (`OrderInternalNote \| null`, staff-only). 404 outside the viewer's scope |
+| PUT | `/customers/:id/note` | `{ body }` (≤ 1000) → the note, or `null` when `body` is empty (removes it); 422 `body: too_long` |
+| PATCH | `/customers/:id` | Admin. `{ is_active: boolean }` → `CustomerDetail`; 422 `is_active: required`. Disabling blocks sign-in (403 `ACCOUNT_DISABLED`) and ends open sessions |
 
 ## Catalog
 | Method | Path | Notes |
@@ -54,7 +66,7 @@ Every stock change (orders, cancellations, receipts, counts, item form) writes a
 ## Orders
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/orders` | both | Customer: own only. `status`, `branch_id`, `search` (number / contact name), `sort` (`-created_at` default, `total`) |
+| GET | `/orders` | both | Customer: own only. `status`, `branch_id`, `customer_id` (Staff), `search` (number / contact name), `sort` (`-created_at` default, `total`) |
 | GET | `/orders/summary` | Staff | `OrderStatusCounts` — orders per status in the user's branches (status chips, nav badge) |
 | GET | `/orders/:id` | both | 404 if not the customer's, or outside a Staff member's branches |
 | POST | `/orders` | Customer | **multipart/form-data**: `branch_id`, `contact_name`, `contact_tel`, `fulfillment` (`pickup`\|`delivery`), `delivery_address` (required for delivery), `preferred_date` (≥ today, on a day the branch is open — else `branch_closed`), `note`, `items` (JSON `[{product_id, quantity}]`), `tax_invoice` (optional JSON `{ name, tax_id (13 digits), branch_label (default สำนักงานใหญ่), address }`, errors `tax_invoice.tax_id` …), `slip` (file, JPG/PNG/WEBP ≤ 5 MB). Server prices items from the branch catalog and sets `subtotal`, `delivery_fee` (branch `delivery.fee`, 0 for pickup or from `free_over`) and `total = subtotal + delivery_fee`; 422 `fulfillment: delivery_unavailable` (branch doesn't deliver), `branch_id: closed` (branch not taking orders), `items: out_of_stock` / `insufficient_stock` (more than the branch has). Placing the order deducts the stock; cancelling (by the customer or Staff) returns it. → 201 `Order` in `pending_review` |

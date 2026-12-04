@@ -9,6 +9,7 @@ import account from './account/en'
 import items from './items/en'
 import staff from './staff/en'
 import dashboard from './dashboard/en'
+import customers from './customers/en'
 
 // One folder per area, mirroring pages/ — t('checkout.slip.label') etc.
 export default {
@@ -23,4 +24,5 @@ export default {
   items,
   staff,
   dashboard,
+  customers,
 }

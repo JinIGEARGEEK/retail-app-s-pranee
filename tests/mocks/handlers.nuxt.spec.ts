@@ -453,4 +453,73 @@ describe('mock API', () => {
       expect(fields(await report({ from: '2020-01-01', to: '2026-12-01' })).to).toEqual(['too_long'])
     })
   })
+  describe('customers', () => {
+    const BRANCH_STAFF = 'mock-token-3' // Staff at branch 1 only
+    const list = (params: Record<string, string> = {}, token = STAFF) => call('GET', '/customers', null, token, params)
+
+    it('is for staff only', async () => {
+      expect((await list({}, CUSTOMER)).status).toBe(403)
+      expect((await call('GET', '/customers/1', null, CUSTOMER)).status).toBe(403)
+    })
+
+    it('lists customers with their figures, latest order first, and searches by name, email or phone', async () => {
+      const all = data<CustomerSummary[]>(await list())
+      expect(all.length).toBeGreaterThanOrEqual(4)
+      expect(all.every(c => !['Staff', 'Admin'].includes((c as unknown as { role?: string }).role ?? ''))).toBe(true)
+      const dates = all.map(c => c.last_order_at ?? '')
+      expect(dates.filter(Boolean)).toEqual([...dates.filter(Boolean)].sort().reverse())
+      const demo = all.find(c => c.id === 1)!
+      expect(demo.orders).toBeGreaterThan(0)
+      expect(demo.open_orders).toBeGreaterThan(0)
+      expect(demo.total_spent).toBeGreaterThan(0)
+      expect(data<CustomerSummary[]>(await list({ search: 'wipa@' })).map(c => c.id)).toEqual([10])
+      expect(data<CustomerSummary[]>(await list({ search: '089-876' })).map(c => c.id)).toEqual([10])
+      const bySpend = data<CustomerSummary[]>(await list({ sort: '-total_spent' })).map(c => c.total_spent)
+      expect(bySpend).toEqual([...bySpend].sort((a, b) => b - a))
+      expect(fields(await list({ sort: 'password' })).sort).toEqual(['not_an_option'])
+    })
+
+    it('counts only paid orders as spent', async () => {
+      const detail = data<CustomerDetail>(await call('GET', '/customers/1', null, STAFF))
+      const orders = data<Order[]>(await call('GET', '/orders', null, STAFF, { customer_id: '1', per_page: '200' }))
+      const paid = orders.filter(o => ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(o.status))
+      expect(detail.orders).toBe(orders.length)
+      expect(detail.total_spent).toBeCloseTo(paid.reduce((t, o) => t + o.total, 0), 2)
+      expect(detail.note?.body).toContain('ลูกค้าประจำ')
+    })
+
+    it('scopes branch staff to customers and orders at their branches', async () => {
+      const admin = data<CustomerDetail>(await call('GET', '/customers/1', null, STAFF))
+      const scoped = data<CustomerDetail>(await call('GET', '/customers/1', null, BRANCH_STAFF))
+      const branch1 = data<Order[]>(await call('GET', '/orders', null, STAFF, { customer_id: '1', branch_id: '1', per_page: '200' }))
+      expect(scoped.orders).toBe(branch1.length)
+      expect(scoped.orders).toBeLessThanOrEqual(admin.orders)
+      // A customer who never ordered is the Admin's to see, not branch staff's.
+      const fresh = data<AuthResponse>(await call('POST', '/auth/register', { first_name: 'New', last_name: 'Person', email: 'new@example.com', tel: '0899999999', password: 'demo1234', password_confirmation: 'demo1234' }, null))
+      const id = fresh.user.id
+      expect((await call('GET', `/customers/${id}`, null, STAFF)).status).toBe(200)
+      expect((await call('GET', `/customers/${id}`, null, BRANCH_STAFF)).status).toBe(404)
+      expect(data<CustomerSummary[]>(await list({ sort: '-last_order_at' })).at(-1)!.last_order_at).toBeNull()
+    })
+
+    it('keeps a team note; saving it empty removes it', async () => {
+      const saved = data<OrderInternalNote>(await call('PUT', '/customers/10/note', { body: '  Prefers mornings  ' }, BRANCH_STAFF))
+      expect(saved.body).toBe('Prefers mornings')
+      expect(saved.updated_by_name).toBeTruthy()
+      expect(fields(await call('PUT', '/customers/10/note', { body: 'x'.repeat(1001) }, STAFF)).body).toEqual(['too_long'])
+      expect(data(await call('PUT', '/customers/10/note', { body: '' }, STAFF))).toBeNull()
+      expect(data<CustomerDetail>(await call('GET', '/customers/10', null, STAFF)).note).toBeNull()
+    })
+
+    it('lets only an admin disable an account, which signs the customer out', async () => {
+      expect((await call('PATCH', '/customers/1', { is_active: false }, BRANCH_STAFF)).status).toBe(403)
+      expect(fields(await call('PATCH', '/customers/1', {}, STAFF)).is_active).toEqual(['required'])
+      expect(data<CustomerDetail>(await call('PATCH', '/customers/1', { is_active: false }, STAFF)).is_active).toBe(false)
+      expect((await call('GET', '/orders', null, CUSTOMER)).status).toBe(401)
+      expect((await call('POST', '/auth/login', { email: 'customer@spranee.demo', password: 'demo1234' }, null)).status).toBe(403)
+      expect(data<CustomerSummary[]>(await list({ status: 'inactive' })).map(c => c.id)).toEqual([1])
+      await call('PATCH', '/customers/1', { is_active: true }, STAFF)
+      expect((await call('GET', '/orders', null, CUSTOMER)).status).toBe(200)
+    })
+  })
 })

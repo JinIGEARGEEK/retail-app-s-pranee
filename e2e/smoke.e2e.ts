@@ -387,3 +387,43 @@ test('the admin dashboard shows sales by period and branch', async ({ page }) =>
   await page.goto('/dashboard')
   await expect(page).toHaveURL(/\/orders$/)
 })
+
+test('staff look up a customer, keep a team note, and an admin can disable the account', async ({ page }) => {
+  await login(page, 'bpl@spranee.demo')
+  await page.getByTestId('nav-customers').click()
+  await expect(page).toHaveURL(/\/customers/)
+  await page.locator('input[data-cy="customers-search"]').fill('wipa')
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'สมชาย ใจดี' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'วิภา ศรีสุข' }).first().click()
+  await expect(page).toHaveURL(/\/customers\/10$/)
+  await expect(page.getByTestId('customer-tile-orders')).toBeVisible()
+  // Branch staff only see orders placed at their branch.
+  await expect(page.getByTestId('customer-orders')).not.toContainText('หนองนกเขียน')
+  await expect(page.getByTestId('customer-disable')).toHaveCount(0)
+
+  await page.getByTestId('customer-note-add').click()
+  await page.getByTestId('customer-note-input').fill('Prefers morning delivery')
+  await page.getByTestId('customer-note-save').click()
+  await expect(page.getByTestId('customer-note-body')).toHaveText('Prefers morning delivery')
+
+  // An order links back to its customer.
+  await page.getByTestId('customer-orders').locator('a').first().click()
+  await page.getByTestId('order-customer-link').click()
+  await expect(page).toHaveURL(/\/customers\/10$/)
+  await expect(page.getByTestId('customer-note-body')).toHaveText('Prefers morning delivery')
+
+  // Admin disables the account: the customer can no longer sign in.
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto('/customers/1')
+  await page.getByTestId('customer-disable').click()
+  await page.getByTestId('confirm-delete-confirm').click()
+  await expect(page.getByTestId('customer-disabled')).toBeVisible()
+  await logout(page)
+  await page.goto('/login')
+  await page.getByLabel('Email', { exact: true }).fill(CUSTOMER_EMAIL)
+  await page.getByLabel('Password', { exact: true }).fill('demo1234')
+  await page.getByTestId('login-submit').click()
+  await expect(page).toHaveURL(/\/login/)
+})

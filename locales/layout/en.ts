@@ -12,6 +12,7 @@ export default {
     branches: 'Branches',
     staff: 'Staff accounts',
     dashboard: 'Dashboard',
+    customers: 'Customers',
   },
   badges: {
     pendingReview: '{count} orders waiting for payment check',

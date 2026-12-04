@@ -304,7 +304,10 @@
                 </div>
                 <div>
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.contact') }}</dt>
-                  <dd>{{ order.contact_name }} · <a :href="`tel:${order.contact_tel}`" class="text-(--color-primary)">{{ phoneFormat(order.contact_tel) }}</a></dd>
+                  <dd>
+                    <NuxtLink v-if="isStaff" :to="`/customers/${order.customer_id}`" class="text-(--color-primary) hover:underline" data-cy="order-customer-link">{{ order.contact_name }}</NuxtLink>
+                    <template v-else>{{ order.contact_name }}</template>
+                    · <a :href="`tel:${order.contact_tel}`" class="text-(--color-primary)">{{ phoneFormat(order.contact_tel) }}</a></dd>
                 </div>
                 <div v-if="order.tax_invoice" data-cy="order-tax-invoice">
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.taxInvoice') }}</dt>

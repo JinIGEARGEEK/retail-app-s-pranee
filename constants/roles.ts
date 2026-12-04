@@ -14,4 +14,4 @@ export const CUSTOMER_ONLY_PATHS = ['/', '/shop', '/checkout', '/checkout/succes
 
 // Back-office areas (prefix match). A customer landing on one is sent to the
 // shop. Admin-only pages say so with definePageMeta({ adminOnly: true }).
-export const STAFF_ONLY_PREFIXES = ['/dashboard', '/items', '/branches', '/staff']
+export const STAFF_ONLY_PREFIXES = ['/dashboard', '/items', '/customers', '/branches', '/staff']

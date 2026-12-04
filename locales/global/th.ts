@@ -17,6 +17,7 @@ export default {
   back: 'ย้อนกลับ',
   infoAbout: 'เกี่ยวกับ{name}',
   retry: 'ลองอีกครั้ง',
+  loadMore: 'โหลดเพิ่ม',
   noAccessTitle: 'จำกัดการเข้าถึง',
   noAccess: 'คุณไม่มีสิทธิ์เข้าถึงหน้านี้',
   updated: {

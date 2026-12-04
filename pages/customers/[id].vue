@@ -1,0 +1,243 @@
+<template>
+  <div>
+    <PageHeader :title="t('customers.detail.pageTitle')" @back="navigateTo('/customers')">
+      <template v-if="customer && !customer.is_active" #actions>
+        <UBadge color="neutral" variant="outline" data-cy="customer-disabled-badge">{{ t('customers.status.inactive') }}</UBadge>
+      </template>
+    </PageHeader>
+
+    <DetailSkeleton v-if="loading" />
+    <NotFoundState v-else-if="!customer" :message="t('customers.detail.notFound')" back-to="/customers" />
+
+    <div v-else class="flex flex-col gap-4" data-cy="customer-detail">
+      <UAlert
+        v-if="!customer.is_active"
+        color="neutral"
+        variant="subtle"
+        icon="material-symbols:block"
+        :title="t('customers.detail.disabled')"
+        :description="t('customers.detail.disabledHint')"
+        data-cy="customer-disabled"
+      />
+
+      <!-- Who they are + one-tap contact -->
+      <div class="flex flex-wrap items-center gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border) sm:p-5">
+        <UAvatar :text="nameInitials(customer.first_name, customer.last_name)" size="xl" class="bg-(--color-primary-bg) text-(--color-primary)" />
+        <div class="min-w-0 flex-1 basis-56">
+          <p class="text-lg font-medium" data-cy="customer-name">{{ fullName }}</p>
+          <p class="text-sm text-(--color-dark-gray)">{{ phoneFormat(customer.tel) }} · {{ customer.email }}</p>
+          <p class="text-xs text-(--color-gray)">{{ t('customers.detail.memberSince', { date: dateFormat(customer.created_at) }) }}</p>
+        </div>
+        <div class="flex gap-2">
+          <UButton :to="`tel:${customer.tel}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
+          <UButton :to="`mailto:${customer.email}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <DashboardStatTile
+          :label="t('customers.detail.tiles.orders')"
+          :value="numberFormat(customer.orders)"
+          icon="material-symbols:receipt-long-outline"
+          :hint="ordersHint"
+          data-cy="customer-tile-orders"
+        />
+        <DashboardStatTile :label="t('customers.detail.tiles.spent')" :value="currency(customer.total_spent)" icon="material-symbols:payments-outline" :hint="t('customers.detail.tiles.spentHint')" data-cy="customer-tile-spent" />
+        <DashboardStatTile :label="t('customers.detail.tiles.average')" :value="currency(customer.average_order)" icon="material-symbols:shopping-basket-outline" />
+        <DashboardStatTile
+          :label="t('customers.detail.tiles.lastOrder')"
+          :value="customer.last_order_at ? dateFormat(customer.last_order_at) : '–'"
+          icon="material-symbols:event-outline"
+          :hint="customer.last_order_at ? undefined : t('customers.never')"
+        />
+      </div>
+
+      <div class="grid gap-4 lg:grid-cols-3">
+        <!-- Order history -->
+        <UCard class="lg:col-span-2" :ui="{ body: 'p-0 sm:p-0' }">
+          <template #header>
+            <p class="font-medium">{{ t('customers.detail.orders') }}</p>
+          </template>
+          <div v-if="ordersLoading && !orders.length" class="flex flex-col gap-2 p-4">
+            <USkeleton v-for="n in 3" :key="n" class="h-12 rounded-lg" />
+          </div>
+          <p v-else-if="!orders.length" class="px-4 py-10 text-center text-sm text-(--color-gray)">{{ t('customers.detail.ordersEmpty') }}</p>
+          <ul v-else class="divide-y divide-(--color-light-gray-2)" data-cy="customer-orders">
+            <li v-for="order in orders" :key="order.id">
+              <NuxtLink :to="`/orders/${order.id}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-(--color-light-gray-1)" :data-cy="`customer-order-${order.id}`">
+                <div class="min-w-0 flex-1 basis-40">
+                  <p class="text-sm font-medium text-(--color-primary)">{{ order.number }}</p>
+                  <p class="truncate text-xs text-(--color-gray)">
+                    {{ dateTimeFormat(order.created_at) }} · {{ order.branch_name }} · {{ t(`global.fulfillment.${order.fulfillment}`) }}
+                  </p>
+                </div>
+                <span class="text-sm tabular-nums">{{ currency(order.total) }}</span>
+                <OrderStatusBadge :status="order.status" size="sm" />
+              </NuxtLink>
+            </li>
+          </ul>
+          <div v-if="orders.length < ordersTotal" class="border-t border-(--color-light-gray-2) p-3 text-center">
+            <UButton color="neutral" variant="ghost" class="rounded-lg" :label="t('global.loadMore')" :loading="ordersLoading" data-cy="customer-orders-more" @click="loadOrders(ordersPage + 1)" />
+          </div>
+        </UCard>
+
+        <!-- Phone: the note and profile before the (long) order history. -->
+        <div class="order-first flex flex-col gap-4 lg:order-none">
+          <CustomerNotePanel v-model:note="customer.note" :customer-id="customer.id" />
+
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('customers.detail.profile') }}</p>
+            </template>
+            <dl class="flex flex-col gap-3 text-sm">
+              <div v-if="customer.favourite_branch">
+                <dt class="text-xs text-(--color-gray)">{{ t('customers.detail.favouriteBranch') }}</dt>
+                <dd>{{ customer.favourite_branch }}</dd>
+              </div>
+              <div v-if="customer.orders">
+                <dt class="text-xs text-(--color-gray)">{{ t('customers.detail.delivery') }}</dt>
+                <dd>
+                  {{ t('customers.detail.deliveryShare', { pct: customer.delivery_share }) }}
+                  <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                    <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${customer.delivery_share}%` }" />
+                  </div>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-(--color-gray)">{{ t('customers.detail.addresses') }}</dt>
+                <dd v-if="!customer.addresses.length" class="text-(--color-gray)">{{ t('customers.detail.noAddresses') }}</dd>
+                <dd v-for="address in customer.addresses" v-else :key="address" class="mt-1 flex gap-2 whitespace-pre-line">
+                  <UIcon name="material-symbols:location-on-outline" class="mt-0.5 size-4 shrink-0 text-(--color-gray)" aria-hidden="true" />
+                  {{ address }}
+                </dd>
+              </div>
+            </dl>
+          </UCard>
+
+          <UCard v-if="userStore.isAdmin">
+            <template #header>
+              <p class="font-medium">{{ t('customers.detail.account.heading') }}</p>
+            </template>
+            <UButton
+              v-if="customer.is_active"
+              block
+              color="error"
+              variant="outline"
+              class="rounded-lg"
+              icon="material-symbols:block"
+              :label="t('customers.detail.account.disable')"
+              data-cy="customer-disable"
+              @click="() => { disableOpen = true }"
+            />
+            <UButton
+              v-else
+              block
+              color="primary"
+              variant="outline"
+              class="rounded-lg"
+              icon="material-symbols:check-circle-outline"
+              :label="t('customers.detail.account.enable')"
+              :loading="toggling"
+              data-cy="customer-enable"
+              @click="setActive(true)"
+            />
+          </UCard>
+        </div>
+      </div>
+    </div>
+
+    <ConfirmDeleteModal
+      v-model:open="disableOpen"
+      :title="t('customers.detail.account.disableTitle', { name: customer?.first_name ?? '' })"
+      :body="t('customers.detail.account.disableBody')"
+      :confirm-label="t('customers.detail.account.disable')"
+      @confirm="setActive(false)"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { nameInitials } from '~/composables/utils/useInitials'
+
+// Staff → one customer: contact, how they buy, their orders (only those at
+// the viewer's branches) and a team note. Admin can disable the account.
+const { t } = useI18n()
+const route = useRoute()
+
+const { currency, numberFormat, dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
+const { success } = useNotify()
+const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
+const customersStore = useCustomersStore()
+const ordersStore = useOrdersStore()
+const userStore = useUserStore()
+
+const id = computed(() => Number(route.params.id))
+const customer = ref<CustomerDetail | null>(null)
+const loading = ref(true)
+const fullName = computed(() => (customer.value ? `${customer.value.first_name} ${customer.value.last_name}`.trim() : ''))
+
+useHead({ title: computed(() => fullName.value || t('customers.detail.pageTitle')) })
+
+const ordersHint = computed(() => {
+  const c = customer.value
+  if (!c) return undefined
+  const parts = [
+    c.open_orders ? t('customers.detail.tiles.openHint', { count: c.open_orders }) : '',
+    c.cancelled_orders ? t('customers.detail.tiles.cancelledHint', { count: c.cancelled_orders }) : '',
+  ].filter(Boolean)
+  return parts.join(' · ') || undefined
+})
+
+// ── Orders, newest first, 10 at a time ──
+const orders = ref<Order[]>([])
+const ordersTotal = ref(0)
+const ordersPage = ref(1)
+const ordersLoading = ref(false)
+
+const loadOrders = async (pageNo = 1) => {
+  ordersLoading.value = true
+  try {
+    const { items, total } = await ordersStore.fetchList({ customer_id: id.value, per_page: 10, page: pageNo, sort: '-created_at' })
+    orders.value = pageNo === 1 ? items : [...orders.value, ...items]
+    ordersTotal.value = total
+    ordersPage.value = pageNo
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    ordersLoading.value = false
+  }
+}
+
+const load = async () => {
+  loading.value = true
+  try {
+    customer.value = await customersStore.fetchOne(id.value)
+    loadOrders()
+  } catch (err) {
+    customer.value = null
+    if (getApiErrorStatus(err) !== 404) notifyLoadError(err, load)
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+// ── Admin: disable / enable ──
+const disableOpen = ref(false)
+const toggling = ref(false)
+
+const setActive = async (isActive: boolean) => {
+  if (!customer.value || toggling.value) return
+  toggling.value = true
+  try {
+    customer.value = await customersStore.setActive(customer.value.id, isActive)
+    disableOpen.value = false
+    success(t(isActive ? 'customers.detail.account.enabledDone' : 'customers.detail.account.disabledDone', { name: customer.value.first_name }))
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    toggling.value = false
+  }
+}
+</script>

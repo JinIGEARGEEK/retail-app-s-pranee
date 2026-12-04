@@ -7,7 +7,7 @@ import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/ut
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
-import { orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
+import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip } from '~/composables/utils/useOrderStatus'
 
 export interface MockRequest {
   method: string
@@ -61,7 +61,8 @@ const toUser = (u: MockUser): User => {
 
 const currentUser = (req: MockRequest): MockUser | undefined => {
   const id = Number(req.token?.replace(/^mock-token-/, ''))
-  return db().users.find(u => u.id === id)
+  // A disabled account's open sessions stop working too.
+  return db().users.find(u => u.id === id && u.is_active)
 }
 
 const field = (body: unknown, name: string): string => {
@@ -405,6 +406,53 @@ const daysBetween = (from: string, to: string) =>
   Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000) + 1
 const money = (n: number) => Math.round(n * 100) / 100
 
+// ── Customers (Staff) ──
+// Staff see the customers who have ordered at their branches; Admin sees
+// every customer account. Figures count only the orders this user can see.
+const customerOrders = (customer: MockUser, user: MockUser) =>
+  db().orders.filter(o => o.customer_id === customer.id && canSeeOrder(user, o))
+
+const visibleCustomers = (user: MockUser) => db().users.filter(u =>
+  u.role === 'Customer' && (user.role === 'Admin' || db().orders.some(o => o.customer_id === u.id && canSeeOrder(user, o))))
+
+const toCustomer = (customer: MockUser, user: MockUser): CustomerSummary => {
+  const orders = customerOrders(customer, user)
+  const paid = orders.filter(o => orderHasReceipt(o.status))
+  return {
+    id: customer.id,
+    first_name: customer.first_name,
+    last_name: customer.last_name,
+    email: customer.email,
+    tel: customer.tel,
+    is_active: customer.is_active,
+    created_at: customer.created_at,
+    orders: orders.length,
+    open_orders: orders.filter(o => !TERMINAL_ORDER_STATUSES.includes(o.status)).length,
+    total_spent: money(paid.reduce((t, o) => t + o.total, 0)),
+    last_order_at: orders.reduce<string | null>((latest, o) => (!latest || o.created_at > latest ? o.created_at : latest), null),
+  }
+}
+
+const toCustomerDetail = (customer: MockUser, user: MockUser): CustomerDetail => {
+  const summary = toCustomer(customer, user)
+  const orders = customerOrders(customer, user).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const paid = orders.filter(o => orderHasReceipt(o.status))
+  const note = db().customer_notes.find(n => n.customer_id === customer.id)
+  const branchCounts = new Map<string, number>()
+  for (const o of orders) branchCounts.set(o.branch_name, (branchCounts.get(o.branch_name) ?? 0) + 1)
+  return {
+    ...summary,
+    average_order: paid.length ? money(summary.total_spent / paid.length) : 0,
+    cancelled_orders: orders.filter(o => o.status === 'cancelled').length,
+    favourite_branch: [...branchCounts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    delivery_share: orders.length ? Math.round((orders.filter(o => o.fulfillment === 'delivery').length / orders.length) * 100) : 0,
+    addresses: [...new Set(orders.map(o => o.delivery_address?.trim()).filter((a): a is string => !!a))].slice(0, 3),
+    note: note ? { body: note.body, updated_at: note.updated_at, updated_by_name: note.updated_by_name } : null,
+  }
+}
+
+const CUSTOMER_SORTS = ['last_order_at', 'total_spent', 'orders', 'created_at', 'first_name'] as const
+
 const salesReport = (from: string, to: string, branchId: number | null): SalesReport => {
   const inBranch = db().orders.filter(o => !branchId || o.branch_id === branchId)
   const inRange = (a: string, b: string) => inBranch.filter((o) => {
@@ -557,6 +605,7 @@ const routes: [string, RegExp, Handler][] = [
       .filter(o => canSeeOrder(user, o))
       .filter(o => !req.params.status || o.status === req.params.status)
       .filter(o => !req.params.branch_id || o.branch_id === Number(req.params.branch_id))
+      .filter(o => !req.params.customer_id || o.customer_id === Number(req.params.customer_id))
       .filter(o => !search || o.number.toLowerCase().includes(search) || o.contact_name.toLowerCase().includes(search))
     const sort = req.params.sort || '-created_at'
     const key = sort.replace(/^-/, '') as keyof MockOrder
@@ -877,6 +926,61 @@ const routes: [string, RegExp, Handler][] = [
   })],
 
   // ── Staff accounts (Admin) ───────────────────────────────────────────
+  // ── Customers (Staff; enabling/disabling an account is Admin's) ──
+  ['GET', /^\/customers$/, authed((req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const search = (req.params.search || '').trim().toLowerCase()
+    const digits = search.replace(/\D/g, '')
+    let items = visibleCustomers(user)
+      .filter(c => !req.params.status || req.params.status === 'all' || (req.params.status === 'active') === c.is_active)
+      .filter(c => !search
+        || `${c.first_name} ${c.last_name}`.toLowerCase().includes(search)
+        || c.email.toLowerCase().includes(search)
+        || (digits.length >= 3 && c.tel.includes(digits)))
+      .map(c => toCustomer(c, user))
+    const sort = req.params.sort || '-last_order_at'
+    const key = sort.replace(/^-/, '') as typeof CUSTOMER_SORTS[number]
+    if (!CUSTOMER_SORTS.includes(key)) return validation({ sort: ['not_an_option'] })
+    const dir = sort.startsWith('-') ? -1 : 1
+    // Never-ordered customers sit at the end either way.
+    items = [...items].sort((a, b) => {
+      const x = a[key]
+      const y = b[key]
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+      return (x < y ? -1 : x > y ? 1 : 0) * dir
+    })
+    return paged(items, req.params)
+  })],
+  ['GET', /^\/customers\/(\d+)$/, authed((_req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    return customer ? ok(toCustomerDetail(customer, user)) : fail(404, 'NOT_FOUND', 'Customer not found')
+  })],
+  ['PUT', /^\/customers\/(\d+)\/note$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
+    const body = String((req.body as { body?: unknown } | null)?.body ?? '').trim()
+    if (body.length > 1000) return validation({ body: ['too_long'] })
+    db().customer_notes = db().customer_notes.filter(n => n.customer_id !== customer.id)
+    if (body) db().customer_notes.push({ customer_id: customer.id, body, updated_at: new Date().toISOString(), updated_by_name: staffName(user) })
+    save()
+    return ok(toCustomerDetail(customer, user).note)
+  })],
+  ['PATCH', /^\/customers\/(\d+)$/, authed((req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const customer = db().users.find(u => u.id === Number(m[1]) && u.role === 'Customer')
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
+    const isActive = (req.body as { is_active?: unknown } | null)?.is_active
+    if (typeof isActive !== 'boolean') return validation({ is_active: ['required'] })
+    customer.is_active = isActive
+    save()
+    return ok(toCustomerDetail(customer, user))
+  })],
   ['GET', /^\/staff$/, authed((_req, _m, user) => {
     const denied = adminOnly(user)
     if (denied) return denied

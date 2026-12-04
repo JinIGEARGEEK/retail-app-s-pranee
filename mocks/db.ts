@@ -48,10 +48,12 @@ export interface MockDb {
   stock_movements: StockMovement[]
   // Status updates for customers (in-app; a real backend also sends LINE).
   notifications: (AppNotification & { user_id: number })[]
+  // Staff-only: one pinned note per customer (Staff → customers).
+  customer_notes: (OrderInternalNote & { customer_id: number })[]
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 6
+const VERSION = 7
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -388,6 +390,9 @@ const seed = (): MockDb => {
     order_notes: [
       { order_id: 2, body: 'ลูกค้าประจำ ให้ส่งของที่ประตูหลังบ้าน โทรก่อนถึง 10 นาที', updated_at: daysAgo(1, 10), updated_by_name: 'พนักงาน ส.ปราณี' },
     ],
+    customer_notes: [
+      { customer_id: 1, body: 'ลูกค้าประจำ สั่งงานซ่อมบ้านทุกเดือน ขอใบกำกับภาษีในนามบริษัทบ่อย', updated_at: daysAgo(3, 15), updated_by_name: 'พนักงาน ส.ปราณี' },
+    ],
     order_comments: [
       { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'พนักงาน ส.ปราณี' },
@@ -451,6 +456,7 @@ export const db = (): MockDb => {
     cache.order_comments ??= []
     cache.stock_movements ??= []
     cache.notifications ??= []
+    cache.customer_notes ??= []
     for (const o of cache.orders) o.shipment ??= null
     // Data saved before branches could be closed: they were all open.
     for (const b of cache.branches) {

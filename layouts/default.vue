@@ -227,6 +227,13 @@ const dashboardItem = computed<NavItem>(() => ({
   label: t('layout.nav.dashboard'),
   path: '/dashboard',
 }))
+const customersItem = computed<NavItem>(() => ({
+  key: 'customers',
+  icon: 'material-symbols:group-outline',
+  activeIcon: 'material-symbols:group',
+  label: t('layout.nav.customers'),
+  path: '/customers',
+}))
 const staffItem = computed<NavItem>(() => ({
   key: 'staff',
   icon: 'material-symbols:badge-outline',
@@ -255,10 +262,9 @@ const homeItem = computed<NavItem>(() => ({
 const navItems = computed(() => {
   if (!isStaff.value) return [homeItem.value, ordersItem.value]
   return isAdmin.value
-    ? [dashboardItem.value, ordersItem.value, itemsItem.value, branchesItem.value, staffItem.value]
-    : [ordersItem.value, itemsItem.value]
+    ? [dashboardItem.value, ordersItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
+    : [ordersItem.value, itemsItem.value, customersItem.value]
 })
-// Mobile tab bar: the same plus Profile.
 // Mobile tab bar: at most four sections plus Profile (Admin reaches
 // Branches and Staff accounts from the profile page on a phone).
 const tabItems = computed(() => [...navItems.value.slice(0, 4), profileItem.value])
