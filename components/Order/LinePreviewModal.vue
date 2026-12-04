@@ -3,7 +3,7 @@
     v-model:open="open"
     :title="t('line.preview.title')"
     :description="t('line.preview.description')"
-    :ui="{ content: 'sm:max-w-3xl' }"
+    :ui="{ content: 'sm:max-w-4xl' }"
   >
     <template #body>
       <div class="flex flex-col items-center gap-6 md:flex-row md:items-start" data-cy="line-preview">

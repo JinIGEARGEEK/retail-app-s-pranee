@@ -2,9 +2,9 @@
   <!-- A phone showing the customer's chat with the store's LINE Official
   Account: one Flex Message per status change, newest at the bottom.
   Purely illustrative chrome (status bar, chat header, input bar). -->
-  <figure class="mx-auto w-[320px] shrink-0" :aria-label="t('line.preview.phone')" data-cy="line-chat-preview">
-    <div class="overflow-hidden rounded-[44px] border-[10px] border-[#1C1C1E] bg-[#1C1C1E] shadow-xl">
-      <div class="flex h-[620px] flex-col overflow-hidden rounded-[34px] bg-[#8CA5CC]">
+  <figure class="mx-auto w-full max-w-[380px] shrink-0" :aria-label="t('line.preview.phone')" data-cy="line-chat-preview">
+    <div class="overflow-hidden rounded-[44px] border-[9px] border-[#1C1C1E] bg-[#1C1C1E] shadow-xl">
+      <div class="flex h-[660px] flex-col overflow-hidden rounded-[35px] bg-[#8CA5CC]">
         <!-- Status bar -->
         <div class="relative flex h-9 shrink-0 items-center justify-between bg-white px-6 text-[12px] font-semibold text-black" aria-hidden="true">
           <span>{{ clock }}</span>
@@ -31,15 +31,15 @@
         </div>
 
         <!-- Messages -->
-        <div ref="scroller" class="flex-1 overflow-y-auto px-2.5 py-3" data-cy="line-chat-messages">
+        <div ref="scroller" class="flex-1 overflow-y-auto px-2 py-3" data-cy="line-chat-messages">
           <p class="mx-auto mb-3 w-fit rounded-full bg-black/15 px-3 py-0.5 text-[11px] text-white">{{ dayLabel }}</p>
-          <div v-for="(v, i) in views" :key="i" class="mb-4 flex items-start gap-2">
-            <img src="/favicon.svg" alt="" class="size-8 shrink-0 rounded-full ring-1 ring-white/60">
-            <div class="min-w-0">
-              <p class="mb-1 text-[11px] text-white">{{ t('line.brand', {}, { locale: LINE_LOCALE }) }}</p>
-              <div class="flex items-end gap-1.5">
-                <LineFlexBubble :view="v" />
-                <span class="shrink-0 pb-0.5 text-[10px] text-white/90">{{ thaiTime(v.sentAt) }}</span>
+          <div v-for="(v, i) in views" :key="i" class="mb-4 flex items-start gap-1.5">
+            <img src="/favicon.svg" alt="" class="size-7 shrink-0 rounded-full ring-1 ring-white/60">
+            <div class="min-w-0 flex-1">
+              <p class="mb-1 text-[10px] text-white">{{ t('line.brand', {}, { locale: LINE_LOCALE }) }}</p>
+              <div class="flex items-end gap-1">
+                <LineFlexBubble class="min-w-0 flex-1" :view="v" />
+                <span class="shrink-0 whitespace-nowrap pb-0.5 text-[9px] leading-tight text-white/90">{{ thaiTime(v.sentAt) }}</span>
               </div>
             </div>
           </div>
