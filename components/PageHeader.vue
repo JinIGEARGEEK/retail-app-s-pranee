@@ -17,7 +17,10 @@
       <!-- Badges, status pills, popovers — whatever a caller wants next to the title. -->
       <slot />
     </div>
-    <slot name="actions" />
+    <!-- One group on the right, however many buttons a caller passes. -->
+    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2" data-cy="page-header-actions">
+      <slot name="actions" />
+    </div>
   </div>
 </template>
 
