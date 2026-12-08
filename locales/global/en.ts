@@ -63,6 +63,13 @@ const lang = {
     selectAllRows: 'Select all rows',
     selectRow: 'Select row {n}',
     actions: 'Actions',
+    // Icon buttons in a list's actions column (tooltip + accessible name).
+    rowActions: {
+      view: 'View details',
+      edit: 'Edit',
+      delete: 'Delete',
+      deleted: '{name} deleted',
+    },
     empty: {
       filteredTitle: 'No results match your filters',
       filteredDescription: 'Try a different search, or clear the filters to see everything.',
@@ -87,6 +94,7 @@ const lang = {
   openingHours: {
     closed: 'Closed',
     break: '(break {times})',
+    breakShort: 'Break {times}',
     everyDay: 'Every day',
     openUntil: 'Open now · until {time}',
     breakUntil: 'On a break · back {time}',
@@ -110,6 +118,9 @@ const lang = {
     delivery_unavailable: 'This branch doesn\'t deliver. Choose pickup.',
     self: 'You can\'t turn off your own account.',
     last_admin: 'Keep at least one active admin.',
+    delete_self: 'You can\'t delete your own account.',
+    product_has_orders: 'This item is on past orders, so it can\'t be deleted. Hide it instead.',
+    branch_has_orders: 'This branch has orders, so it can\'t be deleted. Close it instead.',
     not_found: 'Not found.',
     not_an_option: 'Pick one of the listed options.',
     too_long: 'This is too long.',

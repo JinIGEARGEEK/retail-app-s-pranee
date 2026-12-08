@@ -8,28 +8,79 @@
       <ButtonPrimary icon="material-symbols:person-add-outline" :label="t('staff.add')" :loading-auto="false" data-cy="staff-add" @click="openCreate" />
     </div>
 
-    <div v-if="loading" class="flex flex-col gap-2">
-      <USkeleton v-for="n in 3" :key="n" class="h-16 rounded-xl" />
-    </div>
-    <ul v-else class="divide-y divide-(--color-light-gray-2) overflow-hidden rounded-xl bg-white ring ring-(--color-card-border)" data-cy="staff-list">
-      <li v-for="member in members" :key="member.id" class="flex flex-wrap items-center gap-3 px-4 py-3" :class="{ 'opacity-60': !member.is_active }" :data-cy="`staff-row-${member.id}`">
-        <UAvatar :text="nameInitials(member.first_name, member.last_name)" class="bg-(--color-primary-bg) text-(--color-primary)" />
-        <div class="min-w-0 flex-1 basis-48">
-          <p class="flex flex-wrap items-center gap-2">
-            <span class="font-medium">{{ member.first_name }} {{ member.last_name }}</span>
-            <UBadge v-if="member.id === userStore.id" color="neutral" variant="subtle" size="sm">{{ t('staff.you') }}</UBadge>
-            <UBadge v-if="!member.is_active" color="neutral" variant="outline" size="sm">{{ t('staff.inactive') }}</UBadge>
-            <UBadge v-else-if="member.must_change_password" color="warning" variant="subtle" size="sm">{{ t('staff.mustChange') }}</UBadge>
-          </p>
-          <p class="truncate text-xs text-(--color-gray)">{{ member.email }} · {{ phoneFormat(member.tel) }}</p>
+    <!-- Same shape as the other back-office lists: search + role / branch
+    on top (role and branch fold behind "Filters" on phones), account status
+    as quick-filter tiles at the top of the table card. Filtered here: the
+    team is small and already loaded whole. -->
+    <UCard class="mb-4" :ui="FILTER_PANEL_UI">
+      <div class="flex flex-wrap items-center gap-2">
+        <InputText
+          v-model="search"
+          size="lg"
+          class="min-w-0 flex-1 basis-48 md:max-w-sm"
+          :placeholder="t('staff.searchPlaceholder')"
+          name="search"
+          type="search"
+          icon="material-symbols:search"
+          data-cy="staff-search"
+        />
+        <MoreFilters :count="secondaryFilterCount">
+          <InputSelect v-model="roleFilter" size="lg" class="w-full md:w-40" :options="roleFilterOptions" name="role" data-cy="staff-role-filter" />
+          <InputSelect v-model="branchFilter" size="lg" class="w-full md:w-48" :options="branchFilterOptions" name="branch" data-cy="staff-branch-filter" />
+        </MoreFilters>
+        <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
+      </div>
+    </UCard>
+
+    <TableData
+      :row-click="(r) => openEdit(asMember(r))"
+      :columns="columns"
+      :rows="filteredMembers"
+      :per-page="Math.max(filteredMembers.length, 1)"
+      :loading="loading"
+      :empty-title="t('staff.emptyTitle')"
+      :empty-description="t('staff.emptyDescription')"
+      empty-icon="material-symbols:badge-outline"
+      :filtered="hasActiveFilters"
+      data-cy="staff-list"
+      @clear-filters="clearFilters"
+      @edit="(r) => openEdit(asMember(r))"
+      @delete="(r) => requestDelete(asMember(r))"
+    >
+      <template #toolbar>
+        <FilterTiles
+          v-model="statusFilter"
+          class="p-2 sm:p-2.5"
+          :items="statusTiles"
+          :label="t('staff.statusFilter')"
+          cy-prefix="staff-status-tile"
+          data-cy="staff-status-filter"
+        />
+      </template>
+      <!-- Who: name (+ "You"), then email and phone on one line. The row
+      opens the edit dialog; the pencil is its keyboard / screen-reader way. -->
+      <template #cell-name="{ row: r, isMobile }">
+        <div class="flex min-w-0 items-center gap-2.5" :class="{ 'opacity-60': !asMember(r).is_active }" :data-cy="isMobile ? undefined : `staff-row-${asMember(r).id}`">
+          <UAvatar :text="nameInitials(asMember(r).first_name, asMember(r).last_name)" class="shrink-0 bg-(--color-primary-bg) text-(--color-primary)" />
+          <div class="min-w-0">
+            <p class="flex flex-wrap items-center gap-1.5">
+              <span class="font-medium">{{ asMember(r).first_name }} {{ asMember(r).last_name }}</span>
+              <UBadge v-if="asMember(r).id === userStore.id" color="neutral" variant="subtle" size="sm">{{ t('staff.you') }}</UBadge>
+            </p>
+            <p class="truncate text-xs text-(--color-gray)">{{ asMember(r).email }} · <span class="tabular-nums">{{ phoneFormat(asMember(r).tel) }}</span></p>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <UBadge :color="member.role === 'Admin' ? 'primary' : 'secondary'" variant="subtle" :data-cy="`staff-role-${member.id}`">{{ roleLabel(member.role) }}</UBadge>
-          <span class="text-xs text-(--color-dark-gray)">{{ branchesText(member) }}</span>
-        </div>
-        <UButton color="primary" variant="ghost" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('staff.edit')" :data-cy="`staff-edit-${member.id}`" @click="openEdit(member)" />
-      </li>
-    </ul>
+      </template>
+      <template #cell-role="{ row: r, isMobile }">
+        <UBadge :color="asMember(r).role === 'Admin' ? 'primary' : 'secondary'" variant="subtle" :data-cy="isMobile ? undefined : `staff-role-${asMember(r).id}`">{{ roleLabel(asMember(r).role) }}</UBadge>
+      </template>
+      <template #cell-branches="{ row: r }">
+        <span class="text-sm" :class="asMember(r).role === 'Admin' ? 'text-(--color-gray)' : ''">{{ branchesText(asMember(r)) }}</span>
+      </template>
+      <template #cell-status="{ row: r, isMobile }">
+        <UBadge :color="STATUS_TONE[statusOf(asMember(r))]" variant="subtle" size="sm" :data-cy="isMobile ? undefined : `staff-status-${asMember(r).id}`">{{ t(`staff.tiles.${statusOf(asMember(r))}`) }}</UBadge>
+      </template>
+    </TableData>
 
     <!-- Create / edit -->
     <UModal v-model:open="formOpen" :title="editing ? t('staff.form.editTitle', { name: `${editing.first_name} ${editing.last_name}` }) : t('staff.form.createTitle')">
@@ -82,7 +133,7 @@
           <UButton
             v-if="editing"
             class="mt-4 rounded-lg"
-            color="primary"
+            color="warning"
             variant="outline"
             icon="material-symbols:lock-reset"
             :label="t('staff.form.resetPassword')"
@@ -99,6 +150,8 @@
         </div>
       </template>
     </UModal>
+
+    <ConfirmDeleteModal v-model:open="deleteOpen" :name="deleteName" @confirm="confirmDelete" />
 
     <!-- One-time temporary password -->
     <UModal v-model:open="passwordOpen" :title="t('staff.password.title')" :description="issued ? t('staff.password.body', { name: issued.staff.first_name }) : undefined" :dismissible="false">
@@ -119,6 +172,10 @@
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
 import { nameInitials } from '~/composables/utils/useInitials'
+import TABLE_CARD_TYPE from '~/constants/tableCardType'
+import { FILTER_PANEL_UI } from '~/constants/ui'
+import type { FilterTile } from '~/components/FilterTiles.vue'
+import type { BadgeColor } from '~/composables/utils/useBadgeColor'
 
 // Admin: back-office accounts. New accounts get a one-time temporary
 // password; the person sets their own at first sign-in.
@@ -156,6 +213,91 @@ onMounted(() => {
 const branchesText = (member: StaffMember) => member.role === 'Admin'
   ? t('staff.allBranches')
   : member.branch_ids.map(id => branchStore.items.find(b => b.id === id)?.name).filter(Boolean).join(', ')
+
+// ── List: search, role / branch, status tiles ──
+type StaffStatus = 'active' | 'pending' | 'inactive'
+const STATUS_TONE = { active: 'success', pending: 'warning', inactive: 'neutral' } as const satisfies Record<StaffStatus, BadgeColor>
+const statusOf = (member: StaffMember): StaffStatus =>
+  !member.is_active ? 'inactive' : member.must_change_password ? 'pending' : 'active'
+const asMember = (row: TableRowData) => row as unknown as StaffMember
+
+const search = useQuerySyncedRef('search', '', 200)
+const roleFilter = useQuerySyncedRef('role')
+const branchFilter = useQuerySyncedRef('branch')
+const statusFilter = useQuerySyncedRef('status')
+
+const roleFilterOptions = computed(() => [
+  { label: t('staff.allRoles'), value: 'all' },
+  ...(['Admin', 'Staff'] as const).map(value => ({ label: roleLabel(value), value })),
+])
+const branchFilterOptions = computed(() => [
+  { label: t('staff.allBranches'), value: 'all' },
+  ...branchStore.items.map(b => ({ label: b.name, value: String(b.id) })),
+])
+
+const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
+  search,
+  filters: [
+    { ref: roleFilter, secondary: true },
+    { ref: branchFilter, secondary: true },
+    { ref: statusFilter },
+  ],
+})
+
+// Search, role and branch first; the tiles count within that.
+const narrowed = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  const digits = q.replace(/\D/g, '')
+  return members.value.filter((m) => {
+    if (roleFilter.value !== 'all' && m.role !== roleFilter.value) return false
+    // Admins work across every branch.
+    if (branchFilter.value !== 'all' && m.role !== 'Admin' && !m.branch_ids.includes(Number(branchFilter.value))) return false
+    if (!q) return true
+    return `${m.first_name} ${m.last_name}`.toLowerCase().includes(q)
+      || m.email.toLowerCase().includes(q)
+      || (digits.length > 0 && m.tel.includes(digits))
+  })
+})
+const filteredMembers = computed(() =>
+  (statusFilter.value === 'all' ? narrowed.value : narrowed.value.filter(m => statusOf(m) === statusFilter.value)) as unknown as TableRowData[])
+
+const statusTiles = computed<FilterTile[]>(() => {
+  const count = (s: StaffStatus) => narrowed.value.filter(m => statusOf(m) === s).length
+  return [
+    { value: 'all', label: t('staff.tiles.all'), count: narrowed.value.length, tone: 'plain' },
+    { value: 'active', label: t('staff.tiles.active'), count: count('active'), tone: STATUS_TONE.active },
+    { value: 'pending', label: t('staff.tiles.pending'), title: t('staff.mustChange'), count: count('pending'), tone: STATUS_TONE.pending, urgent: count('pending') > 0 },
+    { value: 'inactive', label: t('staff.tiles.inactive'), count: count('inactive'), tone: STATUS_TONE.inactive },
+  ]
+})
+
+const columns = computed<TableDataColumn[]>(() => [
+  { label: t('staff.columns.name'), align: 'left', field: 'name' },
+  { label: t('staff.columns.role'), align: 'left', field: 'role', width: 140 },
+  { label: t('staff.columns.branches'), align: 'left', field: 'branches' },
+  { label: t('staff.columns.status'), align: 'left', field: 'status', width: 150 },
+  {
+    label: t('global.table.actions'),
+    field: 'actions',
+    type: TABLE_CARD_TYPE.ACTION,
+    rowName: r => `${asMember(r).first_name} ${asMember(r).last_name}`,
+    actions: [
+      { label: t('global.table.rowActions.edit'), emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' },
+      // Not your own account (the server refuses it too).
+      { label: t('global.table.rowActions.delete'), emitName: 'delete', icon: 'material-symbols:delete-outline', color: 'error', hideIf: r => asMember(r).id === userStore.id },
+    ],
+  },
+])
+
+// ── Delete: never yourself or the last active Admin (422) ──
+const { open: deleteOpen, targetName: deleteName, requestDelete, confirmDelete } = useDeleteConfirm<StaffMember>({
+  remove: member => staffStore.remove(member.id),
+  name: member => `${member.first_name} ${member.last_name}`,
+  deletedMessage: member => t('global.table.rowActions.deleted', { name: `${member.first_name} ${member.last_name}` }),
+  onDeleted: (member) => {
+    members.value = members.value.filter(m => m.id !== member.id)
+  },
+})
 
 const roleOptions = computed(() => (['Staff', 'Admin'] as const).map(value => ({ value, label: roleLabel(value), description: t(`staff.roles.${value}`) })))
 

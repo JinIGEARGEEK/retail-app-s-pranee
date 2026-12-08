@@ -13,6 +13,14 @@ export default {
     dashboard: 'แดชบอร์ด',
     customers: 'ลูกค้า',
   },
+  collapseMenu: 'ย่อเมนู',
+  expandMenu: 'ขยายเมนู',
+  navGroups: {
+    overview: 'ภาพรวม',
+    sales: 'งานขาย',
+    work: 'งานประจำวัน',
+    settings: 'ตั้งค่าระบบ',
+  },
   badges: {
     pendingReview: 'รอตรวจสลิป {count} รายการ',
     stock: 'หมด {out} รายการ ใกล้หมด {low} รายการ',
@@ -30,7 +38,6 @@ export default {
   openCart: 'เปิดตะกร้า มี {count} ชิ้น',
   changeBranch: 'กำลังสั่งซื้อจาก {name} เปลี่ยนสาขา',
   chooseBranch: 'เลือกสาขา',
-  language: 'ภาษา',
   logout: 'ออกจากระบบ',
   changePassword: 'เปลี่ยนรหัสผ่าน',
   user: {

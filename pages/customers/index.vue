@@ -7,7 +7,7 @@
       </div>
       <UButton
         color="primary"
-        variant="ghost"
+        variant="soft"
         size="sm"
         class="rounded-lg"
         :icon="showOverview ? 'material-symbols:expand-less' : 'material-symbols:insights'"
@@ -57,64 +57,33 @@
       </div>
     </section>
 
-    <UCard class="mb-4" :ui="FILTER_PANEL_UI">
-      <!-- Search first; branch / price list / account fold behind "More filters" on phones. -->
-      <div class="flex flex-wrap items-center gap-2">
-        <InputText
-          v-model="search"
-          size="lg"
-          class="min-w-0 flex-1 basis-48"
-          :placeholder="t('customers.searchPlaceholder')"
-          name="search"
-          type="search"
-          data-cy="customers-search"
-        />
-        <MoreFilters :count="secondaryFilterCount">
-          <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" size="lg" class="w-full md:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
-          <InputSelect v-model="tierFilter" size="lg" class="w-full md:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
-          <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
-        </MoreFilters>
-        <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
-      </div>
-
-      <!-- Segment = quick filter: one tap, with how many are in each
-      (customers in the branch filter, as of today). Scrolls sideways on
-      phones — so borders, not rings (a ring is drawn outside the box and
-      the scroll container clips it), and p-1 leaves room for focus outlines. -->
-      <div
-        class="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto p-1 scrollbar-hide"
-        role="radiogroup"
-        :aria-label="t('customers.segments.title')"
-        data-cy="customers-segment-filter"
-      >
-        <button
-          v-for="s in (['all', ...CUSTOMER_SEGMENTS] as const)"
-          :key="s"
-          type="button"
-          role="radio"
-          :aria-checked="segmentFilter === s"
-          :title="s === 'all' ? undefined : segmentRule(s)"
-          class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary)"
-          :class="segmentFilter === s
-            ? 'border-(--color-primary) bg-(--color-primary) text-white'
-            : 'border-(--color-card-border) bg-white text-(--color-dark-gray) hover:border-(--color-primary)'"
-          :data-cy="`segment-${s}`"
-          @click="segmentFilter = s"
-        >
-          <span v-if="s !== 'all'" class="size-2 shrink-0 rounded-full" :class="[SEGMENT_STYLE[s].dot, segmentFilter === s ? 'ring-2 ring-white' : '']" aria-hidden="true" />
-          {{ s === 'all' ? t('customers.allSegments') : segmentLabel(s) }}
-          <span
-            v-if="segmentCounts"
-            class="rounded-full px-1.5 text-xs tabular-nums"
-            :class="segmentFilter === s ? 'bg-white/20' : 'bg-(--color-light-gray-1)'"
-            :data-cy="`segment-${s}-count`"
-          >{{ segmentCounts[s] }}</span>
-        </button>
-      </div>
-    </UCard>
+    <!-- Same filter row as Orders: search (with its icon), then branch /
+    price list / account in the same row, folding behind one Filters button
+    below md; segments are the tiles on the table itself. -->
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+      <InputText
+        v-model="search"
+        size="lg"
+        class="min-w-0 flex-1 basis-56 md:max-w-sm"
+        :placeholder="t('customers.searchPlaceholder')"
+        name="search"
+        type="search"
+        icon="material-symbols:search"
+        data-cy="customers-search"
+      />
+      <MoreFilters :count="secondaryFilterCount">
+        <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" size="lg" class="w-full md:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
+        <InputSelect v-model="tierFilter" size="lg" class="w-full md:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
+        <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
+        <!-- Phones: clear sits with the folded filters, not on a line of its own. -->
+        <ClearFiltersButton v-if="hasActiveFilters" class="self-start md:hidden" @click="clearFilters" />
+      </MoreFilters>
+      <ClearFiltersButton v-if="hasActiveFilters" class="max-md:hidden" @click="clearFilters" />
+    </div>
 
     <TableData
       v-model:page="page"
+      :row-to="(r) => `/customers/${cust(r).id}`"
       server-paginated
       :columns="columns"
       :rows="displayRows"
@@ -133,7 +102,23 @@
       @change-page="onChangePage"
       @change-per-page="onChangePerPage"
       @sort="onSort"
+      @edit="(r) => openEdit(cust(r))"
     >
+      <!-- Segment = quick filter at the top of the table card (FilterTiles):
+      every segment at once, short name and how many are in it (customers in
+      the branch filter, as of today), the rule as the tooltip; customers at
+      risk are tinted when there are any. -->
+      <template #toolbar>
+        <FilterTiles
+          v-model="segmentFilter"
+          class="p-2 sm:p-2.5"
+          :items="segmentTiles"
+          :label="t('customers.segments.title')"
+          cy-prefix="segment"
+          one-row-at="3xl"
+          data-cy="customers-segment-filter"
+        />
+      </template>
       <!-- Who: name, segment, contractor / disabled flags, phone (+ email on desktop). -->
       <template #cell-nameLink="{ row: r, isMobile }">
         <div class="min-w-0">
@@ -164,15 +149,18 @@
         <span v-else class="text-(--color-gray)">{{ t('customers.never') }}</span>
       </template>
     </TableData>
+
+    <CustomerEditModal v-if="editing" v-model:open="editOpen" :customer="editing" @saved="onEdited" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
-import { FILTER_PANEL_UI } from '~/constants/ui'
+import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import { CUSTOMER_SEGMENTS, useSegmentText } from '~/composables/utils/useCustomerSegment'
 import { SEGMENT_STYLE } from '~/constants/customerSegments'
+import type { FilterTile } from '~/components/FilterTiles.vue'
 import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
 
 // Staff → customers: everyone who orders (Staff: at their branches), with
@@ -232,6 +220,9 @@ const buildParams = () => ({
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : '-last_order_at',
 })
 
+// Customers per segment for the tiles, from the list itself, so they follow
+// search, branch, price list and account filters.
+const segmentCounts = ref<CustomerSegmentCounts | null>(null)
 const {
   rows,
   total,
@@ -244,7 +235,11 @@ const {
   refetchDebounced,
   onChangePage,
   onChangePerPage,
-} = useServerListPage<CustomerSummary>(params => customersStore.fetchList(params), buildParams, 10, { syncQuery: true })
+} = useServerListPage<CustomerSummary>(async (params) => {
+  const res = await customersStore.fetchList(params)
+  segmentCounts.value = res.segmentCounts
+  return res
+}, buildParams, 10, { syncQuery: true })
 
 onMounted(() => {
   fetch()
@@ -290,11 +285,17 @@ onMounted(() => {
 })
 watch(branchId, loadOverview)
 
-const segmentCounts = computed(() => {
-  if (!overview.value) return null
-  const counts = Object.fromEntries(CUSTOMER_SEGMENTS.map(s => [s, overview.value!.segments[s].customers])) as Record<CustomerSegment, number>
-  return { all: Object.values(counts).reduce((a, b) => a + b, 0), ...counts }
-})
+const segmentTiles = computed<FilterTile[]>(() => [
+  { value: 'all', label: t('customers.segmentTabs.all'), title: t('customers.allSegments'), count: segmentCounts.value?.all, tone: 'plain' },
+  ...CUSTOMER_SEGMENTS.map(s => ({
+    value: s as string,
+    label: t(`customers.segmentTabs.${s}`),
+    title: `${segmentLabel(s)}: ${segmentRule(s)}`,
+    count: segmentCounts.value?.[s],
+    tone: SEGMENT_STYLE[s].color,
+    urgent: s === 'at_risk' && (segmentCounts.value?.[s] ?? 0) > 0,
+  })),
+])
 
 // TableData's slot rows are untyped; these rows are CustomerSummary.
 const cust = (row: unknown) => row as CustomerSummary
@@ -327,5 +328,33 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', isSort: true, width: 170 },
   { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true, width: 150 },
   { label: t('customers.columns.lastOrder'), align: 'left', field: 'lastOrderText', isSort: true, width: 150 },
+  {
+    label: t('global.table.actions'),
+    field: 'actions',
+    type: TABLE_CARD_TYPE.ACTION,
+    rowName: r => fullName(cust(r)),
+    // Accounts are never deleted (their orders stay): Admin disables one on
+    // the customer page instead.
+    actions: [
+      { label: t('global.table.rowActions.view'), emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/customers/${cust(r).id}` },
+      { label: t('global.table.rowActions.edit'), emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' },
+    ],
+  },
 ])
+
+// Edit name / phone / sign-in email from the list: the dialog needs the
+// full record, so load it first.
+const editOpen = ref(false)
+const editing = ref<CustomerDetail | null>(null)
+const openEdit = async (customer: CustomerSummary) => {
+  try {
+    editing.value = await customersStore.fetchOne(customer.id)
+    editOpen.value = true
+  } catch (err) {
+    notifyApiError(err)
+  }
+}
+const onEdited = () => {
+  fetch()
+}
 </script>

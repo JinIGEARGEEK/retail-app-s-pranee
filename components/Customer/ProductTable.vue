@@ -78,7 +78,7 @@
     <div v-if="sorted.length > PAGE" class="border-t border-(--color-light-gray-2) p-3 text-center">
       <UButton
         color="primary"
-        variant="ghost"
+        variant="soft"
         class="rounded-lg"
         :label="showAll ? t('customers.insights.products.showLess') : t('customers.insights.products.showAll', { count: sorted.length })"
         data-cy="customer-products-more"

@@ -13,6 +13,14 @@ export default {
     dashboard: 'Dashboard',
     customers: 'Customers',
   },
+  collapseMenu: 'Collapse menu',
+  expandMenu: 'Expand menu',
+  navGroups: {
+    overview: 'Overview',
+    sales: 'Sales',
+    work: 'Daily work',
+    settings: 'Settings',
+  },
   badges: {
     pendingReview: '{count} orders waiting for payment check',
     stock: '{out} out of stock, {low} running low',
@@ -30,7 +38,6 @@ export default {
   openCart: 'Open cart, {count} items',
   changeBranch: 'Shopping at {name}. Change branch',
   chooseBranch: 'Choose a branch',
-  language: 'Language',
   logout: 'Logout',
   changePassword: 'Change Password',
   user: {

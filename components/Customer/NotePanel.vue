@@ -27,7 +27,7 @@
         @keydown.esc="editing = false"
       />
       <div class="flex justify-end gap-2">
-        <UButton variant="ghost" color="neutral" size="sm" class="rounded-lg" :label="t('customers.detail.note.cancel')" @click="() => { editing = false }" />
+        <UButton variant="outline" color="neutral" size="sm" class="rounded-lg" :label="t('customers.detail.note.cancel')" @click="() => { editing = false }" />
         <UButton size="sm" class="rounded-lg" :label="t('customers.detail.note.save')" :loading="saving" data-cy="customer-note-save" @click="save" />
       </div>
     </div>

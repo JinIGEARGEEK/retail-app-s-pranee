@@ -18,7 +18,7 @@
           <UButton
             v-if="isStaff && staffCanEditOrder(order.status)"
             color="primary"
-            variant="outline"
+            variant="solid"
             size="md"
             class="rounded-lg"
             icon="material-symbols:edit-outline"
@@ -29,7 +29,7 @@
           <UButton
             v-if="orderHasReceipt(order.status)"
             color="primary"
-            variant="outline"
+            :variant="isStaff && !staffCanEditOrder(order.status) ? 'solid' : 'outline'"
             size="md"
             class="rounded-lg"
             icon="material-symbols:receipt-long-outline"
@@ -39,7 +39,6 @@
           />
           <ButtonPrimary
             v-if="!isStaff"
-            outline
             small
             icon="material-symbols:replay"
             :label="t('orders.detail.reorder')"
@@ -92,8 +91,8 @@
                 <!-- Staff: what the customer gets on LINE for each status change. -->
                 <UButton
                   v-if="isStaff"
-                  color="primary"
-                  variant="soft"
+                  color="success"
+                  variant="solid"
                   size="sm"
                   class="rounded-lg"
                   icon="material-symbols:chat-outline"
@@ -123,7 +122,7 @@
               <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('orders.staff.newStatus')">
                 <UButton
                   v-if="!noteOpen && !pendingReasonStatus && !dispatchOpen"
-                  variant="ghost"
+                  variant="soft"
                   color="primary"
                   icon="material-symbols:chat-outline"
                   :label="t('orders.staff.addNote')"
@@ -214,7 +213,7 @@
                 data-cy="staff-status-note"
               />
               <div class="flex flex-wrap justify-end gap-2">
-                <UButton variant="ghost" color="neutral" :label="t('orders.staff.back')" data-cy="dispatch-dismiss" @click="closeNoteRow" />
+                <UButton variant="outline" color="neutral" :label="t('orders.staff.back')" data-cy="dispatch-dismiss" @click="closeNoteRow" />
                 <UButton
                   type="submit"
                   color="primary"
@@ -240,7 +239,7 @@
               />
               <div class="flex flex-wrap justify-end gap-2">
                 <UButton
-                  variant="ghost"
+                  variant="outline"
                   color="neutral"
                   :label="pendingReasonStatus ? t('orders.staff.back') : t('orders.staff.removeNote')"
                   data-cy="staff-status-dismiss"

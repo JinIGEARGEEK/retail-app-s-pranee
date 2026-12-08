@@ -133,6 +133,36 @@ export default defineAppConfig({
     // Radius scale: 8px (rounded-lg) for controls — buttons, fields, tabs —
     // and 12px (rounded-xl) for surfaces — cards, modals, panels. Fully round
     // only for true circles (avatars, icon discs, count badges).
+    /*
+     * Buttons must stand out from the lavender page (--color-content-bg) and
+     * the tinted card headers, which Nuxt UI's tinted `soft` and see-through
+     * `outline` blend into. So both get a white fill: `outline` = full
+     * colour ring (edit, receipt, export), `soft`/`subtle` = lighter colour
+     * ring (contact and secondary actions). The colour says what the action
+     * does: success = call / LINE, info = email / map, primary = edit and
+     * documents, warning = reset, error = delete. Status colours are the
+     * darker shades (global.css --ui-success etc.) so their text reads on
+     * white. Labeled actions never use `ghost` (no fill, it vanishes).
+     */
+    button: {
+      compoundVariants: [
+        { color: 'primary', variant: 'outline', class: 'bg-white ring-primary hover:bg-primary/10 active:bg-primary/15 disabled:bg-white' },
+        { color: 'primary', variant: 'soft', class: 'bg-white ring ring-inset ring-primary/40 hover:bg-primary/10 hover:ring-primary/70 active:bg-primary/15 disabled:bg-white' },
+        { color: 'primary', variant: 'subtle', class: 'bg-white ring ring-inset ring-primary/40 hover:bg-primary/10 hover:ring-primary/70 active:bg-primary/15 disabled:bg-white' },
+        { color: 'success', variant: 'outline', class: 'bg-white ring-success hover:bg-success/10 active:bg-success/15 disabled:bg-white' },
+        { color: 'success', variant: 'soft', class: 'bg-white ring ring-inset ring-success/40 hover:bg-success/10 hover:ring-success/70 active:bg-success/15 disabled:bg-white' },
+        { color: 'success', variant: 'subtle', class: 'bg-white ring ring-inset ring-success/40 hover:bg-success/10 hover:ring-success/70 active:bg-success/15 disabled:bg-white' },
+        { color: 'info', variant: 'outline', class: 'bg-white ring-info hover:bg-info/10 active:bg-info/15 disabled:bg-white' },
+        { color: 'info', variant: 'soft', class: 'bg-white ring ring-inset ring-info/40 hover:bg-info/10 hover:ring-info/70 active:bg-info/15 disabled:bg-white' },
+        { color: 'info', variant: 'subtle', class: 'bg-white ring ring-inset ring-info/40 hover:bg-info/10 hover:ring-info/70 active:bg-info/15 disabled:bg-white' },
+        { color: 'warning', variant: 'outline', class: 'bg-white ring-warning hover:bg-warning/10 active:bg-warning/15 disabled:bg-white' },
+        { color: 'warning', variant: 'soft', class: 'bg-white ring ring-inset ring-warning/40 hover:bg-warning/10 hover:ring-warning/70 active:bg-warning/15 disabled:bg-white' },
+        { color: 'warning', variant: 'subtle', class: 'bg-white ring ring-inset ring-warning/40 hover:bg-warning/10 hover:ring-warning/70 active:bg-warning/15 disabled:bg-white' },
+        { color: 'error', variant: 'outline', class: 'bg-white ring-error hover:bg-error/10 active:bg-error/15 disabled:bg-white' },
+        { color: 'error', variant: 'soft', class: 'bg-white ring ring-inset ring-error/40 hover:bg-error/10 hover:ring-error/70 active:bg-error/15 disabled:bg-white' },
+        { color: 'error', variant: 'subtle', class: 'bg-white ring ring-inset ring-error/40 hover:bg-error/10 hover:ring-error/70 active:bg-error/15 disabled:bg-white' },
+      ],
+    },
     input: {
       slots: {
         base: 'rounded-lg px-3.5',

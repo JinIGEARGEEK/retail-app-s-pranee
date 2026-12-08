@@ -18,8 +18,8 @@ export const SLIP_PNG = {
 
 // English UI (the app defaults to Thai).
 export async function useEnglish (page: Page) {
-  await page.context().addCookies([{ name: 'i18n_redirected', value: 'en', url: 'http://localhost' }])
-  await page.addInitScript(() => window.localStorage.setItem('lang', 'en'))
+  // The app is Thai only; this test-only key keeps the suite in English.
+  await page.addInitScript(() => window.localStorage.setItem('e2e-lang', 'en'))
 }
 
 export async function login (page: Page, email: string) {

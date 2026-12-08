@@ -23,6 +23,10 @@ export const useStaffStore = defineStore('staff', {
       const response = await $api.put<ApiResponse<StaffMember>>(`/staff/${id}`, payload)
       return response.data.data
     },
+    async remove (id: number): Promise<void> {
+      const { $api } = useNuxtApp()
+      await $api.delete(`/staff/${id}`)
+    },
     async resetPassword (id: number): Promise<StaffCreated> {
       const { $api } = useNuxtApp()
       const response = await $api.post<ApiResponse<StaffCreated>>(`/staff/${id}/reset-password`)

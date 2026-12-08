@@ -76,7 +76,7 @@
             </div>
             <UButton
               color="primary"
-              variant="ghost"
+              variant="soft"
               size="sm"
               class="rounded-lg"
               :label="asTable ? t('dashboard.chart.showChart') : t('dashboard.chart.showTable')"
@@ -189,7 +189,7 @@
           <UButton
             :to="branchId ? `/customers?branch=${branchId}` : '/customers'"
             color="primary"
-            variant="ghost"
+            variant="soft"
             class="rounded-lg"
             trailing-icon="material-symbols:arrow-forward"
             :label="t('dashboard.customers.open')"

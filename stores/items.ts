@@ -55,6 +55,10 @@ export const useItemsStore = defineStore('items', {
       const response = await $api.put<ApiResponse<ApiManagedProduct>>(`/products/${id}`, productForm(payload, image, removeImage))
       return parseProduct(response.data.data)
     },
+    async remove (id: number): Promise<void> {
+      const { $api } = useNuxtApp()
+      await $api.delete(`/products/${id}`)
+    },
     // One branch's stock: mode 'set' is a stock count (the new on-hand
     // number), 'add' is goods received. Both land in the item's history.
     async adjustStock (id: number, payload: StockAdjustPayload): Promise<ManagedProduct> {

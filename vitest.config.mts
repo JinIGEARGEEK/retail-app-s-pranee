@@ -17,7 +17,9 @@ export default defineVitestConfig({
         rootDir: fileURLToPath(new URL('./', import.meta.url)),
         domEnvironment: 'happy-dom', // 'happy-dom' (default) or 'jsdom'
         overrides: {
-          // other Nuxt config you want to pass
+          // The app is Thai only (no browser detection); the unit tests
+          // assert English text, as the e2e suite does.
+          i18n: { defaultLocale: 'en' },
         },
         mock: {
           intersectionObserver: true,

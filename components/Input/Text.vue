@@ -23,6 +23,7 @@
         :disabled="props.disable"
         :maxlength="props.maxlength"
         :size="props.size"
+        :icon="props.icon || undefined"
         :aria-invalid="errors.length > 0"
         :aria-describedby="errors.length ? errorId : undefined"
         :aria-label="inputAriaLabel(props)"
@@ -44,6 +45,11 @@
 
 <script setup lang="ts">
 const props = defineProps({
+  // Leading icon inside the field (e.g. material-symbols:search).
+  icon: {
+    type: String,
+    default: '',
+  },
   modelValue: {
     type: [String, Number],
     default: '',

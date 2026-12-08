@@ -134,7 +134,7 @@
             <div class="flex gap-2">
               <UButton
                 :to="`tel:${branch.tel.replace(/[^\d+]/g, '')}`"
-                color="primary"
+                color="success"
                 variant="soft"
                 size="sm"
                 class="flex-1 justify-center rounded-lg"
@@ -148,7 +148,7 @@
                 v-if="branch.map_url"
                 :to="branch.map_url"
                 target="_blank"
-                color="primary"
+                color="info"
                 variant="soft"
                 size="sm"
                 class="rounded-lg"

@@ -47,3 +47,40 @@ describe('TableData selection', () => {
     expect(mobileCheckboxes(component)[0]!.attributes('aria-checked')).toBe('mixed')
   })
 })
+
+describe('TableData icon actions', () => {
+  const actionColumns: TableDataColumn[] = [
+    { label: 'Name', field: 'name' },
+    {
+      label: 'Actions',
+      field: 'actions',
+      type: TABLE_CARD_TYPE.ACTION,
+      rowName: r => String(r.name),
+      actions: [
+        { label: 'View', emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/things/${r.id}` },
+        { label: 'Delete', emitName: 'delete', icon: 'material-symbols:delete-outline', color: 'error', hideIf: r => r.id === 2 },
+      ],
+    },
+  ]
+
+  // UTooltip needs <UApp>'s TooltipProvider; only the button matters here.
+  const global = { stubs: { UTooltip: { template: '<span><slot /></span>' } } }
+
+  it('emits the action with its row, names the row for screen readers, and hides what hideIf says', async () => {
+    const component = await mountSuspended(TableData, { props: { columns: actionColumns, rows, page: 1 }, global })
+    const del = component.find('[data-cy="row-delete-1"]')
+    expect(del.attributes('aria-label')).toBe('Delete: Alpha')
+    await del.trigger('click')
+    expect(component.emitted('delete')?.[0]).toEqual([rows[0]])
+    expect(component.find('[data-cy="row-delete-2"]').exists()).toBe(false)
+  })
+
+  it('renders a `to` action as a link instead of emitting', async () => {
+    const component = await mountSuspended(TableData, { props: { columns: actionColumns, rows, page: 1 }, global })
+    const view = component.find('[data-cy="row-viewDetail-1"]')
+    expect(view.element.tagName).toBe('A')
+    expect(view.attributes('href')).toBe('/things/1')
+    await view.trigger('click')
+    expect(component.emitted('viewDetail')).toBeUndefined()
+  })
+})

@@ -59,6 +59,13 @@ export default {
     selectAllRows: 'เลือกทุกแถว',
     selectRow: 'เลือกแถวที่ {n}',
     actions: 'การจัดการ',
+    // Icon buttons in a list's actions column (tooltip + accessible name).
+    rowActions: {
+      view: 'ดูรายละเอียด',
+      edit: 'แก้ไข',
+      delete: 'ลบ',
+      deleted: 'ลบ {name} สำเร็จ',
+    },
     empty: {
       filteredTitle: 'ไม่พบรายการที่ตรงกับตัวกรอง',
       filteredDescription: 'ลองค้นหาด้วยคำอื่น หรือล้างตัวกรองเพื่อดูรายการทั้งหมด',
@@ -83,6 +90,7 @@ export default {
   openingHours: {
     closed: 'ปิด',
     break: '(พัก {times})',
+    breakShort: 'พัก {times}',
     everyDay: 'ทุกวัน',
     openUntil: 'เปิดอยู่ · ถึง {time} น.',
     breakUntil: 'พักอยู่ · กลับมา {time} น.',
@@ -106,6 +114,9 @@ export default {
     delivery_unavailable: 'สาขานี้ไม่มีบริการจัดส่ง กรุณาเลือกรับที่ร้าน',
     self: 'ปิดบัญชีของตัวเองไม่ได้',
     last_admin: 'ต้องมีผู้ดูแลระบบที่ใช้งานอยู่อย่างน้อย 1 คน',
+    delete_self: 'ลบบัญชีของตัวเองไม่ได้',
+    product_has_orders: 'ลบไม่ได้ เพราะสินค้านี้อยู่ในคำสั่งซื้อแล้ว ให้ซ่อนจากร้านแทน',
+    branch_has_orders: 'ลบไม่ได้ เพราะสาขานี้มีคำสั่งซื้อแล้ว ให้ปิดสาขาแทน',
     not_found: 'ไม่พบข้อมูล',
     not_an_option: 'กรุณาเลือกจากตัวเลือกที่มี',
     too_long: 'ข้อความยาวเกินไป',

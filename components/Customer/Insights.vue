@@ -73,7 +73,7 @@
             </div>
             <UButton
               color="primary"
-              variant="ghost"
+              variant="soft"
               size="sm"
               class="rounded-lg"
               :icon="asTable ? 'material-symbols:bar-chart' : 'material-symbols:table-rows-outline'"

@@ -7,6 +7,5 @@ export default {
   noBranch: 'Not chosen yet',
   myOrders: 'My orders',
   changePassword: 'Change password',
-  language: 'Language',
   logout: 'Log out',
 }

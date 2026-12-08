@@ -5,13 +5,14 @@ import { parsePhoneNumber } from 'awesome-phonenumber'
 import { localize, setLocale } from '@vee-validate/i18n'
 import en from '@vee-validate/i18n/dist/locale/en.json'
 import th from '@vee-validate/i18n/dist/locale/th.json'
+import { appLanguage } from '~/composables/utils/useLanguage'
 
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.component('Form', Form)
   nuxtApp.vueApp.component('Field', Field)
   nuxtApp.vueApp.component('ErrorMessage', ErrorMessage)
 
-  setLocale(localStorage.getItem('lang') || 'th')
+  setLocale(appLanguage())
 
   Object.entries(AllRules).forEach(([rule, validator]) => {
     defineRule(rule, validator)

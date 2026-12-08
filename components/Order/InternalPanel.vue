@@ -40,7 +40,7 @@
             @keydown.esc="cancelNote"
           />
           <div class="flex justify-end gap-2">
-            <UButton variant="ghost" color="neutral" size="sm" :label="t('orders.internal.cancel')" @click="cancelNote" />
+            <UButton variant="outline" color="neutral" size="sm" :label="t('orders.internal.cancel')" @click="cancelNote" />
             <UButton size="sm" :label="t('orders.internal.saveNote')" :loading="savingNote" data-cy="internal-note-save" @click="saveNote" />
           </div>
         </div>
@@ -106,7 +106,7 @@
               v-if="comment.author_id === userStore.id"
               icon="material-symbols:delete-outline"
               variant="ghost"
-              color="neutral"
+              color="error"
               size="xs"
               class="shrink-0 self-start opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
               :aria-label="t('orders.internal.deleteComment')"

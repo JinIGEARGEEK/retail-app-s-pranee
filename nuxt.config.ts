@@ -118,9 +118,12 @@ export default defineNuxtConfig({
     // active locale from the (always-unprefixed) URL on every navigation,
     // silently resetting a manually-switched locale back to `defaultLocale`
     // on the very next page change. `no_prefix` skips that route-based
-    // detection entirely, so the locale set via `setLocale()` (see
-    // components/SwitchLang.vue) actually persists across navigation.
+    // detection entirely, so the locale set via `setLocale()`  actually persists across navigation.
     strategy: 'no_prefix',
+    // Thai only for people using the app: no switcher, and no cookie or
+    // browser language can change it. English stays for the e2e suite only
+    // (plugins/locale.client.ts).
+    detectBrowserLanguage: false,
     locales: [
       {
         code: 'en',

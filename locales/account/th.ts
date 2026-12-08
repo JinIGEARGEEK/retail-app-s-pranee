@@ -7,6 +7,5 @@ export default {
   noBranch: 'ยังไม่ได้เลือก',
   myOrders: 'คำสั่งซื้อของฉัน',
   changePassword: 'เปลี่ยนรหัสผ่าน',
-  language: 'ภาษา',
   logout: 'ออกจากระบบ',
 }

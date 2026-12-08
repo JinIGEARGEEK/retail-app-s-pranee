@@ -40,8 +40,8 @@
                 @click="copyJson"
               />
               <UButton
-                color="primary"
-                variant="ghost"
+                color="success"
+                variant="soft"
                 class="rounded-lg"
                 icon="material-symbols:open-in-new"
                 :label="t('line.preview.simulator')"

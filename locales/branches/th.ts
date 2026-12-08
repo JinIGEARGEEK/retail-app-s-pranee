@@ -45,6 +45,12 @@ export default {
     map: 'แผนที่',
     payTo: 'บัญชีรับโอน',
     promptpay: 'พร้อมเพย์ {id}',
+    columns: {
+      branch: 'สาขา',
+      hours: 'เวลาทำการ',
+      payTo: 'บัญชีรับโอน',
+      status: 'การรับคำสั่งซื้อ',
+    },
     emptyTitle: 'ยังไม่มีสาขา',
     emptyDescription: 'เพิ่มสาขาแรกเพื่อให้ลูกค้าเริ่มสั่งซื้อได้',
     form: {

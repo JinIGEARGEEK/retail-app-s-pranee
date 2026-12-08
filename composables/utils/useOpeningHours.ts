@@ -144,6 +144,24 @@ export const useOpeningHours = () => {
     })
   }
 
+  // The same groups as summaryLines, split into parts for a table cell:
+  // { days: 'Mon-Fri', hours: '08:00-17:00' | null (closed), breaks: ['12:00-13:00'] }.
+  const summaryRows = (days: BranchDayHours[] | null | undefined) => {
+    if (!days?.length) return []
+    const groups = groupOpeningHours(days)
+    return groups.map((g) => {
+      const d = g[0]!
+      const label = groups.length === 1 && g.length === 7
+        ? t('global.openingHours.everyDay')
+        : g.length === 1 ? dayShort(d.day) : `${dayShort(d.day)}-${dayShort(g.at(-1)!.day)}`
+      return {
+        days: label,
+        hours: d.is_open ? `${d.open}-${d.close}` : null,
+        breaks: d.is_open ? sortBreaks(d.breaks ?? []).map(b => `${b.start}-${b.end}`) : [],
+      }
+    })
+  }
+
   // "Open now · until 17:30", "On a break · back 13:00", "Closed · opens Mon 07:30".
   const openStateText = (days: BranchDayHours[] | null | undefined, at: Date = new Date()) => {
     const s = openStateAt(days, at)
@@ -155,5 +173,5 @@ export const useOpeningHours = () => {
       : t('global.openingHours.opensOn', { day: dayShort(s.nextDay), time: s.nextTime })
   }
 
-  return { dayShort, dayLong, hoursText, summaryLines, openStateText }
+  return { dayShort, dayLong, hoursText, summaryLines, summaryRows, openStateText }
 }

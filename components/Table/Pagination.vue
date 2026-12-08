@@ -1,5 +1,5 @@
 <template>
-  <div class="flex justify-between items-center mt-4">
+  <div class="flex justify-between items-center">
     <div class="text-xs text-(--color-dark-gray)">
       <span v-if="props.isShowTotal">
         {{ $t('global.table.pagination.allItem') }} : {{ props.total }}

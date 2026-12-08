@@ -1,11 +1,16 @@
 <template>
   <div
     tabindex="-1"
-    class="rounded-lg border border-(--color-light-gray-2) bg-white p-3 outline-none"
+    class="overflow-clip rounded-lg border border-(--color-light-gray-2) bg-white outline-none"
     @keydown="onTableKeydown"
   >
+    <!-- Optional strip inside the card, above the rows (e.g. status tabs), so
+    the filter it holds reads as part of the table. -->
+    <div v-if="$slots.toolbar" class="border-b border-(--color-light-gray-2)">
+      <slot name="toolbar" />
+    </div>
     <!-- Mobile View -->
-    <div class="md:hidden">
+    <div class="p-3 md:hidden">
       <div v-if="!prop.loading">
         <div v-if="isShowSelect">
           <div class="pb-2">
@@ -26,6 +31,8 @@
           v-for="(row, rowIndex) in paginatedRows"
           :key="`row-${rowIndex}`"
           class="flex items-start gap-2 border-b last:border-none border-(--color-light-gray-2) first:pt-0 py-2.5 last:pb-0"
+          :class="{ 'cursor-pointer': rowClickable }"
+          @click="onRowClick($event, row)"
         >
           <UCheckbox
             v-if="hasSelectColumn"
@@ -54,8 +61,25 @@
               </dd>
             </div>
           </dl>
+          <!-- Stacked so the field grid keeps its width on a phone. -->
+          <div v-if="actionColumn && iconActions(actionColumn, row).length" class="flex shrink-0 flex-col gap-1">
+            <UButton
+              v-for="action in iconActions(actionColumn, row)"
+              :key="action.emitName"
+              :icon="action.icon"
+              :color="action.color ?? 'neutral'"
+              variant="soft"
+              square
+              class="size-8 justify-center rounded-lg"
+              :to="action.to?.(row)"
+              :aria-label="actionAriaLabel(actionColumn, action, row)"
+              :title="action.label"
+              :data-cy="`row-${action.emitName}-${row.id}-mobile`"
+              @click="onIconAction(action, row)"
+            />
+          </div>
           <UDropdownMenu
-            v-if="actionColumn"
+            v-if="actionColumn && getActionMenuItems(actionColumn, row, rowIndex).length"
             :items="getActionMenuItems(actionColumn, row, rowIndex)"
           >
             <UButton
@@ -88,17 +112,23 @@
     </div>
 
     <!-- Desktop View -->
+    <!-- Header row sticks under the app header while the page scrolls, as
+    long as the table fits the card's width: a horizontal scroller would
+    become its scroll box and stop it sticking, so that only switches on
+    when the columns overflow (measured below). -->
     <div class="hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="w-full">
+      <div ref="scrollBox" :class="overflowsX ? 'overflow-x-auto' : ''">
+        <table ref="tableEl" class="w-full">
           <thead>
-            <tr class="h-9 bg-(--color-light-gray-1)">
+            <tr class="h-9">
               <th
                 v-for="col in prop.columns"
                 :key="col.field"
                 :class="[
-                  'text-(--color-black) px-2 text-sm font-medium first:rounded-l-lg last:rounded-r-lg',
+                  'text-(--color-black) px-2 text-sm font-medium first:pl-4 last:pr-4 bg-(--color-light-gray-1)',
+                  overflowsX ? '' : 'sticky top-(--sticky-top) z-10 shadow-[inset_0_-1px_0_var(--color-light-gray-2)]',
                   col.type === TABLE_CARD_TYPE.ACTION ? 'text-center' : 'text-left',
+                  { 'whitespace-nowrap': prop.evenGaps },
                 ]"
                 :style="columnStyle(col)"
                 :aria-sort="col.isSort ? ariaSort(col.field) : undefined"
@@ -110,7 +140,7 @@
                     @update:model-value="onSelectAll"
                   />
                 </div>
-                <div v-else class="flex items-center gap-1">
+                <div v-else class="flex items-center gap-1" :class="{ 'justify-center': col.type === TABLE_CARD_TYPE.ACTION }">
                   <button
                     v-if="col.isSort"
                     type="button"
@@ -154,18 +184,34 @@
                 v-for="(row, rowIndex) in paginatedRows"
                 :key="`row-${rowIndex}`"
                 class="hover:bg-(--color-primary-bg) border-t border-(--color-light-gray-2)"
+                :class="{ 'cursor-pointer': rowClickable }"
+                @click="onRowClick($event, row)"
               >
                 <td
                   v-for="col in prop.columns"
                   :key="col.field"
                   :class="[
-                    'px-2 py-2 text-sm text-(--color-black) align-top',
+                    'px-2 py-2 text-sm text-(--color-black) align-top first:pl-4 last:pr-4',
                     { 'text-center': col.type === TABLE_CARD_TYPE.ACTION },
                   ]"
                   :style="columnStyle(col)"
                 >
-                  <div v-if="col.type === TABLE_CARD_TYPE.ACTION" class="flex justify-center">
+                  <div v-if="col.type === TABLE_CARD_TYPE.ACTION" class="flex items-center justify-center gap-1">
+                    <UTooltip v-for="action in iconActions(col, row)" :key="action.emitName" :text="action.label">
+                      <UButton
+                        :icon="action.icon"
+                        :color="action.color ?? 'neutral'"
+                        variant="soft"
+                        square
+                        class="size-8 justify-center rounded-lg"
+                        :to="action.to?.(row)"
+                        :aria-label="actionAriaLabel(col, action, row)"
+                        :data-cy="`row-${action.emitName}-${row.id}`"
+                        @click="onIconAction(action, row)"
+                      />
+                    </UTooltip>
                     <UDropdownMenu
+                      v-if="getActionMenuItems(col, row, rowIndex).length"
                       :items="getActionMenuItems(col, row, rowIndex)"
                     >
                       <UButton
@@ -195,7 +241,7 @@
             </template>
             <template v-if="prop.loading">
               <tr v-for="i in SKELETON_ROWS" :key="`desktop-skeleton-${i}`">
-                <td v-for="col in prop.columns" :key="col.field" class="px-2 py-2" :style="columnStyle(col)">
+                <td v-for="col in prop.columns" :key="col.field" class="px-2 py-2 first:pl-4 last:pr-4" :style="columnStyle(col)">
                   <USkeleton class="h-5 w-full" />
                 </td>
               </tr>
@@ -212,7 +258,7 @@
       </div>
     </div>
 
-    <div v-if="prop.page > 0 && prop.rows.length > 0">
+    <div v-if="prop.page > 0 && prop.rows.length > 0" class="border-t border-(--color-light-gray-2) px-3 py-2.5 md:px-4">
       <TablePagination
         :page="prop.page"
         :total="prop.total"
@@ -297,6 +343,15 @@ const prop = defineProps({
     type: String,
     default: undefined,
   },
+  // Same gap between every column: each column is as wide as its content
+  // and gets an equal share of the spare width, instead of the browser
+  // handing more to the wordier columns. Column `width`s are ignored. Cells
+  // that wrap should cap themselves (e.g. `md:w-max md:max-w-72`), or they
+  // shrink to their longest word.
+  evenGaps: {
+    type: Boolean,
+    default: false,
+  },
   // Label of a call-to-action button (e.g. "Add Lead"). With `emptyActionTo`
   // it's a link; without, clicking emits `empty-action`.
   emptyActionLabel: {
@@ -324,6 +379,18 @@ const prop = defineProps({
   },
   sortDir: {
     type: String as PropType<'asc' | 'desc'>,
+    default: undefined,
+  },
+  // Whole-row click: where the row leads (Ctrl/Cmd or middle-click opens a
+  // new tab) or, for rows that open a dialog, what to do. Clicks on the
+  // row's own links, buttons and inputs keep their own meaning, and so does
+  // selecting text.
+  rowTo: {
+    type: Function as PropType<(row: TableRowData) => RouteLocationRaw | undefined>,
+    default: undefined,
+  },
+  rowClick: {
+    type: Function as PropType<(row: TableRowData) => void>,
     default: undefined,
   },
 })
@@ -426,9 +493,17 @@ const mobileDataColumns = computed(() => prop.columns.filter(e => e.type !== TAB
 // 100px on one list page and 120px on another) everywhere it's used. Columns
 // with no width at all (the common case for every non-Action column) get no
 // inline style, same as before this default existed.
+// Icon actions add 36px each (32px button + gap) so a row of them never wraps.
 const ACTION_COLUMN_WIDTH = 110
+const actionColumnWidth = (col: TableDataColumn) => {
+  const icons = (col.actions ?? []).filter(a => a.icon).length
+  const menu = (col.actions ?? []).some(a => !a.icon) ? 1 : 0
+  return icons ? (icons + menu) * 36 + 28 : ACTION_COLUMN_WIDTH
+}
 const columnStyle = (col: TableDataColumn): string => {
-  const width = col.width || (col.type === TABLE_CARD_TYPE.ACTION ? ACTION_COLUMN_WIDTH : undefined)
+  // Every column 1px wide: the table then grows them all by the same amount.
+  if (prop.evenGaps) return 'width: 1px'
+  const width = col.width || (col.type === TABLE_CARD_TYPE.ACTION ? actionColumnWidth(col) : undefined)
   return width ? `width: ${width}px` : ''
 }
 
@@ -440,7 +515,7 @@ const columnStyle = (col: TableDataColumn): string => {
 type ActionMenuItem = { label: string, onSelect: () => void }
 const getActionMenuItems = (col: TableDataColumn, row: TableRowData, _rowIndex: number) => {
   if (!col.actions) return []
-  const visible = col.actions.filter(action => !action.hideIf || !action.hideIf(row))
+  const visible = col.actions.filter(action => !action.icon && (!action.hideIf || !action.hideIf(row)))
   const groups: ActionMenuItem[][] = []
   let currentGroup: ActionMenuItem[] = []
   visible.forEach((action) => {
@@ -455,6 +530,18 @@ const getActionMenuItems = (col: TableDataColumn, row: TableRowData, _rowIndex: 
   })
   if (currentGroup.length > 0) groups.push(currentGroup)
   return groups
+}
+
+// Actions with an icon: one button each, in the order given.
+const iconActions = (col: TableDataColumn, row: TableRowData) =>
+  (col.actions ?? []).filter(action => action.icon && (!action.hideIf || !action.hideIf(row)))
+const actionAriaLabel = (col: TableDataColumn, action: TableDataColumnActions, row: TableRowData) => {
+  const name = col.rowName?.(row)
+  return name ? `${action.label}: ${name}` : action.label
+}
+const onIconAction = (action: TableDataColumnActions, row: TableRowData) => {
+  if (action.to) return
+  emit(action.emitName as never, row)
 }
 
 const innerField = ref(prop.sortField ?? '')
@@ -494,6 +581,42 @@ const onChangePerPage = (value: number) => {
 // Esc clears the current selection; Cmd/Ctrl+A selects every row on the
 // current page — only while the table itself (not some unrelated input) has
 // focus, and only when row selection is actually enabled.
+const rowClickable = computed(() => !!prop.rowTo || !!prop.rowClick)
+const INTERACTIVE = 'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="combobox"]'
+const router = useRouter()
+const onRowClick = (event: MouseEvent, row: TableRowData) => {
+  if (!rowClickable.value) return
+  if ((event.target as HTMLElement | null)?.closest(INTERACTIVE)) return
+  if (window.getSelection()?.toString()) return
+  const to = prop.rowTo?.(row)
+  if (to) {
+    if (event.metaKey || event.ctrlKey) window.open(router.resolve(to).href, '_blank')
+    else navigateTo(to)
+    return
+  }
+  prop.rowClick?.(row)
+}
+
+// Does the table need more width than the card has? Then it scrolls
+// sideways (and the header no longer sticks).
+const scrollBox = ref<HTMLElement | null>(null)
+const tableEl = ref<HTMLElement | null>(null)
+const overflowsX = ref(false)
+const measureOverflow = () => {
+  const box = scrollBox.value
+  const table = tableEl.value
+  if (!box || !table) return
+  overflowsX.value = table.scrollWidth > box.clientWidth + 1
+}
+let overflowObserver: ResizeObserver | undefined
+onMounted(() => {
+  overflowObserver = new ResizeObserver(measureOverflow)
+  if (scrollBox.value) overflowObserver.observe(scrollBox.value)
+  if (tableEl.value) overflowObserver.observe(tableEl.value)
+  measureOverflow()
+})
+onBeforeUnmount(() => overflowObserver?.disconnect())
+
 const onTableKeydown = (event: KeyboardEvent) => {
   if (!prop.isShowSelect) return
   if (event.key === 'Escape' && selected.value.length > 0) {

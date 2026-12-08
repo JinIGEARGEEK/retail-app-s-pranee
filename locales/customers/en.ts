@@ -7,6 +7,17 @@ export default {
   allStatuses: 'All accounts',
   allTiers: 'All price lists',
   allSegments: 'All segments',
+  // Short names for the segment tiles; the full name and rule are the tooltip.
+  segmentTabs: {
+    all: 'All',
+    vip: 'VIP',
+    loyal: 'Regular',
+    new: 'New',
+    occasional: 'Occasional',
+    at_risk: 'At risk',
+    lapsed: 'Lapsed',
+    prospect: 'No orders',
+  },
   allBranches: 'All branches',
   allMyBranches: 'All my branches',
   // CRM segments (composables/utils/useCustomerSegment.ts) — first match wins.

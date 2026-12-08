@@ -302,6 +302,9 @@ summary {
    * hardcoding `h-14` twice, so they can't drift out of sync if one changes.
    */
   --layout-header-height: 3.5rem;
+  /* Where sticky table headers stop: under the top bar; 0 where the layout
+   * hides it (staff, desktop: layouts/default.vue). */
+  --sticky-top: var(--layout-header-height);
 
   /*
    * Authenticated-app content background (layouts/default.vue's <main>). Kept as
@@ -367,6 +370,16 @@ summary {
    */
   --ui-text: var(--color-black);
   --ui-text-highlighted: var(--color-black);
+
+  /*
+   * Status colours: Nuxt UI uses the 500 shades, too light for text on
+   * white (green-500 ~2.3:1). The darker shades keep buttons, badges and
+   * alerts readable (>= 4.5:1) and their tints the same hue.
+   */
+  --ui-success: var(--ui-color-success-700);
+  --ui-info: var(--ui-color-info-700);
+  --ui-warning: var(--ui-color-warning-700);
+  --ui-error: var(--ui-color-error-600);
 
   /*
    * Focus/Hover Color Kit. The focus ring must reach 3:1 against what's

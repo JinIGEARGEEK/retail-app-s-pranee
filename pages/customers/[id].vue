@@ -35,9 +35,9 @@
           <p class="text-xs text-(--color-gray)">{{ t('customers.detail.memberSince', { date: dateFormat(customer.created_at) }) }}</p>
         </div>
         <div class="flex gap-2">
-          <UButton :to="`tel:${customer.tel}`" color="primary" variant="soft" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
-          <UButton :to="`mailto:${customer.email}`" color="primary" variant="soft" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
-          <UButton color="primary" variant="outline" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('customers.edit.open')" data-cy="customer-edit" @click="() => { editOpen = true }" />
+          <UButton :to="`tel:${customer.tel}`" color="success" variant="solid" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
+          <UButton :to="`mailto:${customer.email}`" color="info" variant="solid" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
+          <UButton color="primary" variant="solid" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('customers.edit.open')" data-cy="customer-edit" @click="() => { editOpen = true }" />
         </div>
       </div>
 
@@ -87,7 +87,7 @@
             </li>
           </ul>
           <div v-if="orders.length < ordersTotal" class="border-t border-(--color-light-gray-2) p-3 text-center">
-            <UButton color="primary" variant="ghost" class="rounded-lg" :label="t('global.loadMore')" :loading="ordersLoading" data-cy="customer-orders-more" @click="loadOrders(ordersPage + 1)" />
+            <UButton color="primary" variant="soft" class="rounded-lg" :label="t('global.loadMore')" :loading="ordersLoading" data-cy="customer-orders-more" @click="loadOrders(ordersPage + 1)" />
           </div>
         </UCard>
 

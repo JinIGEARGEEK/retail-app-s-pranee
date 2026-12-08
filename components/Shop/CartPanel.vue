@@ -30,7 +30,7 @@
           <UButton
             icon="material-symbols:delete-outline"
             variant="ghost"
-            color="neutral"
+            color="error"
             size="xs"
             class="self-start"
             :aria-label="t('cart.remove', { name: line.product.name })"

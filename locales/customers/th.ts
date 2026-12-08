@@ -7,6 +7,17 @@ export default {
   allStatuses: 'ทุกบัญชี',
   allTiers: 'ทุกกลุ่มราคา',
   allSegments: 'ทุกกลุ่มลูกค้า',
+  // ชื่อสั้นบนปุ่มกลุ่มลูกค้า ชื่อเต็มและเกณฑ์อยู่ในคำอธิบายเมื่อชี้
+  segmentTabs: {
+    all: 'ทั้งหมด',
+    vip: 'VIP',
+    loyal: 'ประจำ',
+    new: 'ใหม่',
+    occasional: 'ครั้งคราว',
+    at_risk: 'เสี่ยงหาย',
+    lapsed: 'ห่างหาย',
+    prospect: 'ยังไม่ซื้อ',
+  },
   allBranches: 'ทุกสาขา',
   allMyBranches: 'ทุกสาขาของฉัน',
   // กลุ่มลูกค้า (composables/utils/useCustomerSegment.ts) — ตรงข้อแรกที่เข้าเงื่อนไข

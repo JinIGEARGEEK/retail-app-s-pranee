@@ -45,6 +45,12 @@ export default {
     map: 'Map',
     payTo: 'Transfer to',
     promptpay: 'PromptPay {id}',
+    columns: {
+      branch: 'Branch',
+      hours: 'Opening hours',
+      payTo: 'Pay to',
+      status: 'Orders',
+    },
     emptyTitle: 'No branches yet',
     emptyDescription: 'Add the first branch so customers can start ordering.',
     form: {

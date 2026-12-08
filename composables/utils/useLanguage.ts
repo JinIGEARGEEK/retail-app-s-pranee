@@ -1,25 +1,7 @@
-import { setLocale as setVeeValidateLocale } from '@vee-validate/i18n'
-
-export const APP_LANGUAGES = [
-  { code: 'th', label: 'ไทย', short: 'TH' },
-  { code: 'en', label: 'English', short: 'EN' },
-] as const
-
-export type AppLanguage = typeof APP_LANGUAGES[number]['code']
-
-// Relies on Nuxt's auto-imported `useI18n` (not vue-i18n's): only the
-// module-augmented composable exposes `setLocale`, which persists the choice
-// (cookie) so @nuxtjs/i18n doesn't revert it on the next navigation.
-export const useLanguage = () => {
-  const { locale, setLocale } = useI18n()
-
-  const switchLang = (lang: AppLanguage) => {
-    setLocale(lang)
-    // Read by plugins/vee-validate.ts on the next boot; set live here so
-    // validation messages switch without a reload.
-    localStorage.setItem('lang', lang)
-    setVeeValidateLocale(lang)
-  }
-
-  return { locale, switchLang }
-}
+// The app is Thai only. English is kept (locales/**/en.ts) so the e2e suite,
+// written in English, can still run: it sets `e2e-lang` in localStorage
+// (e2e/support.ts `useEnglish`). Nothing in the app sets that key.
+export const E2E_LANG_KEY = 'e2e-lang'
+export type AppLanguage = 'th' | 'en'
+export const appLanguage = (): AppLanguage =>
+  (import.meta.client && localStorage.getItem(E2E_LANG_KEY) === 'en' ? 'en' : 'th')

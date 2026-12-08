@@ -49,6 +49,11 @@ export const useBranchStore = defineStore('branch', {
       await this.fetchAll()
       return response.data.data
     },
+    async remove (id: number): Promise<void> {
+      const { $api } = useNuxtApp()
+      await $api.delete(`/branches/${id}`)
+      await this.fetchAll()
+    },
     select (id: number | null) {
       this.selectedId = id
       if (id) localStorage.setItem(STORAGE_KEY, String(id))

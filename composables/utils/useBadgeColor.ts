@@ -8,7 +8,10 @@
 // derive color from a store row's is_won_stage/is_disqualified_stage flags,
 // not from a fixed status->color map.
 // 'purple' is the app's own extra Nuxt UI colour (nuxt.config.ts ui.theme.colors).
-export type BadgeColor = 'neutral' | 'info' | 'success' | 'error' | 'warning' | 'purple'
+// The one colour vocabulary for status badges and everything that wears a
+// status's colour beside it (FilterTiles, segment chips): pick a name here,
+// never a raw class, so a badge and its tile can't drift apart.
+export type BadgeColor = 'primary' | 'secondary' | 'neutral' | 'info' | 'success' | 'error' | 'warning' | 'purple'
 
 export const badgeColorFromMap = <T extends string>(status: T, map: Partial<Record<T, BadgeColor>>): BadgeColor =>
   map[status] ?? 'neutral'

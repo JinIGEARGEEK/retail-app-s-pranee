@@ -230,9 +230,10 @@ test('staff adds a branch with weekly hours; customers see it until it is closed
   await page.getByTestId('branch-save').click()
 
   await expect(page).toHaveURL(/\/branches$/)
-  await expect(page.getByTestId('branch-hours-3')).toHaveText(
-    'Mon-Fri 07:30-17:30 (break 12:00-13:00, 14:00-14:15)Sat 07:30-17:30Sun Closed',
-  )
+  // One row per group of days, breaks under the hours.
+  const hours = page.getByTestId('branch-hours-3')
+  await expect(hours.locator('dt')).toHaveText(['Mon-Fri', 'Sat', 'Sun'])
+  await expect(hours.locator('dd')).toHaveText(['07:30-17:30Break 12:00-13:00Break 14:00-14:15', '07:30-17:30', 'Closed'])
 
   // The customer can pick it.
   await logout(page)
@@ -450,8 +451,8 @@ test('the dashboard shows sales and customers by period and branch; branch staff
   await expect(page.getByTestId('dashboard-customer-branches').locator('tbody tr')).toHaveCount(2)
   await page.getByTestId('segment-at_risk').click()
   await expect(page).toHaveURL(/\/customers\?segment=at_risk/)
-  await expect(page.getByRole('link', { name: 'มาลี ทองดี' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'มาลี ทองดี', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข', exact: true })).toHaveCount(0)
 
   // Branch staff get the same dashboard for their own branch only.
   await logout(page)
@@ -469,16 +470,16 @@ test('the customer page shows how a customer buys, per branch', async ({ page })
   await page.goto('/customers?branch=2')
   await expect(page.getByTestId('overview-buyers-value')).toHaveText(/^\d+$/)
   // ธนพล buys only at สาขาบ้านพลับ.
-  await expect(page.getByRole('link', { name: 'ชัยวัฒน์ ใจงาม' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'ธนพล ก่อสร้างดี' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'ชัยวัฒน์ ใจงาม', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'ธนพล ก่อสร้างดี', exact: true })).toHaveCount(0)
 
   // Segment pills filter the list in one tap.
   await page.goto('/customers')
   await page.getByTestId('segment-lapsed').click()
   await expect(page).toHaveURL(/segment=lapsed/)
   await expect(page.getByTestId('segment-lapsed')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('link', { name: 'สุรชัย พานิช' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'สุรชัย พานิช', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข', exact: true })).toHaveCount(0)
 
   await page.goto('/customers/10')
   await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', 'loyal')
@@ -497,8 +498,8 @@ test('staff look up a customer, keep a team note, and an admin can disable the a
   await page.getByTestId('nav-customers').click()
   await expect(page).toHaveURL(/\/customers/)
   await page.locator('input[data-cy="customers-search"]').fill('wipa')
-  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข' }).first()).toBeVisible()
-  await expect(page.getByRole('link', { name: 'สมชาย ใจดี' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'วิภา ศรีสุข', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'สมชาย ใจดี', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: 'วิภา ศรีสุข' }).first().click()
   await expect(page).toHaveURL(/\/customers\/10$/)
   await expect(page.getByTestId('customer-tile-orders')).toBeVisible()

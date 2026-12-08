@@ -11,15 +11,14 @@
     <!-- Restock nudge: what's out or at/below its own alert level. -->
     <div
       v-if="alertsStore.stockAttention > 0"
-      class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border-l-4 border-(--color-brand-yellow) bg-(--color-warning-bg) px-4 py-3 text-sm"
+      class="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border-l-4 border-(--color-brand-yellow) bg-(--color-warning-bg) py-1.5 pr-2 pl-3 text-sm"
       data-cy="stock-alerts"
     >
-      <UIcon name="material-symbols:warning-outline" class="size-5 shrink-0" />
-      <span class="font-medium">{{ t('items.alerts.title') }}</span>
-      <button v-if="alertsStore.stock.out" type="button" class="cursor-pointer underline-offset-2 hover:underline" data-cy="stock-alerts-out" @click="stockFilter = 'out'">
+      <span class="mr-1 font-medium">{{ t('items.alerts.title') }}</span>
+      <button v-if="alertsStore.stock.out" type="button" class="h-6 cursor-pointer rounded-md bg-(--color-error-bg) px-2 text-xs font-medium text-(--color-danger-text) ring-1 ring-(--color-danger-text)/20 transition-colors ring-inset hover:ring-(--color-danger-text)/50" data-cy="stock-alerts-out" @click="stockFilter = 'out'">
         {{ t('items.alerts.out', { count: alertsStore.stock.out }) }}
       </button>
-      <button v-if="alertsStore.stock.low" type="button" class="cursor-pointer underline-offset-2 hover:underline" data-cy="stock-alerts-low" @click="stockFilter = 'low'">
+      <button v-if="alertsStore.stock.low" type="button" class="h-6 cursor-pointer rounded-md bg-white px-2 text-xs font-medium text-warning ring-1 ring-warning/30 transition-colors ring-inset hover:ring-warning/60" data-cy="stock-alerts-low" @click="stockFilter = 'low'">
         {{ t('items.alerts.low', { count: alertsStore.stock.low }) }}
       </button>
     </div>
@@ -47,6 +46,7 @@
 
     <TableData
       v-model:page="page"
+      :row-to="(r) => `/items/${asProduct(r).id}`"
       server-paginated
       :columns="columns"
       :rows="displayRows"
@@ -66,6 +66,7 @@
       @change-page="onChangePage"
       @change-per-page="onChangePerPage"
       @sort="onSort"
+      @delete="(r) => requestDelete(asProduct(r))"
     >
       <template #cell-item="{ row }">
         <NuxtLink :to="`/items/${asProduct(row).id}`" class="group flex min-w-0 items-center gap-3" :data-cy="`item-link-${asProduct(row).id}`">
@@ -105,6 +106,7 @@
       </template>
     </TableData>
 
+    <ConfirmDeleteModal v-model:open="deleteOpen" :name="deleteName" @confirm="confirmDelete" />
     <ItemStockAdjustModal v-model:open="adjustOpen" :product="adjustTarget?.product ?? null" :branch="adjustTarget?.branch ?? null" @saved="onAdjusted" />
   </div>
 </template>
@@ -220,7 +222,31 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('items.columns.price'), align: 'right', field: 'priceText', isSort: true, width: 150 },
   ...myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}`, width: 130 })),
   { label: t('items.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 130 },
+  {
+    label: t('global.table.actions'),
+    field: 'actions',
+    type: TABLE_CARD_TYPE.ACTION,
+    rowName: r => asProduct(r).name,
+    // Staff only read the catalog (and count stock) on the item page.
+    actions: [
+      userStore.isAdmin
+        ? { label: t('global.table.rowActions.edit'), emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' as const, to: r => `/items/${asProduct(r).id}` }
+        : { label: t('global.table.rowActions.view'), emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/items/${asProduct(r).id}` },
+      { label: t('global.table.rowActions.delete'), emitName: 'delete', icon: 'material-symbols:delete-outline', color: 'error' as const, hideIf: () => !userStore.isAdmin },
+    ],
+  },
 ])
+
+// --- Delete (Admin): an item already on orders is refused; hide it instead ---
+const { open: deleteOpen, targetName: deleteName, requestDelete, confirmDelete } = useDeleteConfirm<ManagedProduct>({
+  remove: product => itemsStore.remove(product.id),
+  name: product => product.name,
+  deletedMessage: product => t('global.table.rowActions.deleted', { name: product.name }),
+  onDeleted: () => {
+    fetch()
+    alertsStore.fetchStockAlerts().catch(() => {})
+  },
+})
 
 // --- Stock adjust ---
 const adjustOpen = ref(false)

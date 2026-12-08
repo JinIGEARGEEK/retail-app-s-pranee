@@ -1,70 +1,133 @@
 <template>
-  <div class="flex min-h-screen bg-(--color-content-bg) print:bg-white">
-    <!-- Staff, desktop: side menu (customers get top-bar links instead). -->
+  <div class="flex min-h-screen bg-(--color-content-bg) print:bg-white" :class="{ 'md:[--sticky-top:0px]': isStaff }">
+    <!-- Staff on desktop: the sidebar carries the brand and the account, so
+    the top bar (empty there) is hidden and sticky table headers stick to
+    the window top (`--sticky-top`, global.css). -->
+    <!-- Staff, desktop: side menu (customers get top-bar links instead).
+    Narrow (13rem) so the tables get the room, and collapsible to a 4rem icon
+    strip (names as tooltips, badges as corner counts; remembered per
+    browser). Deep indigo gradient with a warm glow from the logo orange,
+    grouped links, the current page a white pill whose icon tile turns
+    orange. -->
     <aside
       v-if="isStaff"
-      class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-(--color-brand-blue) text-white md:flex print:hidden"
+      class="dark-surface sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden bg-[linear-gradient(180deg,var(--color-brand-blue)_0%,var(--color-sidebar-bg)_100%)] text-white transition-[width] duration-200 md:flex print:hidden"
+      :class="collapsed ? 'w-16' : 'w-52'"
+      :data-collapsed="collapsed || undefined"
       data-cy="staff-sidebar"
     >
-      <NuxtLink :to="homePath" class="flex h-(--layout-header-height) shrink-0 items-center gap-2 border-b border-white/10 px-5">
-        <span class="flex size-8 items-center justify-center rounded-lg bg-white">
+      <span class="pointer-events-none absolute -top-28 -left-20 size-64 rounded-full bg-(--color-brand-orange)/25 blur-3xl" aria-hidden="true" />
+      <span class="pointer-events-none absolute -right-24 bottom-24 size-56 rounded-full bg-(--color-brand-yellow)/10 blur-3xl" aria-hidden="true" />
+
+      <NuxtLink
+        :to="homePath"
+        class="relative flex h-(--layout-header-height) shrink-0 items-center gap-2.5 border-b border-white/10"
+        :class="collapsed ? 'justify-center px-0' : 'px-4'"
+        :aria-label="collapsed ? t('layout.appName') : undefined"
+      >
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm shadow-black/20">
           <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
         </span>
-        <span class="text-lg font-medium">{{ t('layout.appName') }}</span>
-        <span class="ml-auto rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[11px] leading-none font-medium text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
+        <span class="flex min-w-0 flex-col items-start gap-0.5" :class="{ 'sr-only': collapsed }">
+          <span class="truncate text-base leading-tight font-semibold whitespace-nowrap">{{ t('layout.appName') }}</span>
+          <span class="rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
+        </span>
       </NuxtLink>
 
-      <nav class="flex flex-1 flex-col gap-1 overflow-y-auto p-3" :aria-label="t('layout.navigationMenu')">
-        <NuxtLink
-          v-for="item in navItems"
-          :key="item.path"
-          :to="item.path"
-          class="relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors"
-          :class="isActive(item) ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/8 hover:text-white'"
-          :aria-current="isActive(item) ? 'page' : undefined"
-          :data-cy="`nav-${item.key}`"
-        >
-          <span v-if="isActive(item)" class="absolute inset-y-2 left-0 w-1 rounded-r bg-(--color-brand-yellow)" aria-hidden="true" />
-          <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-5" />
-          {{ item.label }}
-          <span
-            v-if="item.badge"
-            class="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-medium tabular-nums"
-            :class="item.badgeTone === 'warn' ? 'bg-white/20 text-white' : 'bg-(--color-brand-orange) text-white'"
-            :aria-label="item.badgeLabel"
-            :data-cy="`nav-${item.key}-badge`"
-          >{{ item.badge > 99 ? '99+' : item.badge }}</span>
-        </NuxtLink>
+      <nav class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-2.5 py-4" :class="collapsed ? 'gap-2' : 'gap-4'" :aria-label="t('layout.navigationMenu')">
+        <div v-for="(group, gi) in navGroups" :key="group.key" class="flex flex-col gap-0.5">
+          <!-- Collapsed: a thin rule between groups instead of the name. -->
+          <p v-if="!collapsed" class="px-2.5 pb-1 text-[11px] font-medium tracking-wide whitespace-nowrap text-white/50">{{ group.label }}</p>
+          <span v-else-if="gi > 0" class="mx-2 mb-2 border-t border-white/15" aria-hidden="true" />
+          <UTooltip
+            v-for="item in group.items"
+            :key="item.path"
+            :text="item.badge ? `${item.label} (${item.badge})` : item.label"
+            :disabled="!collapsed"
+            :content="{ side: 'right', sideOffset: 10 }"
+          >
+            <NuxtLink
+              :to="item.path"
+              class="group relative flex h-10 items-center gap-2.5 rounded-lg px-1.5 text-sm transition-colors"
+              :class="isActive(item) ? 'bg-white font-medium text-(--color-brand-blue) shadow-md shadow-black/20' : 'text-white/80 hover:bg-white/10 hover:text-white'"
+              :aria-current="isActive(item) ? 'page' : undefined"
+              :aria-label="collapsed ? item.label : undefined"
+              :data-cy="`nav-${item.key}`"
+            >
+              <span
+                class="flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
+                :class="isActive(item) ? 'bg-(--color-brand-orange) text-white' : 'bg-white/10 group-hover:bg-white/15'"
+              >
+                <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-4.5" />
+              </span>
+              <span v-if="!collapsed" class="min-w-0 flex-1 truncate whitespace-nowrap">{{ item.label }}</span>
+              <span
+                v-if="item.badge"
+                class="flex items-center justify-center rounded-full leading-none font-semibold tabular-nums"
+                :class="[
+                  item.badgeTone === 'warn' ? 'bg-(--color-brand-yellow) text-(--color-brand-ink)' : 'bg-(--color-brand-orange) text-white',
+                  collapsed ? 'absolute -top-1 right-0.5 h-4 min-w-4 px-1 text-[10px] ring-2 ring-(--color-brand-blue)' : 'mr-1 h-5 min-w-5 px-1.5 text-[11px]',
+                ]"
+                :aria-label="item.badgeLabel"
+                :data-cy="`nav-${item.key}-badge`"
+              >{{ item.badge > 99 ? '99+' : item.badge }}</span>
+            </NuxtLink>
+          </UTooltip>
+        </div>
       </nav>
 
-      <div class="flex flex-col gap-1 border-t border-white/10 p-3">
-        <NuxtLink
-          to="/account"
-          class="flex items-center gap-3 rounded-lg px-3 py-2 transition-colors"
-          :class="isActive(profileItem) ? 'bg-white/15' : 'hover:bg-white/8'"
-          data-cy="sidebar-profile"
+      <div class="relative flex flex-col gap-1.5 p-2.5">
+        <UTooltip :text="t('layout.expandMenu')" :disabled="!collapsed" :content="{ side: 'right', sideOffset: 10 }">
+          <button
+            type="button"
+            class="flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-xs whitespace-nowrap text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            :class="{ 'justify-center px-0': collapsed }"
+            :aria-label="collapsed ? t('layout.expandMenu') : undefined"
+            :aria-expanded="!collapsed"
+            data-cy="sidebar-toggle"
+            @click="toggleSidebar"
+          >
+            <UIcon :name="collapsed ? 'material-symbols:left-panel-open-outline' : 'material-symbols:left-panel-close-outline'" class="size-4.5 shrink-0" />
+            <span v-if="!collapsed">{{ t('layout.collapseMenu') }}</span>
+          </button>
+        </UTooltip>
+        <div
+          class="flex items-center gap-1 rounded-xl bg-white/8 p-1 ring-1 ring-white/10 ring-inset"
+          :class="{ 'flex-col': collapsed }"
         >
-          <UAvatar :text="userInitials" size="sm" class="bg-white/15 text-white" />
-          <span class="min-w-0">
-            <span class="block truncate text-sm">{{ userDisplayName }}</span>
-            <span class="block truncate text-xs text-white/60">{{ email }}</span>
-          </span>
-        </NuxtLink>
-        <button
-          type="button"
-          class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/8 hover:text-white"
-          data-cy="sidebar-logout"
-          @click="logout()"
-        >
-          <UIcon name="material-symbols:logout" class="size-5" />
-          {{ t('layout.logout') }}
-        </button>
+          <UTooltip :text="`${userDisplayName} · ${email}`" :content="{ side: 'right', sideOffset: 10 }">
+            <NuxtLink
+              to="/account"
+              class="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1.5 transition-colors"
+              :class="isActive(profileItem) ? 'bg-white/15' : 'hover:bg-white/10'"
+              :aria-label="collapsed ? t('layout.nav.profile') : undefined"
+              data-cy="sidebar-profile"
+            >
+              <UAvatar :text="userInitials" size="sm" class="shrink-0 bg-(--color-brand-yellow) font-medium text-(--color-brand-ink)" />
+              <span v-if="!collapsed" class="min-w-0">
+                <span class="block truncate text-[13px] leading-tight">{{ userDisplayName }}</span>
+                <span class="block truncate text-[11px] text-white/60">{{ email }}</span>
+              </span>
+            </NuxtLink>
+          </UTooltip>
+          <UTooltip :text="t('layout.logout')" :content="{ side: collapsed ? 'right' : 'top', sideOffset: 10 }">
+            <button
+              type="button"
+              class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+              :aria-label="t('layout.logout')"
+              data-cy="sidebar-logout"
+              @click="logout()"
+            >
+              <UIcon name="material-symbols:logout" class="size-4.5" />
+            </button>
+          </UTooltip>
+        </div>
       </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] print:hidden">
-      <div class="mx-auto flex h-(--layout-header-height) max-w-7xl items-center gap-3 px-4 md:gap-6 md:px-5">
+    <header class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] print:hidden" :class="{ 'md:hidden': isStaff }">
+      <div class="mx-auto flex h-(--layout-header-height) items-center gap-3 px-4 md:gap-6 md:px-5" :class="contentWidth">
         <NuxtLink :to="homePath" class="flex shrink-0 items-center gap-2" :class="{ 'md:hidden': isStaff }" data-cy="nav-home">
           <span class="flex size-8 items-center justify-center rounded-lg bg-(--color-brand-blue)">
             <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
@@ -106,8 +169,6 @@
             >{{ cartStore.count > 99 ? '99+' : cartStore.count }}</span>
           </button>
 
-          <LayoutLangMenu />
-
           <UDropdownMenu v-if="!isStaff" :items="userMenu" :content="{ align: 'end' }">
             <UButton variant="ghost" color="neutral" class="hidden rounded-lg md:inline-flex" :aria-label="t('layout.userMenu')" data-cy="header-user">
               <UAvatar :text="userInitials" size="sm" class="bg-(--color-primary-bg) text-(--color-primary)" />
@@ -125,7 +186,7 @@
       <div v-if="branchBarOpen" class="fixed inset-0 z-20 bg-black/50" aria-hidden="true" data-cy="branch-bar-overlay" @click="branchBarOpen = false" />
     </Transition>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="showTabBar ? 'pb-24' : 'pb-8'">
+    <main class="mx-auto w-full flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="[contentWidth, showTabBar ? 'pb-24' : 'pb-8']">
       <slot />
     </main>
 
@@ -182,6 +243,7 @@ interface NavItem {
 const { t } = useI18n()
 const route = useRoute()
 const { logout } = useAuth()
+const { collapsed, toggle: toggleSidebar } = useSidebarCollapsed()
 const userStore = useUserStore()
 const branchStore = useBranchStore()
 const cartStore = useCartStore()
@@ -266,6 +328,21 @@ const navItems = computed(() => {
     ? [dashboardItem.value, ordersItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
     : [ordersItem.value, dashboardItem.value, itemsItem.value, customersItem.value]
 })
+// Sidebar sections (desktop). The flat `navItems` order still drives the
+// mobile tab bar.
+const navGroups = computed(() => isAdmin.value
+  ? [
+      { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
+      { key: 'sales', label: t('layout.navGroups.sales'), items: [ordersItem.value, customersItem.value, itemsItem.value] },
+      { key: 'settings', label: t('layout.navGroups.settings'), items: [branchesItem.value, staffItem.value] },
+    ]
+  : [
+      { key: 'work', label: t('layout.navGroups.work'), items: [ordersItem.value, itemsItem.value, customersItem.value] },
+      { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
+    ])
+// Staff screens are mostly wide tables: give them the room the narrow
+// sidebar frees; the shop keeps its reading width.
+const contentWidth = computed(() => (isStaff.value ? 'max-w-[100rem]' : 'max-w-7xl'))
 // Mobile tab bar: at most four sections plus Profile (Admin reaches
 // Branches and Staff accounts from the profile page on a phone).
 const tabItems = computed(() => [...navItems.value.slice(0, 4), profileItem.value])

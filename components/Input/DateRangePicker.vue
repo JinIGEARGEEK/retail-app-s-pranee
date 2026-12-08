@@ -12,6 +12,7 @@
         :id="fieldId"
         readonly
         v-bind="omitFieldValue(field)"
+        type="text"
         :data-cy="dataCy"
         :placeholder="placeholder || t('global.input.dateRangePlaceholder')"
         :model-value="rangeLabel"

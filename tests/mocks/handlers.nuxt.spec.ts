@@ -112,6 +112,24 @@ describe('mock API', () => {
     expect(final.status_history.map(e => e.status)).toEqual(['pending_review', 'payment_rejected', 'pending_review', 'confirmed', 'preparing', 'ready_for_pickup', 'completed'])
   })
 
+  it('filters orders by the local day they were placed', async () => {
+    const local = (iso: string | Date) => {
+      const d = new Date(iso)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    const all = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '500' }))
+    const day = local(all[0]!.created_at)
+    const that = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '500', from: day, to: day }))
+    expect(that.length).toBeGreaterThan(0)
+    expect(that.every(o => local(o.created_at) === day)).toBe(true)
+    expect(that.length).toBe(all.filter(o => local(o.created_at) === day).length)
+    // Open-ended on either side.
+    const since = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '500', from: day }))
+    expect(since.every(o => local(o.created_at) >= day)).toBe(true)
+    expect(fields(await call('GET', '/orders', null, STAFF, { from: '2026-12-10', to: '2026-12-01' })).to).toEqual(['invalid'])
+    expect(fields(await call('GET', '/orders', null, STAFF, { from: '10/12/2026' })).from).toEqual(['invalid'])
+  })
+
   it('lets a customer cancel only while the order is under review', async () => {
     const order = data<Order>(await call('POST', '/orders', orderForm()))
     await call('PATCH', `/orders/${order.id}/status`, { status: 'confirmed', note: '' }, STAFF)
@@ -289,6 +307,45 @@ describe('mock API', () => {
     it('records a store delivery with an optional driver', async () => {
       await dispatch({ method: 'store', driver_name: 'Truck 2' })
       expect(data<Order>(await call('GET', '/orders/2')).shipment).toMatchObject({ method: 'store', driver_name: 'Truck 2', tracking_number: null })
+    })
+  })
+
+  describe('deleting', () => {
+    const BRANCH_STAFF = 'mock-token-3' // Staff at branch 1 only
+
+    it('deletes an item nobody has ordered, with its stock, but refuses one on orders', async () => {
+      const form = new FormData()
+      const values = { sku: 'del-01', name: 'Gone soon', description: '', category_id: '1', unit: 'ชิ้น', price: '10', is_active: 'true', stock: JSON.stringify([{ branch_id: 1, quantity: 3 }]) }
+      for (const [k, v] of Object.entries(values)) form.append(k, v)
+      const item = data<ManagedProduct>(await call('POST', '/products', form, STAFF))
+      expect((await call('DELETE', `/products/${item.id}`, null, BRANCH_STAFF)).status).toBe(403)
+      expect((await call('DELETE', `/products/${item.id}`, null, STAFF)).status).toBe(204)
+      expect((await call('GET', `/products/${item.id}`, null, STAFF)).status).toBe(404)
+      expect(fields(await call('DELETE', '/products/1', null, STAFF)).id).toEqual(['product_has_orders'])
+    })
+
+    it('deletes a branch without orders and takes it off staff, but refuses one with orders', async () => {
+      const week = [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, is_open: true, open: '08:00', close: '17:00', breaks: [] }))
+      const branch = data<Branch>(await call('POST', '/branches', {
+        code: 'del', name: 'สาขาทดลอง', address: '1 Test', tel: '042111222', opening_hours: week, map_url: '', is_active: true,
+        payment: { bank_name: 'Demo Bank', account_name: 'Test', account_number: '000' },
+      }, STAFF))
+      const staffBody = { first_name: 'Dao', last_name: 'Test', email: 'dao@example.com', tel: '0811111112', role: 'Staff', branch_ids: [1, branch.id], is_active: true }
+      const member = data<StaffCreated>(await call('POST', '/staff', staffBody, STAFF)).staff
+      expect((await call('DELETE', `/branches/${branch.id}`, null, STAFF)).status).toBe(204)
+      expect(data<Branch[]>(await call('GET', '/branches', null, STAFF)).map(b => b.id)).not.toContain(branch.id)
+      expect(data<StaffMember>(await call('GET', `/staff/${member.id}`, null, STAFF)).branch_ids).toEqual([1])
+      expect(fields(await call('DELETE', '/branches/1', null, STAFF)).id).toEqual(['branch_has_orders'])
+    })
+
+    it('deletes a staff account (its sessions end), Admin only, never your own', async () => {
+      const body = { first_name: 'Ple', last_name: 'Test', email: 'ple@example.com', tel: '0811111113', role: 'Staff', branch_ids: [1], is_active: true }
+      const created = data<StaffCreated>(await call('POST', '/staff', body, STAFF))
+      expect((await call('DELETE', `/staff/${created.staff.id}`, null, STAFF)).status).toBe(204)
+      expect((await call('POST', '/auth/login', { email: 'ple@example.com', password: created.temporary_password }, null)).status).toBe(401)
+      expect((await call('GET', '/auth/me', null, `mock-token-${created.staff.id}`)).status).toBe(401)
+      expect(fields(await call('DELETE', '/staff/2', null, STAFF)).id).toEqual(['delete_self'])
+      expect((await call('DELETE', '/staff/2', null, BRANCH_STAFF)).status).toBe(403)
     })
   })
 
@@ -485,6 +542,24 @@ describe('mock API', () => {
     it('is for staff only', async () => {
       expect((await list({}, CUSTOMER)).status).toBe(403)
       expect((await call('GET', '/customers/1', null, CUSTOMER)).status).toBe(403)
+    })
+
+    it('counts customers per segment after every filter but the segment itself', async () => {
+      const counts = (r: { body: unknown }) => (r.body as { segment_counts: CustomerSegmentCounts }).segment_counts
+      const everyone = await list({ per_page: '200' })
+      const all = counts(everyone)
+      expect(all.all).toBe((everyone.body as { total: number }).total)
+      expect(Object.entries(all).filter(([k]) => k !== 'all').reduce((t, [, v]) => t + v, 0)).toBe(all.all)
+
+      // Picking a segment narrows the list, not the counts.
+      const vip = await list({ segment: 'vip', per_page: '200' })
+      expect(counts(vip)).toEqual(all)
+      expect((vip.body as { total: number }).total).toBe(all.vip)
+
+      // Another filter (price list) narrows the counts too.
+      const contractors = await list({ price_tier: 'contractor', per_page: '200' })
+      expect(counts(contractors).all).toBe((contractors.body as { total: number }).total)
+      expect(counts(contractors).all).toBeLessThan(all.all)
     })
 
     it('lists customers with their figures, latest order first, and searches by name, email or phone', async () => {

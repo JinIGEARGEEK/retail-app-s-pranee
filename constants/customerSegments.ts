@@ -4,7 +4,8 @@
 // blue/green = doing well, blue = new, amber = at risk, red = lapsed,
 // gray = no status. The name is always printed next to the colour.
 // `icon` is kept for the few places that still pair one with a heading.
-type BadgeColor = 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral'
+import type { BadgeColor } from '~/composables/utils/useBadgeColor'
+
 export const SEGMENT_STYLE: Record<CustomerSegment, { icon: string, color: BadgeColor, dot: string }> = {
   vip: { icon: 'material-symbols:workspace-premium-outline', color: 'primary', dot: 'bg-(--color-segment-vip)' },
   loyal: { icon: 'material-symbols:favorite-outline', color: 'success', dot: 'bg-(--color-segment-loyal)' },

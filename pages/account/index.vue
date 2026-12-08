@@ -69,11 +69,6 @@
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
           </NuxtLink>
         </li>
-        <li class="account-row cursor-default">
-          <UIcon name="material-symbols:language" class="size-5 text-(--color-primary)" />
-          <span class="flex-1">{{ t('account.language') }}</span>
-          <SwitchLang class="text-(--color-primary)" />
-        </li>
       </ul>
     </UCard>
 

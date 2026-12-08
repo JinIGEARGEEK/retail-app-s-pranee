@@ -919,6 +919,23 @@ const routes: [string, RegExp, Handler][] = [
     save()
     return ok(branch)
   })],
+  // A branch that has taken orders stays (sales reports count by branch):
+  // close it instead. Staff lose it from their branches; its stock goes.
+  ['DELETE', /^\/branches\/(\d+)$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const branch = db().branches.find(b => b.id === Number(m[1]))
+    if (!branch) return fail(404, 'NOT_FOUND', 'Branch not found')
+    if (db().orders.some(o => o.branch_id === branch.id)) return validation({ id: ['branch_has_orders'] })
+    if (branch.is_active && !db().branches.some(b => b.id !== branch.id && b.is_active)) return validation({ id: ['last_active'] })
+    const data = db()
+    data.branches = data.branches.filter(b => b.id !== branch.id)
+    data.stock = data.stock.filter(s => s.branch_id !== branch.id)
+    data.stock_movements = data.stock_movements.filter(x => x.branch_id !== branch.id)
+    for (const u of data.users) u.branch_ids = u.branch_ids.filter(id => id !== branch.id)
+    save()
+    return { status: 204, body: '' }
+  })],
   ['GET', /^\/categories$/, authed(() => ok(db().categories))],
   ['GET', /^\/branches\/(\d+)\/products$/, authed((req, m, user) => {
     const branchId = Number(m[1])
@@ -934,7 +951,16 @@ const routes: [string, RegExp, Handler][] = [
 
   ['GET', /^\/orders$/, authed((req, _m, user) => {
     const search = (req.params.search || '').trim().toLowerCase()
+    // Placed between `from` and `to` (local days, inclusive); either may be left out.
+    const from = req.params.from || ''
+    const to = req.params.to || ''
+    const dateErrors: Record<string, string[]> = {}
+    if (from && !DATE_ONLY.test(from)) dateErrors.from = ['invalid']
+    if (to && !DATE_ONLY.test(to)) dateErrors.to = ['invalid']
+    else if (from && to && from > to) dateErrors.to = ['invalid']
+    if (Object.keys(dateErrors).length) return validation(dateErrors)
     let items = db().orders
+      .filter(o => (!from || localDate(o.created_at) >= from) && (!to || localDate(o.created_at) <= to))
       .filter(o => canSeeOrder(user, o))
       .filter(o => !req.params.status || o.status === req.params.status)
       .filter(o => !req.params.branch_id || o.branch_id === Number(req.params.branch_id))
@@ -1287,6 +1313,21 @@ const routes: [string, RegExp, Handler][] = [
     save()
     return ok(toManaged(product))
   })],
+  // An item that has been ordered stays (reports and order history look it
+  // up): hide it instead. Its stock rows and history go with it.
+  ['DELETE', /^\/products\/(\d+)$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const product = db().products.find(p => p.id === Number(m[1]))
+    if (!product) return fail(404, 'NOT_FOUND', 'Item not found')
+    if (db().orders.some(o => o.items.some(i => i.product_id === product.id))) return validation({ id: ['product_has_orders'] })
+    const data = db()
+    data.products = data.products.filter(p => p.id !== product.id)
+    data.stock = data.stock.filter(s => s.product_id !== product.id)
+    data.stock_movements = data.stock_movements.filter(x => x.product_id !== product.id)
+    save()
+    return { status: 204, body: '' }
+  })],
 
   // ── Customer notifications ───────────────────────────────────────────
   ['GET', /^\/notifications$/, authed((_req, _m, user) => {
@@ -1327,7 +1368,14 @@ const routes: [string, RegExp, Handler][] = [
         || c.email.toLowerCase().includes(search)
         || (digits.length >= 3 && c.tel.includes(digits)))
       .map(c => toCustomer(c, user, branchId))
-      .filter(c => !segment || c.segment === segment)
+    // How many of the customers the other filters leave are in each segment
+    // (the list page's segment tiles), before the segment filter itself.
+    const segmentCounts = Object.fromEntries(['all', ...CUSTOMER_SEGMENTS].map(k => [k, 0])) as CustomerSegmentCounts
+    for (const c of items) {
+      segmentCounts.all++
+      segmentCounts[c.segment]++
+    }
+    items = items.filter(c => !segment || c.segment === segment)
     const sort = req.params.sort || '-last_order_at'
     const key = sort.replace(/^-/, '') as typeof CUSTOMER_SORTS[number]
     if (!CUSTOMER_SORTS.includes(key)) return validation({ sort: ['not_an_option'] })
@@ -1339,7 +1387,8 @@ const routes: [string, RegExp, Handler][] = [
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
       return (x < y ? -1 : x > y ? 1 : 0) * dir
     })
-    return paged(items, req.params)
+    const res = paged(items, req.params)
+    return { ...res, body: { ...(res.body as object), segment_counts: segmentCounts } }
   })],
   ['GET', /^\/customers\/(\d+)$/, authed((_req, m, user) => {
     const denied = staffOnly(user)
@@ -1454,6 +1503,19 @@ const routes: [string, RegExp, Handler][] = [
     Object.assign(member, values)
     save()
     return ok(toStaff(member))
+  })],
+  // Comments and status history keep the name they were written under. Only
+  // an active Admin gets here, so another Admin always remains.
+  ['DELETE', /^\/staff\/(\d+)$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const member = db().users.find(u => u.id === Number(m[1]) && isStaffRole(u.role))
+    if (!member) return fail(404, 'NOT_FOUND', 'Staff member not found')
+    if (member.id === user.id) return validation({ id: ['delete_self'] })
+    const data = db()
+    data.users = data.users.filter(u => u.id !== member.id)
+    save()
+    return { status: 204, body: '' }
   })],
   ['POST', /^\/staff\/(\d+)\/reset-password$/, authed((_req, m, user) => {
     const denied = adminOnly(user)

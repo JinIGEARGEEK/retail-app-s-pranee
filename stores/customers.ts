@@ -4,8 +4,8 @@ export const useCustomersStore = defineStore('customers', {
   actions: {
     async fetchList (params?: Record<string, unknown>) {
       const { $api } = useNuxtApp()
-      const response = await $api.get<ApiResponse<CustomerSummary[]>>('/customers', { params })
-      return { items: response.data.data, total: response.data.total, totalPage: response.data.total_page }
+      const response = await $api.get<ApiResponse<CustomerSummary[]> & { segment_counts?: CustomerSegmentCounts }>('/customers', { params })
+      return { items: response.data.data, total: response.data.total, totalPage: response.data.total_page, segmentCounts: response.data.segment_counts ?? null }
     },
     async fetchOne (id: number): Promise<CustomerDetail> {
       const { $api } = useNuxtApp()
