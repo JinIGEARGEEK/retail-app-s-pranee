@@ -83,6 +83,7 @@
 
     <TableData
       v-model:page="page"
+      even-gaps
       :row-to="(r) => `/customers/${cust(r).id}`"
       server-paginated
       :columns="columns"
@@ -121,7 +122,7 @@
       </template>
       <!-- Who: name, segment, contractor / disabled flags, phone (+ email on desktop). -->
       <template #cell-nameLink="{ row: r, isMobile }">
-        <div class="min-w-0">
+        <div class="min-w-0 md:max-w-80">
           <div class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/customers/${cust(r).id}`" class="font-medium text-(--color-primary) hover:underline">{{ fullName(cust(r)) }}</NuxtLink>
             <CustomerSegmentBadge :segment="cust(r).segment" size="sm" />
@@ -324,10 +325,10 @@ const displayRows = computed(() => rows.value.map(c => ({
 })))
 
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('customers.columns.name'), align: 'left', field: 'nameLink', isSort: true },
-  { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', isSort: true, width: 170 },
-  { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true, width: 150 },
-  { label: t('customers.columns.lastOrder'), align: 'left', field: 'lastOrderText', isSort: true, width: 150 },
+  { label: t('customers.columns.name'), align: 'left', field: 'nameLink', isSort: true, wrap: true },
+  { label: t('customers.columns.orders'), align: 'left', field: 'ordersText', isSort: true },
+  { label: t('customers.columns.spent'), align: 'right', field: 'spentText', isSort: true },
+  { label: t('customers.columns.lastOrder'), align: 'left', field: 'lastOrderText', isSort: true },
   {
     label: t('global.table.actions'),
     field: 'actions',

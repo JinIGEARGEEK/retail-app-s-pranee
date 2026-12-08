@@ -72,9 +72,11 @@ export default {
       clearFilters: 'ล้างตัวกรอง',
     },
     pagination: {
-      allItem: 'ทั้งหมด',
       rowPerPage: 'แถวต่อหน้า',
-      goToPage: 'ไปที่หน้า',
+      range: 'แสดง {from}-{to} จาก {total} รายการ',
+      perPageOption: '{size} / หน้า',
+      page: 'หน้า {page}',
+      label: 'หน้า',
     },
   },
   input: {

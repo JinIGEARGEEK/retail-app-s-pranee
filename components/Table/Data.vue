@@ -1,9 +1,10 @@
 <template>
-  <div
-    tabindex="-1"
-    class="overflow-clip rounded-lg border border-(--color-light-gray-2) bg-white outline-none"
-    @keydown="onTableKeydown"
-  >
+  <div>
+    <div
+      tabindex="-1"
+      class="overflow-clip rounded-lg border border-(--color-light-gray-2) bg-white outline-none"
+      @keydown="onTableKeydown"
+    >
     <!-- Optional strip inside the card, above the rows (e.g. status tabs), so
     the filter it holds reads as part of the table. -->
     <div v-if="$slots.toolbar" class="border-b border-(--color-light-gray-2)">
@@ -61,34 +62,20 @@
               </dd>
             </div>
           </dl>
-          <!-- Stacked so the field grid keeps its width on a phone. -->
-          <div v-if="actionColumn && iconActions(actionColumn, row).length" class="flex shrink-0 flex-col gap-1">
-            <UButton
-              v-for="action in iconActions(actionColumn, row)"
-              :key="action.emitName"
-              :icon="action.icon"
-              :color="action.color ?? 'neutral'"
-              variant="soft"
-              square
-              class="size-8 justify-center rounded-lg"
-              :to="action.to?.(row)"
-              :aria-label="actionAriaLabel(actionColumn, action, row)"
-              :title="action.label"
-              :data-cy="`row-${action.emitName}-${row.id}-mobile`"
-              @click="onIconAction(action, row)"
-            />
-          </div>
+          <!-- The row's actions: one ⋮ button, the menu names them. -->
           <UDropdownMenu
-            v-if="actionColumn && getActionMenuItems(actionColumn, row, rowIndex).length"
-            :items="getActionMenuItems(actionColumn, row, rowIndex)"
+            v-if="actionColumn && rowMenu(actionColumn, row).length"
+            :items="rowMenu(actionColumn, row)"
+            :content="{ align: 'end' }"
           >
             <UButton
-              data-cy="action-btn-mobile"
               icon="material-symbols:more-vert"
               variant="ghost"
               color="neutral"
-              size="xs"
-              :aria-label="t('global.table.actions')"
+              square
+              class="size-8 shrink-0 justify-center rounded-lg"
+              :aria-label="actionsLabel(actionColumn, row)"
+              :data-cy="`row-actions-${row.id}-mobile`"
             />
           </UDropdownMenu>
         </div>
@@ -127,7 +114,7 @@
                 :class="[
                   'text-(--color-black) px-2 text-sm font-medium first:pl-4 last:pr-4 bg-(--color-light-gray-1)',
                   overflowsX ? '' : 'sticky top-(--sticky-top) z-10 shadow-[inset_0_-1px_0_var(--color-light-gray-2)]',
-                  col.type === TABLE_CARD_TYPE.ACTION ? 'text-center' : 'text-left',
+                  centerActions(col) ? 'text-center' : 'text-left',
                   { 'whitespace-nowrap': prop.evenGaps },
                 ]"
                 :style="columnStyle(col)"
@@ -140,7 +127,7 @@
                     @update:model-value="onSelectAll"
                   />
                 </div>
-                <div v-else class="flex items-center gap-1" :class="{ 'justify-center': col.type === TABLE_CARD_TYPE.ACTION }">
+                <div v-else class="flex items-center gap-1" :class="{ 'justify-center': centerActions(col) }">
                   <button
                     v-if="col.isSort"
                     type="button"
@@ -192,35 +179,27 @@
                   :key="col.field"
                   :class="[
                     'px-2 py-2 text-sm text-(--color-black) align-top first:pl-4 last:pr-4',
-                    { 'text-center': col.type === TABLE_CARD_TYPE.ACTION },
+                    // One-line columns: the cell and everything in it (the default
+                    // renderer sets its own pre-wrap). Wrapping ones keep room
+                    // for a word (narrower, a Thai name breaks mid-syllable).
+                    { 'text-center': centerActions(col), 'whitespace-nowrap [&_*]:whitespace-nowrap': prop.evenGaps && !col.wrap, 'min-w-20': prop.evenGaps && col.wrap },
                   ]"
                   :style="columnStyle(col)"
                 >
-                  <div v-if="col.type === TABLE_CARD_TYPE.ACTION" class="flex items-center justify-center gap-1">
-                    <UTooltip v-for="action in iconActions(col, row)" :key="action.emitName" :text="action.label">
-                      <UButton
-                        :icon="action.icon"
-                        :color="action.color ?? 'neutral'"
-                        variant="soft"
-                        square
-                        class="size-8 justify-center rounded-lg"
-                        :to="action.to?.(row)"
-                        :aria-label="actionAriaLabel(col, action, row)"
-                        :data-cy="`row-${action.emitName}-${row.id}`"
-                        @click="onIconAction(action, row)"
-                      />
-                    </UTooltip>
+                  <div v-if="col.type === TABLE_CARD_TYPE.ACTION" class="flex items-center" :class="{ 'justify-center': centerActions(col) }">
                     <UDropdownMenu
-                      v-if="getActionMenuItems(col, row, rowIndex).length"
-                      :items="getActionMenuItems(col, row, rowIndex)"
+                      v-if="rowMenu(col, row).length"
+                      :items="rowMenu(col, row)"
+                      :content="{ align: 'end' }"
                     >
                       <UButton
-                        data-cy="action-btn-desktop"
                         icon="material-symbols:more-vert"
                         variant="ghost"
                         color="neutral"
-                        size="xs"
-                        :aria-label="t('global.table.actions')"
+                        square
+                        class="size-8 justify-center rounded-lg hover:bg-(--color-light-gray-1)"
+                        :aria-label="actionsLabel(col, row)"
+                        :data-cy="`row-actions-${row.id}`"
                       />
                     </UDropdownMenu>
                   </div>
@@ -258,16 +237,20 @@
       </div>
     </div>
 
-    <div v-if="prop.page > 0 && prop.rows.length > 0" class="border-t border-(--color-light-gray-2) px-3 py-2.5 md:px-4">
-      <TablePagination
-        :page="prop.page"
-        :total="prop.total"
-        :total-page="prop.totalPage"
-        :per-page="prop.perPage"
-        @change-page="onChangePage"
-        @change-per-page="onChangePerPage"
-      />
     </div>
+
+    <!-- Pagination sits below the card, on the page background, not inside
+    the table. -->
+    <TablePagination
+      v-if="prop.page > 0 && prop.rows.length > 0"
+      class="mt-3 px-1"
+      :page="prop.page"
+      :total="prop.total"
+      :total-page="prop.totalPage"
+      :per-page="prop.perPage"
+      @change-page="onChangePage"
+      @change-per-page="onChangePerPage"
+    />
   </div>
 </template>
 
@@ -344,10 +327,10 @@ const prop = defineProps({
     default: undefined,
   },
   // Same gap between every column: each column is as wide as its content
-  // and gets an equal share of the spare width, instead of the browser
-  // handing more to the wordier columns. Column `width`s are ignored. Cells
-  // that wrap should cap themselves (e.g. `md:w-max md:max-w-72`), or they
-  // shrink to their longest word.
+  // and gets an equal share of the spare width (measured, see fitEvenGaps),
+  // instead of the browser handing more to the wider columns. Column
+  // `width`s are ignored. Cells that wrap should cap themselves (e.g.
+  // `md:max-w-72`), or they stretch to one long line.
   evenGaps: {
     type: Boolean,
     default: false,
@@ -488,60 +471,26 @@ const actionColumn = computed(() => prop.columns.find(e => e.type === TABLE_CARD
 const hasSelectColumn = computed(() => prop.columns.some(e => e.type === TABLE_CARD_TYPE.SELECTED))
 const mobileDataColumns = computed(() => prop.columns.filter(e => e.type !== TABLE_CARD_TYPE.ACTION && e.type !== TABLE_CARD_TYPE.SELECTED))
 
-// The Action column doesn't carry an explicit `width` on most pages — default
-// it to one fixed value so the meatball-menu column looks identical (not
-// 100px on one list page and 120px on another) everywhere it's used. Columns
-// with no width at all (the common case for every non-Action column) get no
-// inline style, same as before this default existed.
-// Icon actions add 36px each (32px button + gap) so a row of them never wraps.
-const ACTION_COLUMN_WIDTH = 110
-const actionColumnWidth = (col: TableDataColumn) => {
-  const icons = (col.actions ?? []).filter(a => a.icon).length
-  const menu = (col.actions ?? []).some(a => !a.icon) ? 1 : 0
-  return icons ? (icons + menu) * 36 + 28 : ACTION_COLUMN_WIDTH
-}
+// The Action column is one ⋮ button wide on every list (pages may still
+// set `width`).
+const ACTION_COLUMN_WIDTH = 56
+// The actions column's button sits centred under its header.
+const centerActions = (col: TableDataColumn) => col.type === TABLE_CARD_TYPE.ACTION
 const columnStyle = (col: TableDataColumn): string => {
-  // Every column 1px wide: the table then grows them all by the same amount.
-  if (prop.evenGaps) return 'width: 1px'
-  const width = col.width || (col.type === TABLE_CARD_TYPE.ACTION ? actionColumnWidth(col) : undefined)
+  // Widths are set on the header cells by fitEvenGaps instead.
+  if (prop.evenGaps) return ''
+  const width = col.width || (col.type === TABLE_CARD_TYPE.ACTION ? ACTION_COLUMN_WIDTH : undefined)
   return width ? `width: ${width}px` : ''
 }
 
-// `isBorderBottom: true` on an action marks it as the last item in its group —
-// a divider renders after it (e.g. between "View Detail"/"Edit" and a
-// destructive "Delete"/"Deactivate"). Nuxt UI's UDropdownMenu draws that
-// divider automatically when `items` is an array of groups (array of arrays),
-// so split the flat action list into groups at each isBorderBottom boundary.
-type ActionMenuItem = { label: string, onSelect: () => void }
-const getActionMenuItems = (col: TableDataColumn, row: TableRowData, _rowIndex: number) => {
-  if (!col.actions) return []
-  const visible = col.actions.filter(action => !action.icon && (!action.hideIf || !action.hideIf(row)))
-  const groups: ActionMenuItem[][] = []
-  let currentGroup: ActionMenuItem[] = []
-  visible.forEach((action) => {
-    currentGroup.push({
-      label: action.label,
-      onSelect: () => emit(action.emitName as never, row),
-    })
-    if (action.isBorderBottom) {
-      groups.push(currentGroup)
-      currentGroup = []
-    }
-  })
-  if (currentGroup.length > 0) groups.push(currentGroup)
-  return groups
-}
-
-// Actions with an icon: one button each, in the order given.
-const iconActions = (col: TableDataColumn, row: TableRowData) =>
-  (col.actions ?? []).filter(action => action.icon && (!action.hideIf || !action.hideIf(row)))
-const actionAriaLabel = (col: TableDataColumn, action: TableDataColumnActions, row: TableRowData) => {
+// A row's ⋮ menu (composables/utils/tableRowActions.ts): every action,
+// icon + text; links navigate, the rest emit `emitName` with the row.
+const rowMenu = (col: TableDataColumn, row: TableRowData) =>
+  rowActionMenu(col.actions, row, emitName => emit(emitName as never, row))
+// "Actions: Alpha" — the button repeats on every row, so name the row.
+const actionsLabel = (col: TableDataColumn, row: TableRowData) => {
   const name = col.rowName?.(row)
-  return name ? `${action.label}: ${name}` : action.label
-}
-const onIconAction = (action: TableDataColumnActions, row: TableRowData) => {
-  if (action.to) return
-  emit(action.emitName as never, row)
+  return name ? `${t('global.table.actions')}: ${name}` : t('global.table.actions')
 }
 
 const innerField = ref(prop.sortField ?? '')
@@ -608,9 +557,37 @@ const measureOverflow = () => {
   if (!box || !table) return
   overflowsX.value = table.scrollWidth > box.clientWidth + 1
 }
+// Even gaps: lay the table out at its natural width (every column as wide as
+// its content), then widen each header cell by the same share of what is
+// left of the card. All in one synchronous pass, so nothing flickers. Too
+// wide for the card: the normal layout, which wraps cells to fit.
+let fittedFor = -1
+const fitEvenGaps = (force = false) => {
+  const box = scrollBox.value
+  const table = tableEl.value
+  if (!prop.evenGaps || !box || !table) return
+  if (!force && box.clientWidth === fittedFor) return
+  fittedFor = box.clientWidth
+  const ths = [...table.querySelectorAll<HTMLElement>('thead th')]
+  for (const th of ths) th.style.width = ''
+  table.style.width = 'max-content'
+  const natural = ths.map(th => th.getBoundingClientRect().width)
+  const spare = box.clientWidth - table.getBoundingClientRect().width
+  if (spare > 0) ths.forEach((th, i) => { th.style.width = `${natural[i]! + spare / ths.length}px` })
+  // Back to the card's width either way: when the content doesn't fit on one
+  // line per cell, the browser's own layout wraps it (gaps then uneven, but
+  // nothing is pushed off screen).
+  table.style.width = ''
+}
+watch(() => [prop.rows, prop.columns, prop.loading], () => fitEvenGaps(true), { flush: 'post', deep: true })
+
 let overflowObserver: ResizeObserver | undefined
 onMounted(() => {
-  overflowObserver = new ResizeObserver(measureOverflow)
+  overflowObserver = new ResizeObserver(() => {
+    fitEvenGaps()
+    measureOverflow()
+  })
+  fitEvenGaps(true)
   if (scrollBox.value) overflowObserver.observe(scrollBox.value)
   if (tableEl.value) overflowObserver.observe(tableEl.value)
   measureOverflow()

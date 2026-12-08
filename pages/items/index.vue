@@ -46,6 +46,7 @@
 
     <TableData
       v-model:page="page"
+      even-gaps
       :row-to="(r) => `/items/${asProduct(r).id}`"
       server-paginated
       :columns="columns"
@@ -69,7 +70,7 @@
       @delete="(r) => requestDelete(asProduct(r))"
     >
       <template #cell-item="{ row }">
-        <NuxtLink :to="`/items/${asProduct(row).id}`" class="group flex min-w-0 items-center gap-3" :data-cy="`item-link-${asProduct(row).id}`">
+        <NuxtLink :to="`/items/${asProduct(row).id}`" class="group flex min-w-0 items-center gap-3 md:max-w-80" :data-cy="`item-link-${asProduct(row).id}`">
           <span class="size-11 shrink-0 overflow-hidden rounded-lg ring ring-(--color-card-border)">
             <ShopProductImage :src="asProduct(row).image_url" :alt="asProduct(row).name" :icon="categoryIcon(asProduct(row).category_id)" />
           </span>
@@ -84,11 +85,14 @@
       </template>
 
       <template #cell-priceText="{ row }">
-        <span class="whitespace-nowrap">{{ asProduct(row).priceText }}</span>
+        <!-- "฿89.00 / ชิ้น" on one line, the contractor price under it. -->
+        <span class="block whitespace-nowrap">
+          {{ asProduct(row).priceText }}
+          <span class="text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).unit }) }}</span>
+        </span>
         <span v-if="asProduct(row).contractor_price != null" class="block text-xs whitespace-nowrap text-(--color-gray)" :data-cy="`item-contractor-price-${asProduct(row).id}`">
           {{ t('global.priceTier.contractorShort') }} {{ currency(asProduct(row).contractor_price!) }}
         </span>
-        <span class="ml-1 text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).unit }) }}</span>
       </template>
 
       <template v-for="branch in myBranches" :key="branch.id" #[`cell-stock-${branch.id}`]="{ row }">
@@ -217,11 +221,11 @@ const displayRows = computed(() => rows.value.map(product => ({
 })))
 
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('items.columns.item'), align: 'left', field: 'item', isSort: true },
-  { label: t('items.columns.category'), align: 'left', field: 'categoryText', width: 150 },
-  { label: t('items.columns.price'), align: 'right', field: 'priceText', isSort: true, width: 150 },
-  ...myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}`, width: 130 })),
-  { label: t('items.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 130 },
+  { label: t('items.columns.item'), align: 'left', field: 'item', isSort: true, wrap: true },
+  { label: t('items.columns.category'), align: 'left', field: 'categoryText', wrap: true },
+  { label: t('items.columns.price'), align: 'right', field: 'priceText', isSort: true },
+  ...myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}` })),
+  { label: t('items.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS },
   {
     label: t('global.table.actions'),
     field: 'actions',

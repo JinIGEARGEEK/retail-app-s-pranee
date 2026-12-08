@@ -33,6 +33,7 @@
     </UCard>
 
     <TableData
+      even-gaps
       :row-click="(r) => openEdit(asMember(r))"
       :columns="columns"
       :rows="filteredMembers"
@@ -60,7 +61,7 @@
       <!-- Who: name (+ "You"), then email and phone on one line. The row
       opens the edit dialog; the pencil is its keyboard / screen-reader way. -->
       <template #cell-name="{ row: r, isMobile }">
-        <div class="flex min-w-0 items-center gap-2.5" :class="{ 'opacity-60': !asMember(r).is_active }" :data-cy="isMobile ? undefined : `staff-row-${asMember(r).id}`">
+        <div class="flex min-w-0 items-center gap-2.5 md:max-w-80" :class="{ 'opacity-60': !asMember(r).is_active }" :data-cy="isMobile ? undefined : `staff-row-${asMember(r).id}`">
           <UAvatar :text="nameInitials(asMember(r).first_name, asMember(r).last_name)" class="shrink-0 bg-(--color-primary-bg) text-(--color-primary)" />
           <div class="min-w-0">
             <p class="flex flex-wrap items-center gap-1.5">
@@ -75,7 +76,7 @@
         <UBadge :color="asMember(r).role === 'Admin' ? 'primary' : 'secondary'" variant="subtle" :data-cy="isMobile ? undefined : `staff-role-${asMember(r).id}`">{{ roleLabel(asMember(r).role) }}</UBadge>
       </template>
       <template #cell-branches="{ row: r }">
-        <span class="text-sm" :class="asMember(r).role === 'Admin' ? 'text-(--color-gray)' : ''">{{ branchesText(asMember(r)) }}</span>
+        <span class="block text-sm md:max-w-64" :class="asMember(r).role === 'Admin' ? 'text-(--color-gray)' : ''">{{ branchesText(asMember(r)) }}</span>
       </template>
       <template #cell-status="{ row: r, isMobile }">
         <UBadge :color="STATUS_TONE[statusOf(asMember(r))]" variant="subtle" size="sm" :data-cy="isMobile ? undefined : `staff-status-${asMember(r).id}`">{{ t(`staff.tiles.${statusOf(asMember(r))}`) }}</UBadge>
@@ -272,10 +273,10 @@ const statusTiles = computed<FilterTile[]>(() => {
 })
 
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('staff.columns.name'), align: 'left', field: 'name' },
-  { label: t('staff.columns.role'), align: 'left', field: 'role', width: 140 },
-  { label: t('staff.columns.branches'), align: 'left', field: 'branches' },
-  { label: t('staff.columns.status'), align: 'left', field: 'status', width: 150 },
+  { label: t('staff.columns.name'), align: 'left', field: 'name', wrap: true },
+  { label: t('staff.columns.role'), align: 'left', field: 'role' },
+  { label: t('staff.columns.branches'), align: 'left', field: 'branches', wrap: true },
+  { label: t('staff.columns.status'), align: 'left', field: 'status' },
   {
     label: t('global.table.actions'),
     field: 'actions',

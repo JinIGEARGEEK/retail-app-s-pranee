@@ -45,6 +45,7 @@
 
     <TableData
       v-model:page="page"
+      even-gaps
       :row-to="(r) => (r.numberLink as { path: string }).path"
       server-paginated
       :columns="columns"
@@ -205,14 +206,14 @@ const displayRows = computed(() => rows.value.map(order => ({
 })))
 
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('orders.index.columns.number'), align: 'left', field: 'numberLink', type: TABLE_CARD_TYPE.LINK, width: 170 },
-  { label: t('orders.index.columns.createdAt'), align: 'left', field: 'createdAt', isSort: true, width: 160 },
-  ...(isStaff.value ? [{ label: t('orders.index.columns.customer'), align: 'left', field: 'contact_name' }] : []),
-  { label: t('orders.index.columns.branch'), align: 'left', field: 'branch_name' },
-  { label: t('orders.index.columns.fulfillment'), align: 'left', field: 'fulfillmentText', width: 120 },
-  { label: t('orders.index.columns.items'), align: 'left', field: 'itemsText', width: 100 },
-  { label: t('orders.index.columns.total'), align: 'right', field: 'totalText', isSort: true, width: 130 },
-  { label: t('orders.index.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS, width: 170 },
+  { label: t('orders.index.columns.number'), align: 'left', field: 'numberLink', type: TABLE_CARD_TYPE.LINK },
+  { label: t('orders.index.columns.createdAt'), align: 'left', field: 'createdAt', isSort: true, wrap: true },
+  ...(isStaff.value ? [{ label: t('orders.index.columns.customer'), align: 'left', field: 'contact_name', wrap: true }] : []),
+  { label: t('orders.index.columns.branch'), align: 'left', field: 'branch_name', wrap: true },
+  { label: t('orders.index.columns.fulfillment'), align: 'left', field: 'fulfillmentText', wrap: true },
+  { label: t('orders.index.columns.items'), align: 'left', field: 'itemsText' },
+  { label: t('orders.index.columns.total'), align: 'right', field: 'totalText', isSort: true },
+  { label: t('orders.index.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS },
   {
     label: t('global.table.actions'),
     field: 'actions',

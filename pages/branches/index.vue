@@ -27,7 +27,7 @@
       @delete="(r) => requestDelete(asBranch(r))"
     >
       <template #cell-branch="{ row: r, isMobile }">
-        <div class="min-w-0 md:w-max md:max-w-72" :class="{ 'opacity-60': !asBranch(r).is_active }" :data-cy="isMobile ? undefined : `branch-card-${asBranch(r).id}`">
+        <div class="min-w-0 md:max-w-72" :class="{ 'opacity-60': !asBranch(r).is_active }" :data-cy="isMobile ? undefined : `branch-card-${asBranch(r).id}`">
           <p class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/branches/${asBranch(r).id}`" class="font-medium text-(--color-primary) hover:underline" :data-cy="isMobile ? undefined : `branch-edit-${asBranch(r).id}`">{{ asBranch(r).name }}</NuxtLink>
             <span class="rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-[11px] leading-none tracking-wide text-(--color-dark-gray) ring ring-(--color-light-gray-2)">{{ asBranch(r).code }}</span>
@@ -46,7 +46,7 @@
         <!-- Bank, then the number, then whose account and PromptPay, each on
         its own line, so a long account name wraps inside the column instead
         of running into the next one. -->
-        <div class="min-w-0 text-sm break-words md:w-max md:max-w-72">
+        <div class="min-w-0 text-sm break-words md:max-w-72">
           <p>{{ asBranch(r).payment.bank_name }}</p>
           <p class="tabular-nums">{{ asBranch(r).payment.account_number }}</p>
           <p class="text-xs text-(--color-gray)">{{ asBranch(r).payment.account_name }}</p>
@@ -85,9 +85,9 @@ const rows = computed(() => branchStore.items as unknown as TableRowData[])
 // out equally, so the gaps between columns match. The branch and account
 // cells wrap past 18rem.
 const columns = computed<TableDataColumn[]>(() => [
-  { label: t('branches.manage.columns.branch'), align: 'left', field: 'branch' },
+  { label: t('branches.manage.columns.branch'), align: 'left', field: 'branch', wrap: true },
   { label: t('branches.manage.columns.hours'), align: 'left', field: 'hours' },
-  { label: t('branches.manage.columns.payTo'), align: 'left', field: 'payTo' },
+  { label: t('branches.manage.columns.payTo'), align: 'left', field: 'payTo', wrap: true },
   { label: t('branches.manage.columns.status'), align: 'left', field: 'status' },
   {
     label: t('global.table.actions'),

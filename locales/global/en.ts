@@ -76,9 +76,11 @@ const lang = {
       clearFilters: 'Clear filters',
     },
     pagination: {
-      allItem: 'Total',
       rowPerPage: 'Rows per page',
-      goToPage: 'Go to page',
+      range: 'Showing {from}-{to} of {total}',
+      perPageOption: '{size} / page',
+      page: 'Page {page}',
+      label: 'Pages',
     },
   },
   input: {

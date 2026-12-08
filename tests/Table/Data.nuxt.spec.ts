@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import TableData from '~/components/Table/Data.vue'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
+import { rowActionMenu } from '~/composables/utils/tableRowActions'
 
 // Same reasoning as tests/AccessGate: mountSuspended doesn't install the i18n
 // plugin, and these tests only care about selection, not labels.
@@ -48,39 +49,32 @@ describe('TableData selection', () => {
   })
 })
 
-describe('TableData icon actions', () => {
+describe('TableData row actions', () => {
+  const actions: TableDataColumnActions[] = [
+    { label: 'View', emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/things/${r.id}` },
+    { label: 'Delete', emitName: 'delete', icon: 'material-symbols:delete-outline', color: 'error', hideIf: r => r.id === 2 },
+    { label: 'Edit', emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' },
+  ]
   const actionColumns: TableDataColumn[] = [
     { label: 'Name', field: 'name' },
-    {
-      label: 'Actions',
-      field: 'actions',
-      type: TABLE_CARD_TYPE.ACTION,
-      rowName: r => String(r.name),
-      actions: [
-        { label: 'View', emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/things/${r.id}` },
-        { label: 'Delete', emitName: 'delete', icon: 'material-symbols:delete-outline', color: 'error', hideIf: r => r.id === 2 },
-      ],
-    },
+    { label: 'Actions', field: 'actions', type: TABLE_CARD_TYPE.ACTION, rowName: r => String(r.name), actions },
   ]
 
-  // UTooltip needs <UApp>'s TooltipProvider; only the button matters here.
-  const global = { stubs: { UTooltip: { template: '<span><slot /></span>' } } }
-
-  it('emits the action with its row, names the row for screen readers, and hides what hideIf says', async () => {
-    const component = await mountSuspended(TableData, { props: { columns: actionColumns, rows, page: 1 }, global })
-    const del = component.find('[data-cy="row-delete-1"]')
-    expect(del.attributes('aria-label')).toBe('Delete: Alpha')
-    await del.trigger('click')
-    expect(component.emitted('delete')?.[0]).toEqual([rows[0]])
-    expect(component.find('[data-cy="row-delete-2"]').exists()).toBe(false)
+  it('shows one ⋮ button per row, named after the row', async () => {
+    const component = await mountSuspended(TableData, { props: { columns: actionColumns, rows, page: 1 } })
+    const button = component.find('[data-cy="row-actions-1"]')
+    expect(button.attributes('aria-label')).toMatch(/: Alpha$/)
+    expect(component.findAll('[data-cy^="row-actions-"]:not([data-cy$="-mobile"])')).toHaveLength(rows.length)
   })
 
-  it('renders a `to` action as a link instead of emitting', async () => {
-    const component = await mountSuspended(TableData, { props: { columns: actionColumns, rows, page: 1 }, global })
-    const view = component.find('[data-cy="row-viewDetail-1"]')
-    expect(view.element.tagName).toBe('A')
-    expect(view.attributes('href')).toBe('/things/1')
-    await view.trigger('click')
-    expect(component.emitted('viewDetail')).toBeUndefined()
+  it('builds the menu: icon + text, links for `to`, destructive last, hideIf respected', () => {
+    const onAction = vi.fn()
+    const groups = rowActionMenu(actions, rows[0]!, onAction)
+    expect(groups.map(g => g.map(i => i.label))).toEqual([['View', 'Edit'], ['Delete']])
+    expect(groups[0]![0]).toMatchObject({ icon: 'material-symbols:visibility-outline', to: '/things/1' })
+    expect(groups[1]![0]).toMatchObject({ color: 'error' })
+    ;(groups[1]![0]!.onSelect as () => void)()
+    expect(onAction).toHaveBeenCalledWith('delete')
+    expect(rowActionMenu(actions, rows[1]!, onAction).flat().map(i => i.label)).toEqual(['View', 'Edit'])
   })
 })
