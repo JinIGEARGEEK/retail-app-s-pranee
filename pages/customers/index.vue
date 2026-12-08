@@ -5,17 +5,30 @@
         <h2 class="text-xl font-medium">{{ t('customers.heading') }}</h2>
         <p class="text-sm text-(--color-gray)">{{ userStore.isAdmin ? t('customers.description') : t('customers.descriptionScoped') }}</p>
       </div>
-      <UButton
-        color="primary"
-        variant="soft"
-        size="sm"
-        class="rounded-lg"
-        :icon="showOverview ? 'material-symbols:expand-less' : 'material-symbols:insights'"
-        :label="showOverview ? t('customers.overview.toggleHide') : t('customers.overview.toggleShow')"
-        :aria-expanded="showOverview"
-        data-cy="customers-overview-toggle"
-        @click="toggleOverview"
-      />
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          v-if="userStore.isAdmin"
+          color="primary"
+          variant="outline"
+          size="sm"
+          class="rounded-lg"
+          icon="material-symbols:upload-file-outline"
+          :label="t('imports.button')"
+          data-cy="customers-import"
+          @click="openImport"
+        />
+        <UButton
+          color="primary"
+          variant="soft"
+          size="sm"
+          class="rounded-lg"
+          :icon="showOverview ? 'material-symbols:expand-less' : 'material-symbols:insights'"
+          :label="showOverview ? t('customers.overview.toggleHide') : t('customers.overview.toggleShow')"
+          :aria-expanded="showOverview"
+          data-cy="customers-overview-toggle"
+          @click="toggleOverview"
+        />
+      </div>
     </div>
 
     <!-- Last 30 days at a glance (for the branch filter). -->
@@ -152,6 +165,8 @@
     </TableData>
 
     <CustomerEditModal v-if="editing" v-model:open="editOpen" :customer="editing" @saved="onEdited" />
+    <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
+    <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="customers" @imported="onImported" />
   </div>
 </template>
 
@@ -357,5 +372,17 @@ const openEdit = async (customer: CustomerSummary) => {
 }
 const onEdited = () => {
   fetch()
+}
+
+// --- Import from CSV/Excel (Admin) ---
+const importOpen = ref(false)
+const importUsed = ref(false)
+const openImport = () => {
+  importUsed.value = true
+  importOpen.value = true
+}
+const onImported = () => {
+  fetch()
+  if (showOverview.value) loadOverview()
 }
 </script>

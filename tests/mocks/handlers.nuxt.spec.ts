@@ -777,4 +777,81 @@ describe('mock API', () => {
       expect(data<AuthResponse['user']>(await call('GET', '/auth/me', null, CUSTOMER)).price_tier).toBe('contractor')
     })
   })
+
+  describe('imports (Admin)', () => {
+    const ADMIN = STAFF
+    const BRANCH_STAFF = 'mock-token-3'
+    const result = (r: { body: unknown }) => data<ImportResult>(r)
+
+    it('is Admin only', async () => {
+      for (const path of ['/products/import', '/customers/import']) {
+        expect((await call('POST', path, { rows: [] }, BRANCH_STAFF)).status).toBe(403)
+      }
+      expect((await call('POST', '/orders/import', { orders: [] }, CUSTOMER)).status).toBe(403)
+      expect((await call('POST', '/products/import', {}, ADMIN)).status).toBe(422)
+    })
+
+    it('adds new items with opening stock and updates known SKUs, counting their stock', async () => {
+      const r = result(await call('POST', '/products/import', { rows: [
+        { row: 2, sku: 'imp-1', name: 'ตัวอย่าง', category_id: 1, unit: 'ถุง', price: 100, stock: [{ branch_id: 1, quantity: 7 }] },
+        { row: 3, sku: 'CEM-50', price: 150, stock: [{ branch_id: 2, quantity: 3 }] },
+        { row: 4, sku: 'IMP-2', name: 'ไม่มีราคา', category_id: 1, unit: 'ถุง' },
+        { row: 5, sku: 'CEM-50', contractor_price: 999 },
+      ] }, ADMIN))
+      expect(r).toMatchObject({ created: 1, updated: 1, skipped: 2 })
+      expect(r.errors).toEqual([{ row: 4, field: 'price', code: 'required' }, { row: 5, field: 'contractor_price', code: 'above_price' }])
+      const list = data<ManagedProduct[]>(await call('GET', '/products', null, ADMIN, { search: 'IMP-1' }))
+      expect(list[0]!.stock.find(x => x.branch_id === 1)!.quantity).toBe(7)
+      const cement = data<ManagedProduct>(await call('GET', '/products/1', null, ADMIN))
+      expect(cement.price).toBe(150)
+      expect(cement.name).toBe('ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.')
+      expect(cement.stock.find(x => x.branch_id === 2)!.quantity).toBe(3)
+      const moves = data<StockMovement[]>(await call('GET', '/products/1/stock-movements', null, ADMIN, { branch_id: '2' }))
+      expect(moves[0]).toMatchObject({ reason: 'count', quantity_after: 3 })
+    })
+
+    it('opens customer accounts with one-time passwords and updates existing ones', async () => {
+      const r = result(await call('POST', '/customers/import', { rows: [
+        { row: 2, email: 'New.Buyer@example.com', first_name: 'ใหม่', last_name: 'ทดสอบ', tel: '0811111111', price_tier: 'contractor' },
+        { row: 3, email: 'customer@spranee.demo', tel: '0899999999' },
+        { row: 4, email: 'admin@spranee.demo', first_name: 'x', last_name: 'y', tel: '0811111111' },
+        { row: 5, email: 'nobody@example.com', first_name: 'ไม่มีเบอร์' },
+      ] }, ADMIN))
+      expect(r).toMatchObject({ created: 1, updated: 1, skipped: 2 })
+      expect(r.errors.map(e => [e.row, e.field, e.code])).toEqual([[4, 'email', 'duplicate'], [5, 'last_name', 'required'], [5, 'tel', 'required']])
+      const account = r.accounts![0]!
+      expect(account.email).toBe('new.buyer@example.com')
+      const login = data<AuthResponse>(await call('POST', '/auth/login', { email: account.email, password: account.temporary_password }, null))
+      expect(login.user).toMatchObject({ role: 'Customer', price_tier: 'contractor', must_change_password: true })
+      expect(data<AuthResponse['user']>(await call('GET', '/auth/me', null, CUSTOMER))).toMatchObject({ tel: '0899999999', first_name: 'สมชาย' })
+    })
+
+    it('imports finished orders without touching stock, and skips numbers already there', async () => {
+      const stockBefore = data<ManagedProduct>(await call('GET', '/products/1', null, ADMIN)).stock
+      const order = {
+        row: 2, number: 'OLD-1', created_at: '2025-03-01T03:00:00.000Z', customer_email: 'customer@spranee.demo', customer_tel: '',
+        branch_id: 1, status: 'completed', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1', delivery_fee: 50,
+        contact_name: '', contact_tel: '', note: '',
+        items: [{ row: 2, sku: 'CEM-50', quantity: 2, unit_price: 140 }, { row: 3, sku: 'SAND-C', quantity: 1, unit_price: null }],
+      }
+      const bad = { ...order, row: 4, number: 'OLD-2', items: [{ row: 4, sku: 'NOPE', quantity: 1, unit_price: null }] }
+      const stranger = { ...order, row: 5, number: 'OLD-3', customer_email: 'nobody@example.com' }
+      const r = result(await call('POST', '/orders/import', { orders: [order, bad, stranger] }, ADMIN))
+      expect(r).toMatchObject({ created: 1, skipped: 2 })
+      expect(r.errors).toEqual([{ row: 4, field: 'sku', code: 'not_found' }, { row: 5, field: 'customer_email', code: 'not_found' }])
+
+      const found = data<Order[]>(await call('GET', '/orders', null, ADMIN, { search: 'OLD-1' }))
+      expect(found).toHaveLength(1)
+      expect(found[0]).toMatchObject({ customer_id: 1, status: 'completed', subtotal: 730, delivery_fee: 50, total: 780, slip: null, contact_name: 'สมชาย ใจดี' })
+      expect(found[0]!.status_history.map(h => h.status)).toEqual(['pending_review', 'completed'])
+      expect(data<ManagedProduct>(await call('GET', '/products/1', null, ADMIN)).stock).toEqual(stockBefore)
+
+      // The same file again: nothing new.
+      expect(result(await call('POST', '/orders/import', { orders: [order] }, ADMIN))).toMatchObject({ created: 0, skipped: 1, errors: [{ row: 2, field: 'number', code: 'duplicate' }] })
+      // No number: one is made from the order's day.
+      const numbered = result(await call('POST', '/orders/import', { orders: [{ ...order, number: '' }] }, ADMIN))
+      expect(numbered.created).toBe(1)
+      expect(data<Order[]>(await call('GET', '/orders', null, ADMIN, { search: 'SP250301' }))).toHaveLength(1)
+    })
+  })
 })

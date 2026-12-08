@@ -8,6 +8,8 @@ import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { CUSTOMER_SEGMENTS, customerSegment } from '~/composables/utils/useCustomerSegment'
 import { shipmentProblems } from '~/composables/utils/useShipment'
+import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
+import type { ImportResult, ImportRowError } from '~/composables/utils/dataImport'
 import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 
 export interface MockRequest {
@@ -838,6 +840,228 @@ const salesReport = (user: MockUser, from: string, to: string, branchId: number 
   }
 }
 
+// ── Imports (Admin): POST /products/import, /customers/import, /orders/import ──
+// Each record is checked on its own; good ones are saved, bad ones come back
+// in `errors` ({ row, field, code }, field = the import's own field key).
+const IMPORT_NOTE = 'นำเข้าจากไฟล์'
+
+const importList = (body: unknown, key: string): Record<string, unknown>[] | null => {
+  const list = ((body ?? {}) as Record<string, unknown>)[key]
+  return Array.isArray(list) ? list.filter(x => x && typeof x === 'object') as Record<string, unknown>[] : null
+}
+const importText = (raw: Record<string, unknown>, key: string) => (raw[key] == null ? '' : String(raw[key]).trim())
+const importNumber = (raw: Record<string, unknown>, key: string) => (raw[key] == null || raw[key] === '' ? undefined : Number(raw[key]))
+const importBatchProblem = (list: unknown[] | null, key: string) =>
+  !list ? validation({ [key]: ['required'] }) : list.length > MAX_IMPORT_ROWS ? validation({ [key]: ['too_many'] }) : null
+
+const importProduct = (raw: Record<string, unknown>, user: MockUser, result: ImportResult) => {
+  const row = Number(raw.row) || 0
+  const errors: ImportRowError[] = []
+  const fail = (field: string, code: string) => errors.push({ row, field, code })
+  const sku = importText(raw, 'sku').toUpperCase()
+  const existing = sku ? db().products.find(p => p.sku.toUpperCase() === sku) : undefined
+  // A blank cell keeps the item's current value.
+  const name = importText(raw, 'name') || existing?.name || ''
+  const unit = importText(raw, 'unit') || existing?.unit || ''
+  const description = raw.description != null ? importText(raw, 'description') : existing?.description ?? ''
+  const categoryId = importNumber(raw, 'category_id') ?? existing?.category_id
+  const price = importNumber(raw, 'price') ?? existing?.price
+  const contractorPrice = importNumber(raw, 'contractor_price') ?? existing?.contractor_price ?? null
+  const isActive = typeof raw.is_active === 'boolean' ? raw.is_active : existing?.is_active ?? true
+  const stock = Array.isArray(raw.stock) ? raw.stock as { branch_id: number, quantity: number }[] : []
+
+  if (!sku) fail('sku', 'required')
+  else if (sku.length > 30) fail('sku', 'too_long')
+  if (!name) fail('name', 'required')
+  else if (name.length > 120) fail('name', 'too_long')
+  if (!unit) fail('unit', 'required')
+  if (description.length > 300) fail('description', 'too_long')
+  if (categoryId === undefined) fail('category', 'required')
+  else if (!db().categories.some(c => c.id === categoryId)) fail('category', 'not_found')
+  if (price === undefined) fail('price', 'required')
+  else if (!Number.isFinite(price) || price <= 0) fail('price', 'invalid')
+  if (contractorPrice !== null) {
+    if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) fail('contractor_price', 'invalid')
+    else if (price !== undefined && contractorPrice > price) fail('contractor_price', 'above_price')
+  }
+  for (const s of stock) {
+    if (!db().branches.some(b => b.id === s.branch_id)) fail('stock', 'invalid')
+    else if (!Number.isInteger(s.quantity) || s.quantity < 0) fail(`stock_${s.branch_id}`, 'invalid')
+  }
+  if (errors.length) {
+    result.skipped++
+    result.errors.push(...errors)
+    return
+  }
+
+  const now = new Date().toISOString()
+  const values = {
+    sku, name, unit, description, category_id: categoryId!, price: money(price!),
+    contractor_price: contractorPrice === null ? null : money(contractorPrice), is_active: isActive,
+  }
+  const by = staffName(user)
+  if (existing) {
+    Object.assign(existing, values, { updated_at: now })
+    // A stock column on a known item is a stock count.
+    for (const s of stock) setStock(s.branch_id, existing.id, s.quantity, 'count', by, IMPORT_NOTE)
+    result.updated++
+    return
+  }
+  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, image_url: null, created_at: now, updated_at: now }
+  db().products.push(product)
+  for (const s of stock) setStock(s.branch_id, product.id, s.quantity, 'opening', by, IMPORT_NOTE)
+  result.created++
+}
+
+const importCustomer = (raw: Record<string, unknown>, result: ImportResult) => {
+  const row = Number(raw.row) || 0
+  const errors: ImportRowError[] = []
+  const fail = (field: string, code: string) => errors.push({ row, field, code })
+  const email = importText(raw, 'email').toLowerCase()
+  const existing = email ? db().users.find(u => u.email.toLowerCase() === email) : undefined
+  const firstName = importText(raw, 'first_name') || existing?.first_name || ''
+  const lastName = importText(raw, 'last_name') || existing?.last_name || ''
+  const tel = importText(raw, 'tel').replace(/\D/g, '') || existing?.tel || ''
+  const tier = raw.price_tier == null ? existing?.price_tier ?? 'general' : importText(raw, 'price_tier')
+  const isActive = typeof raw.is_active === 'boolean' ? raw.is_active : existing?.is_active ?? true
+
+  if (!email) fail('email', 'required')
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('email', 'invalid')
+  // A staff account's email can't become a customer.
+  else if (existing && existing.role !== 'Customer') fail('email', 'duplicate')
+  if (!firstName) fail('first_name', 'required')
+  else if (firstName.length > 60) fail('first_name', 'too_long')
+  if (!lastName) fail('last_name', 'required')
+  else if (lastName.length > 60) fail('last_name', 'too_long')
+  if (!tel) fail('tel', 'required')
+  else if (tel.length < 9 || tel.length > 10) fail('tel', 'invalid')
+  if (!['general', 'contractor'].includes(tier)) fail('price_tier', 'not_an_option')
+  if (errors.length) {
+    result.skipped++
+    result.errors.push(...errors)
+    return
+  }
+
+  const values = { first_name: firstName, last_name: lastName, tel, price_tier: tier as PriceTier, is_active: isActive }
+  if (existing) {
+    Object.assign(existing, values)
+    result.updated++
+    return
+  }
+  const password = tempPassword()
+  db().users.push({
+    id: Math.max(...db().users.map(u => u.id)) + 1, email, ...values, password,
+    role: 'Customer', branch_ids: [], must_change_password: true, created_at: new Date().toISOString(),
+  })
+  result.created++
+  ;(result.accounts ??= []).push({ row, email, name: `${firstName} ${lastName}`, temporary_password: password })
+}
+
+// An imported order without its own number gets one for the day it was placed.
+const orderNumberFor = (createdAt: string) => {
+  const prefix = `SP${localDate(createdAt).slice(2).replace(/-/g, '')}-`
+  const taken = new Set(db().orders.map(o => o.number))
+  let seq = db().orders.filter(o => o.number.startsWith(prefix)).length + 1
+  while (taken.has(`${prefix}${String(seq).padStart(4, '0')}`)) seq++
+  return `${prefix}${String(seq).padStart(4, '0')}`
+}
+
+const importOrder = (raw: Record<string, unknown>, user: MockUser, result: ImportResult) => {
+  const row = Number(raw.row) || 0
+  const errors: ImportRowError[] = []
+  const fail = (field: string, code: string, at = row) => errors.push({ row: at, field, code })
+  const number = importText(raw, 'number')
+  // Already imported (or the number is taken): skipped, so a file can be sent twice.
+  if (number && db().orders.some(o => o.number.toUpperCase() === number.toUpperCase())) {
+    result.skipped++
+    result.errors.push({ row, field: 'number', code: 'duplicate' })
+    return
+  }
+  if (number.length > 40) fail('number', 'too_long')
+
+  const createdAt = new Date(importText(raw, 'created_at'))
+  if (Number.isNaN(createdAt.getTime())) fail('date', 'invalid')
+  else if (createdAt.getTime() > Date.now()) fail('date', 'future_date')
+
+  const email = importText(raw, 'customer_email').toLowerCase()
+  const tel = importText(raw, 'customer_tel').replace(/\D/g, '')
+  const customers = db().users.filter(u => u.role === 'Customer')
+  const customer = (email && customers.find(u => u.email.toLowerCase() === email)) || (tel && customers.find(u => u.tel === tel)) || undefined
+  if (!email && !tel) fail('customer_email', 'required')
+  else if (!customer) fail(email ? 'customer_email' : 'customer_tel', 'not_found')
+
+  const branch = db().branches.find(b => b.id === Number(raw.branch_id))
+  if (!branch) fail('branch', 'not_found')
+  const status = importText(raw, 'status') || 'completed'
+  if (!['completed', 'cancelled'].includes(status)) fail('status', 'not_an_option')
+  const fulfillment = (importText(raw, 'fulfillment') || 'pickup') as FulfillmentMethod
+  if (!['pickup', 'delivery'].includes(fulfillment)) fail('fulfillment', 'not_an_option')
+  const address = importText(raw, 'delivery_address')
+  if (fulfillment === 'delivery' && !address) fail('delivery_address', 'required')
+  const fee = fulfillment === 'delivery' ? importNumber(raw, 'delivery_fee') ?? 0 : 0
+  if (!Number.isFinite(fee) || fee < 0) fail('delivery_fee', 'invalid')
+  const note = importText(raw, 'note')
+  if (note.length > 500) fail('note', 'too_long')
+
+  const lines = Array.isArray(raw.items) ? raw.items as Record<string, unknown>[] : []
+  if (!lines.length) fail('sku', 'required')
+  const items: OrderItem[] = []
+  for (const line of lines) {
+    const at = Number(line.row) || row
+    const product = db().products.find(p => p.sku.toUpperCase() === importText(line, 'sku').toUpperCase())
+    const quantity = Number(line.quantity)
+    const given = importNumber(line, 'unit_price')
+    if (!product) fail('sku', importText(line, 'sku') ? 'not_found' : 'required', at)
+    if (!Number.isInteger(quantity) || quantity < 1) fail('quantity', 'invalid', at)
+    if (given !== undefined && (!Number.isFinite(given) || given < 0)) fail('unit_price', 'invalid', at)
+    if (!product || !customer) continue
+    // No price in the file: what this customer pays today.
+    const unitPrice = money(given ?? priceFor(product, customer.price_tier))
+    items.push({ product_id: product.id, sku: product.sku, name: product.name, unit: product.unit, unit_price: unitPrice, quantity, line_total: money(unitPrice * quantity) })
+  }
+  if (errors.length) {
+    result.skipped++
+    result.errors.push(...errors)
+    return
+  }
+
+  const at = createdAt.toISOString()
+  const subtotal = money(items.reduce((s, i) => s + i.line_total, 0))
+  const contactName = importText(raw, 'contact_name') || staffName(customer!)
+  const order: MockOrder = {
+    id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
+    number: number || orderNumberFor(at),
+    branch_id: branch!.id,
+    branch_name: branch!.name,
+    customer_id: customer!.id,
+    price_tier: customer!.price_tier,
+    contact_name: contactName,
+    contact_tel: importText(raw, 'contact_tel').replace(/\D/g, '') || customer!.tel,
+    fulfillment,
+    delivery_address: fulfillment === 'delivery' ? address : null,
+    preferred_date: null,
+    note,
+    items,
+    subtotal,
+    delivery_fee: money(fee),
+    total: money(subtotal + fee),
+    tax_invoice: null,
+    slip: null,
+    shipment: null,
+    status: status as OrderStatus,
+    // Placed, then finished, both at the order's own time; no stock moves
+    // and no notification (it happened elsewhere, in the past).
+    status_history: [
+      { status: 'pending_review', note: '', created_at: at, created_by_name: contactName },
+      { status: status as OrderStatus, note: IMPORT_NOTE, created_at: at, created_by_name: staffName(user) },
+    ],
+    created_at: at,
+    updated_at: at,
+  }
+  db().orders.push(order)
+  result.created++
+}
+
 const routes: [string, RegExp, Handler][] = [
   // Staff: their branches only; Admin: every branch.
   ['GET', /^\/reports\/sales$/, authed((req, _m, user) => {
@@ -983,6 +1207,17 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/orders\/(\d+)$/, authed((_req, m, user) => {
     const order = findOrderFor(Number(m[1]), user)
     return order ? ok(order) : fail(404, 'NOT_FOUND', 'Order not found')
+  })],
+  ['POST', /^\/orders\/import$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const list = importList(req.body, 'orders')
+    const problem = importBatchProblem(list, 'orders')
+    if (problem) return problem
+    const result: ImportResult = { created: 0, updated: 0, skipped: 0, errors: [] }
+    for (const raw of list!) importOrder(raw, user, result)
+    save()
+    return ok(result)
   })],
   ['POST', /^\/orders$/, authed(async (req, _m, user) => {
     if (user.role !== 'Customer') return fail(403, 'FORBIDDEN', 'Only customers can place orders')
@@ -1251,6 +1486,17 @@ const routes: [string, RegExp, Handler][] = [
     const product = db().products.find(p => p.id === Number(m[1]))
     return product ? ok(toManaged(product)) : fail(404, 'NOT_FOUND', 'Item not found')
   })],
+  ['POST', /^\/products\/import$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const list = importList(req.body, 'rows')
+    const problem = importBatchProblem(list, 'rows')
+    if (problem) return problem
+    const result: ImportResult = { created: 0, updated: 0, skipped: 0, errors: [] }
+    for (const raw of list!) importProduct(raw, user, result)
+    save()
+    return ok(result)
+  })],
   ['POST', /^\/products$/, authed(async (req, _m, user) => {
     const denied = adminOnly(user)
     if (denied) return denied
@@ -1419,6 +1665,17 @@ const routes: [string, RegExp, Handler][] = [
   })],
   // Staff (customers in their scope) + Admin: name, phone, sign-in email.
   // Past orders keep the contact they were placed with.
+  ['POST', /^\/customers\/import$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const list = importList(req.body, 'rows')
+    const problem = importBatchProblem(list, 'rows')
+    if (problem) return problem
+    const result: ImportResult = { created: 0, updated: 0, skipped: 0, errors: [] }
+    for (const raw of list!) importCustomer(raw, result)
+    save()
+    return ok(result)
+  })],
   ['PUT', /^\/customers\/(\d+)$/, authed((req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied

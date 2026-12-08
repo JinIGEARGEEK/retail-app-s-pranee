@@ -2,6 +2,13 @@
 // Admin can also disable an account (signs the customer out).
 export const useCustomersStore = defineStore('customers', {
   actions: {
+    // Admin: the CSV/Excel import (Import/Modal.vue), upserted by email;
+    // new accounts come back with one-time passwords.
+    async importRows (rows: CustomerImportRecord[]): Promise<ImportResult> {
+      const { $api } = useNuxtApp()
+      const response = await $api.post<ApiResponse<ImportResult>>('/customers/import', { rows })
+      return response.data.data
+    },
     async fetchList (params?: Record<string, unknown>) {
       const { $api } = useNuxtApp()
       const response = await $api.get<ApiResponse<CustomerSummary[]> & { segment_counts?: CustomerSegmentCounts }>('/customers', { params })

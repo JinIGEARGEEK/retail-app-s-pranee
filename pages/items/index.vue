@@ -5,7 +5,10 @@
         <h2 class="text-xl font-medium">{{ t('items.heading') }}</h2>
         <p class="text-sm text-(--color-gray)">{{ t('items.description') }}</p>
       </div>
-      <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
+      <div class="flex flex-wrap items-center gap-2">
+        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="items-import" @click="openImport" />
+        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
+      </div>
     </div>
 
     <!-- Restock nudge: what's out or at/below its own alert level. -->
@@ -112,6 +115,8 @@
 
     <ConfirmDeleteModal v-model:open="deleteOpen" :name="deleteName" @confirm="confirmDelete" />
     <ItemStockAdjustModal v-model:open="adjustOpen" :product="adjustTarget?.product ?? null" :branch="adjustTarget?.branch ?? null" @saved="onAdjusted" />
+    <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
+    <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="items" @imported="onImported" />
   </div>
 </template>
 
@@ -264,6 +269,18 @@ const openAdjust = (product: ManagedProduct, branch: Branch) => {
 const onAdjusted = (updated: ManagedProduct) => {
   const index = rows.value.findIndex(r => r.id === updated.id)
   if (index >= 0) rows.value[index] = updated
+  alertsStore.fetchStockAlerts().catch(() => {})
+}
+
+// --- Import from CSV/Excel (Admin) ---
+const importOpen = ref(false)
+const importUsed = ref(false)
+const openImport = () => {
+  importUsed.value = true
+  importOpen.value = true
+}
+const onImported = () => {
+  fetch()
   alertsStore.fetchStockAlerts().catch(() => {})
 }
 </script>

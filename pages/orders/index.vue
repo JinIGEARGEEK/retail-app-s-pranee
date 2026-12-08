@@ -6,6 +6,7 @@
         <p class="text-sm text-(--color-gray)">{{ isStaff ? t('orders.index.staffDescription') : t('orders.index.description') }}</p>
       </div>
       <ButtonPrimary v-if="!isStaff" icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
+      <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="orders-import" @click="openImport" />
     </div>
 
     <!-- Top: search, then the other filters in the same row (branch for
@@ -83,6 +84,8 @@
     </TableData>
 
     <OrderEditModal v-if="isStaff && editing" v-model:open="editOpen" :order="editing" :branch="editingBranch" @saved="onEdited" />
+    <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
+    <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="orders" @imported="onImported" />
   </div>
 </template>
 
@@ -240,5 +243,17 @@ const openEdit = (order: Order) => {
 const onEdited = (saved: Order) => {
   const index = rows.value.findIndex(o => o.id === saved.id)
   if (index >= 0) rows.value[index] = saved
+}
+
+// --- Import from CSV/Excel (Admin) ---
+const importOpen = ref(false)
+const importUsed = ref(false)
+const openImport = () => {
+  importUsed.value = true
+  importOpen.value = true
+}
+const onImported = () => {
+  fetch()
+  alertsStore.fetchOrderCounts().catch(() => {})
 }
 </script>

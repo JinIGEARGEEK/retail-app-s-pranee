@@ -23,6 +23,12 @@ const slipForm = (slip: File) => {
 
 export const useOrdersStore = defineStore('orders', {
   actions: {
+    // Admin: past orders from a CSV/Excel file (Import/Modal.vue).
+    async importOrders (orders: OrderImportRecord[]): Promise<ImportResult> {
+      const { $api } = useNuxtApp()
+      const response = await $api.post<ApiResponse<ImportResult>>('/orders/import', { orders })
+      return response.data.data
+    },
     async fetchList (params?: Record<string, unknown>) {
       const { $api } = useNuxtApp()
       const response = await $api.get<ApiResponse<ApiOrder[]>>('/orders', { params })

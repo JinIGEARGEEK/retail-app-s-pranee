@@ -59,6 +59,12 @@ export const useItemsStore = defineStore('items', {
       const { $api } = useNuxtApp()
       await $api.delete(`/products/${id}`)
     },
+    // Admin: the CSV/Excel import (Import/Modal.vue), upserted by SKU.
+    async importRows (rows: ItemImportRecord[]): Promise<ImportResult> {
+      const { $api } = useNuxtApp()
+      const response = await $api.post<ApiResponse<ImportResult>>('/products/import', { rows })
+      return response.data.data
+    },
     // One branch's stock: mode 'set' is a stock count (the new on-hand
     // number), 'add' is goods received. Both land in the item's history.
     async adjustStock (id: number, payload: StockAdjustPayload): Promise<ManagedProduct> {

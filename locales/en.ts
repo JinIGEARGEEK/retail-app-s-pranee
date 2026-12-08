@@ -11,6 +11,7 @@ import staff from './staff/en'
 import dashboard from './dashboard/en'
 import customers from './customers/en'
 import line from './line/en'
+import imports from './imports/en'
 
 // One folder per area, mirroring pages/ — t('checkout.slip.label') etc.
 export default {
@@ -27,4 +28,5 @@ export default {
   dashboard,
   customers,
   line,
+  imports,
 }
