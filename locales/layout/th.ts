@@ -1,5 +1,4 @@
 export default {
-  staffBadge: 'พนักงาน',
   appName: 'ส.ปราณี',
   nav: {
     branch: 'สาขา',

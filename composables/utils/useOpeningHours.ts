@@ -125,21 +125,21 @@ export const useOpeningHours = () => {
   const dayShort = (day: number) => t(`global.weekdayShort.${day}`)
   const dayLong = (day: number) => t(`global.weekday.${day}`)
 
-  // "08:00–17:00 (break 10:00–10:15, 12:00–13:00)" or "Closed".
+  // "08:00-17:00 (break 10:00-10:15, 12:00-13:00)" or "Closed".
   const hoursText = (d: BranchDayHours) => {
     if (!d.is_open) return t('global.openingHours.closed')
-    const base = `${d.open}–${d.close}`
+    const base = `${d.open}-${d.close}`
     const breaks = sortBreaks(d.breaks ?? [])
-    return breaks.length ? `${base} ${t('global.openingHours.break', { times: breaks.map(b => `${b.start}–${b.end}`).join(', ') })}` : base
+    return breaks.length ? `${base} ${t('global.openingHours.break', { times: breaks.map(b => `${b.start}-${b.end}`).join(', ') })}` : base
   }
 
-  // One line per group of days: "Mon–Fri 08:00–17:00", "Sun Closed".
+  // One line per group of days: "Mon-Fri 08:00-17:00", "Sun Closed".
   const summaryLines = (days: BranchDayHours[] | null | undefined): string[] => {
     if (!days?.length) return []
     const groups = groupOpeningHours(days)
     if (groups.length === 1 && groups[0]!.length === 7) return [`${t('global.openingHours.everyDay')} ${hoursText(groups[0]![0]!)}`]
     return groups.map((g) => {
-      const label = g.length === 1 ? dayShort(g[0]!.day) : `${dayShort(g[0]!.day)}–${dayShort(g.at(-1)!.day)}`
+      const label = g.length === 1 ? dayShort(g[0]!.day) : `${dayShort(g[0]!.day)}-${dayShort(g.at(-1)!.day)}`
       return `${label} ${hoursText(g[0]!)}`
     })
   }

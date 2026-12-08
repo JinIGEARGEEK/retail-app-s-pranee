@@ -618,6 +618,14 @@ const customerReport = (user: MockUser, from: string, to: string, branchId: numb
     per_customer: all.per_customer,
     orders_per_customer: all.customers ? Math.round((all.orders / all.customers) * 10) / 10 : 0,
     previous: { customers: before.customers, sales: before.sales },
+    by_customer_type: (() => {
+      const isNew = (id: number) => dayIn(from, to)(firstPaid.get(id)!)
+      const sum = (ids: number[]) => money(ids.reduce((t, id) => t + all.perCustomer.get(id)!.reduce((s, o) => s + o.total, 0), 0))
+      const ids = [...all.perCustomer.keys()]
+      const fresh = ids.filter(isNew)
+      const back = ids.filter(id => !isNew(id))
+      return { new: { customers: fresh.length, sales: sum(fresh) }, returning: { customers: back.length, sales: sum(back) } }
+    })(),
     segments,
     top_customers,
     by_branch,
@@ -643,6 +651,131 @@ const reportRange = (req: MockRequest, user: MockUser) => {
 
 const CUSTOMER_SORTS = ['last_order_at', 'total_spent', 'orders', 'paid_orders', 'created_at', 'first_name'] as const
 
+// Days between consecutive orders (oldest first), to 0.1 day.
+const gapsOf = (sorted: { created_at: string }[]) => sorted.slice(1).map((o, i) =>
+  Math.round(((new Date(o.created_at).getTime() - new Date(sorted[i]!.created_at).getTime()) / 86_400_000) * 10) / 10)
+const median = (list: number[]) => {
+  if (!list.length) return null
+  const s = [...list].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid]! : Math.round(((s[mid - 1]! + s[mid]!) / 2) * 10) / 10
+}
+const averageOf = (list: number[]) => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10 : null)
+
+// One customer's buying in [from, to] — the customer page's mini dashboard.
+const customerInsights = (customer: MockUser, user: MockUser, from: string, to: string, branchId: number | null): CustomerInsights => {
+  const all = customerOrders(customer, user, branchId)
+  const allPaid = paidOf(all).sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const length = daysBetween(from, to)
+  const within = (a: string, b: string) => (o: MockOrder) => {
+    const d = localDate(o.created_at)
+    return d >= a && d <= b
+  }
+  const current = all.filter(within(from, to))
+  const paid = allPaid.filter(within(from, to))
+  const prevFrom = shiftDate(from, -length)
+  const prevTo = shiftDate(from, -1)
+  const previousPaid = allPaid.filter(within(prevFrom, prevTo))
+  const figures = (orders: MockOrder[]): SalesFigures => ({ sales: money(orders.reduce((t, o) => t + o.total, 0)), orders: orders.length })
+  const sales = figures(paid)
+  const before = figures(previousPaid)
+  const cancelled = current.filter(o => o.status === 'cancelled')
+
+  const daily = (start: string, list: MockOrder[]) => Array.from({ length }, (_, i) => {
+    const date = shiftDate(start, i)
+    return { date, ...figures(list.filter(o => localDate(o.created_at) === date)) }
+  })
+
+  // Items, with the same items' sales in the period before.
+  const category = (productId: number) => {
+    const p = db().products.find(x => x.id === productId)
+    return db().categories.find(c => c.id === p?.category_id) ?? null
+  }
+  const products = new Map<number, CustomerInsightProduct & { dates: string[] }>()
+  for (const o of paid) {
+    for (const i of o.items) {
+      const row = products.get(i.product_id) ?? {
+        product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, category_name: category(i.product_id)?.name ?? '',
+        quantity: 0, sales: 0, orders: 0, share: 0, last_bought_at: o.created_at, previous_sales: 0, every_days: null, dates: [],
+      }
+      row.quantity += i.quantity
+      row.sales = money(row.sales + i.line_total)
+      if (!row.dates.includes(o.created_at)) {
+        row.orders++
+        row.dates.push(o.created_at)
+      }
+      if (o.created_at > row.last_bought_at) row.last_bought_at = o.created_at
+      products.set(i.product_id, row)
+    }
+  }
+  for (const o of previousPaid) {
+    for (const i of o.items) {
+      const row = products.get(i.product_id)
+      if (row) row.previous_sales = money(row.previous_sales + i.line_total)
+    }
+  }
+  const itemsTotal = [...products.values()].reduce((t, p) => t + p.sales, 0)
+  const productRows: CustomerInsightProduct[] = [...products.values()]
+    .map(({ dates, ...p }) => ({
+      ...p,
+      share: itemsTotal ? Math.round((p.sales / itemsTotal) * 1000) / 10 : 0,
+      every_days: averageOf(gapsOf(dates.sort().map(created_at => ({ created_at })))),
+    }))
+    .sort((a, b) => b.sales - a.sales || b.quantity - a.quantity)
+
+  const categories = new Map<number, { category_id: number, name: string, sales: number, orders: Set<number> }>()
+  for (const o of paid) {
+    for (const i of o.items) {
+      const c = category(i.product_id)
+      if (!c) continue
+      const row = categories.get(c.id) ?? { category_id: c.id, name: c.name, sales: 0, orders: new Set<number>() }
+      row.sales = money(row.sales + i.line_total)
+      row.orders.add(o.id)
+      categories.set(c.id, row)
+    }
+  }
+
+  const gaps = gapsOf(paid)
+  const typical = median(gaps) ?? median(gapsOf(allPaid))
+  const last = allPaid.at(-1)?.created_at ?? null
+  const today = todayDateOnly()
+
+  return {
+    from,
+    to,
+    ...sales,
+    average: sales.orders ? money(sales.sales / sales.orders) : 0,
+    products_bought: products.size,
+    delivery_fees: money(paid.reduce((t, o) => t + o.delivery_fee, 0)),
+    cancelled: { orders: cancelled.length, amount: money(cancelled.reduce((t, o) => t + o.total, 0)) },
+    previous: { ...before, average: before.orders ? money(before.sales / before.orders) : 0 },
+    by_day: daily(from, paid),
+    previous_by_day: daily(prevFrom, previousPaid),
+    by_fulfillment: {
+      pickup: figures(paid.filter(o => o.fulfillment === 'pickup')),
+      delivery: figures(paid.filter(o => o.fulfillment === 'delivery')),
+    },
+    by_weekday: Array.from({ length: 7 }, (_, i) => ({
+      weekday: i + 1,
+      ...figures(paid.filter(o => ((new Date(o.created_at).getDay() + 6) % 7) === i)),
+    })),
+    timeline: paid.map(o => ({ order_id: o.id, number: o.number, created_at: o.created_at, total: o.total, branch_name: o.branch_name })),
+    rhythm: {
+      average_days: averageOf(gaps),
+      median_days: median(gaps),
+      shortest_days: gaps.length ? Math.min(...gaps) : null,
+      longest_days: gaps.length ? Math.max(...gaps) : null,
+      last_order_at: last,
+      days_since_last: last ? daysBetween(localDate(last), today) - 1 : null,
+      next_expected_at: last && typical != null ? shiftDate(localDate(last), Math.max(1, Math.round(typical))) : null,
+    },
+    by_category: [...categories.values()]
+      .map(c => ({ category_id: c.category_id, name: c.name, sales: c.sales, orders: c.orders.size, share: itemsTotal ? Math.round((c.sales / itemsTotal) * 100) : 0 }))
+      .sort((a, b) => b.sales - a.sales),
+    products: productRows,
+  }
+}
+
 const salesReport = (user: MockUser, from: string, to: string, branchId: number | null): SalesReport => {
   const inBranch = db().orders.filter(inScope(user, branchId))
   const inRange = (a: string, b: string) => inBranch.filter((o) => {
@@ -659,6 +792,11 @@ const salesReport = (user: MockUser, from: string, to: string, branchId: number 
   const byDay = Array.from({ length }, (_, i) => {
     const date = shiftDate(from, i)
     return { date, ...figures(paid.filter(o => localDate(o.created_at) === date)) }
+  })
+  // The same days of the previous period, aligned by position.
+  const previousByDay = Array.from({ length }, (_, i) => {
+    const date = shiftDate(from, i - length)
+    return { date, ...figures(previousPaid.filter(o => localDate(o.created_at) === date)) }
   })
   const branches = db().branches.filter(b => (!branchId || b.id === branchId) && canAccessBranch(user, b.id))
   const byBranch = branches
@@ -686,7 +824,12 @@ const salesReport = (user: MockUser, from: string, to: string, branchId: number 
     previous: figures(previousPaid),
     awaiting: { orders: awaiting.length, amount: money(awaiting.reduce((t, o) => t + o.total, 0)) },
     by_day: byDay,
+    previous_by_day: previousByDay,
     by_branch: byBranch,
+    by_tier: {
+      general: figures(paid.filter(o => o.price_tier === 'general')),
+      contractor: figures(paid.filter(o => o.price_tier === 'contractor')),
+    },
     by_fulfillment: {
       pickup: figures(paid.filter(o => o.fulfillment === 'pickup')),
       delivery: figures(paid.filter(o => o.fulfillment === 'delivery')),
@@ -1203,6 +1346,15 @@ const routes: [string, RegExp, Handler][] = [
     if (denied) return denied
     const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
     return customer ? ok(toCustomerDetail(customer, user)) : fail(404, 'NOT_FOUND', 'Customer not found')
+  })],
+  ['GET', /^\/customers\/(\d+)\/insights$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
+    const range = reportRange(req, user)
+    if ('error' in range) return range.error!
+    return ok(customerInsights(customer, user, range.from, range.to, range.branchId))
   })],
   ['PUT', /^\/customers\/(\d+)\/note$/, authed((req, m, user) => {
     const denied = staffOnly(user)

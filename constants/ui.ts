@@ -5,6 +5,10 @@
 // a brand-indigo tint) so glass panels read as part of the same visual system.
 export const GLASS_PANEL_UI = { root: 'bg-white/65 backdrop-blur-2xl border border-[rgba(46,49,146,0.3)] ring-0 shadow-xl' }
 
+// List-page search/filter panel: the glass look with tight padding, so the
+// list starts higher on the first screen.
+export const FILTER_PANEL_UI = { ...GLASS_PANEL_UI, body: 'p-2.5 sm:p-3' }
+
 // Fixed categorical color order for chart bars / stat-card icon chips that
 // need to distinguish several same-shaped items (categories, branches,
 // payment methods) — validated together (light mode, all 6 checks pass)

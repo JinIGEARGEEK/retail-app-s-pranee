@@ -5,7 +5,7 @@ export default {
   brand: 'ส.ปราณี',
   brandSub: 'วัสดุก่อสร้าง อ.บ้านผือ',
   title: 'อัปเดตสถานะคำสั่งซื้อ',
-  altText: 'ส.ปราณี: คำสั่งซื้อ {number} — {status}',
+  altText: 'ส.ปราณี: คำสั่งซื้อ {number} สถานะ: {status}',
   messages: {
     pending_review: 'ร้านได้รับคำสั่งซื้อและสลิปแล้ว กำลังตรวจสอบการชำระเงิน',
     payment_rejected: 'ตรวจสอบการชำระเงินไม่ผ่าน กรุณาแนบสลิปใหม่',

@@ -24,19 +24,24 @@
       </button>
     </div>
 
-    <UCard class="mb-4" :ui="GLASS_PANEL_UI">
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_12rem_12rem]">
+    <UCard class="mb-4" :ui="FILTER_PANEL_UI">
+      <!-- Search first; category / status / stock fold behind "More filters" on phones. -->
+      <div class="flex flex-wrap items-center gap-2">
         <InputText
           v-model="search"
-          class="sm:col-span-2 lg:col-span-1"
+          size="lg"
+          class="min-w-0 flex-1 basis-48"
           :placeholder="t('items.searchPlaceholder')"
           name="search"
           type="search"
           data-cy="items-search"
         />
-        <InputSelect v-model="categoryFilter" :options="categoryFilterOptions" name="category" data-cy="items-category-filter" />
-        <InputSelect v-model="statusFilter" :options="statusFilterOptions" name="status" data-cy="items-status-filter" />
-        <InputSelect v-model="stockFilter" :options="stockFilterOptions" name="stock" data-cy="items-stock-filter" />
+        <MoreFilters :count="secondaryFilterCount">
+          <InputSelect v-model="categoryFilter" size="lg" class="w-full md:w-44" :options="categoryFilterOptions" name="category" data-cy="items-category-filter" />
+          <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-40" :options="statusFilterOptions" name="status" data-cy="items-status-filter" />
+          <InputSelect v-model="stockFilter" size="lg" class="w-full md:w-40" :options="stockFilterOptions" name="stock" data-cy="items-stock-filter" />
+        </MoreFilters>
+        <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
       </div>
     </UCard>
 
@@ -107,7 +112,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
-import { GLASS_PANEL_UI } from '~/constants/ui'
+import { FILTER_PANEL_UI } from '~/constants/ui'
 
 // Staff: every item with its price, visibility and per-branch stock — the
 // numbers the shop lets customers buy against.
@@ -133,9 +138,9 @@ const categoryFilter = useQuerySyncedRef('category')
 const statusFilter = useQuerySyncedRef('status')
 const stockFilter = useQuerySyncedRef('stock')
 
-const { hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
+const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: categoryFilter }, { ref: statusFilter }, { ref: stockFilter }],
+  filters: [{ ref: categoryFilter, secondary: true }, { ref: statusFilter, secondary: true }, { ref: stockFilter, secondary: true }],
 })
 
 const categoryFilterOptions = computed(() => [

@@ -121,7 +121,7 @@ export default {
     paidBy: 'Paid by bank transfer',
     print: 'Print / Save PDF',
     notAvailable: 'A receipt is available once the payment has been confirmed.',
-    demo: 'DEMO DOCUMENT — sample seller details, not a valid tax invoice.',
+    demo: 'DEMO DOCUMENT: sample seller details, not a valid tax invoice.',
   },
   shipment: {
     heading: 'Delivery',

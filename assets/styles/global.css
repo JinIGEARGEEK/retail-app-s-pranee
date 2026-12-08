@@ -242,6 +242,36 @@ summary {
   --color-chart-violet: #6B5CA5;
   --color-chart-lost: #C65D3B;
 
+  /*
+   * Two-part splits on the dashboard (thin segmented bars: pickup/delivery,
+   * general/contractor, new/returning). Brand blue (#2E3192) is too dark for
+   * a categorical slot (lightness band), so slot 1 is a lighter step of it;
+   * slot 2 is brand orange. validate_palette.js (light): all checks pass
+   * except contrast WARN on orange (2.69:1) — relieved because every split
+   * prints each part's name and figures beside the bar.
+   */
+  --color-chart-1: #4F52B8;
+  --color-chart-2: #F07F3C;
+  /* The comparison series ("previous period") — recessive context gray. */
+  --color-chart-context: #A3ABC4;
+
+  /*
+   * Customer segments (CRM): one colour per segment's health, used for the
+   * dot beside its name and its bar — best customers blue/green, new blue,
+   * the ones to win back amber (at risk) and red (lapsed), no-status gray.
+   * validate_palette.js (light, display order vip, loyal, new, occasional,
+   * at_risk, lapsed, prospect): lightness, CVD and normal-vision checks pass;
+   * the grays fail the chroma floor on purpose (they mean "no status"), and
+   * the gray/amber contrast WARN is relieved by the name printed beside
+   * every mark. Badges use the matching Nuxt UI colours (SEGMENT_STYLE).
+   */
+  --color-segment-vip: #4F52B8;
+  --color-segment-loyal: #16A34A;
+  --color-segment-new: #3B82F6;
+  --color-segment-at-risk: #F59E0B;
+  --color-segment-lapsed: #DC2626;
+  --color-segment-quiet: #A3ABC4;
+
   /* Computed Primary Color Kit - True Inversion */
   --color-inverted-primary: #FFFFFF;
   --color-inverted-secondary: #2E3192;

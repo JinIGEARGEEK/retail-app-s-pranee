@@ -31,7 +31,7 @@
           <section class="flex flex-col gap-2 border-t border-(--color-light-gray-2) pt-4">
             <div class="flex flex-wrap gap-2">
               <UButton
-                color="neutral"
+                color="primary"
                 variant="outline"
                 class="rounded-lg"
                 icon="material-symbols:content-copy-outline"
@@ -40,7 +40,7 @@
                 @click="copyJson"
               />
               <UButton
-                color="neutral"
+                color="primary"
                 variant="ghost"
                 class="rounded-lg"
                 icon="material-symbols:open-in-new"

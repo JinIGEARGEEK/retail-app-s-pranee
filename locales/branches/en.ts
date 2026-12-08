@@ -25,7 +25,7 @@ export default {
     allHours: 'All hours',
     hideHours: 'Hide',
     call: 'Call {name}',
-    anytime: 'You can order any time — the branch prepares your order during its opening hours.',
+    anytime: 'You can order any time. The branch prepares your order during its opening hours.',
     stepsTitle: 'How ordering works',
     steps: {
       branch: { title: 'Choose a branch', body: 'Prices and stock come from the branch you pick.' },
@@ -86,7 +86,7 @@ export default {
         name: 'Branch name',
         namePlaceholder: 'e.g. Ban Phlap branch',
         code: 'Branch code',
-        codeHint: '2–10 capital letters or digits, e.g. BPL (must be unique)',
+        codeHint: '2-10 capital letters or digits, e.g. BPL (must be unique)',
         tel: 'Branch phone',
         address: 'Address',
         mapUrl: 'Map link (optional)',

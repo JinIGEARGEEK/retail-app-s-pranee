@@ -122,6 +122,68 @@ interface CustomerBranchFigures {
   share: number
 }
 
+// GET /customers/:id/insights?from&to[&branch_id] — one customer's buying in a
+// period (Staff: only orders at their branches). Money = paid orders
+// (confirmed onward, not cancelled), VAT and delivery included, by the day
+// placed; `previous*` = the same number of days just before `from`.
+interface CustomerInsights {
+  from: string
+  to: string
+  sales: number
+  orders: number
+  average: number
+  // Distinct items bought in the period.
+  products_bought: number
+  delivery_fees: number
+  cancelled: { orders: number, amount: number }
+  previous: SalesFigures & { average: number }
+  by_day: (SalesFigures & { date: string })[]
+  // Aligned with by_day by position.
+  previous_by_day: (SalesFigures & { date: string })[]
+  by_fulfillment: Record<FulfillmentMethod, SalesFigures>
+  // 1 = Monday … 7 = Sunday, always 7 rows.
+  by_weekday: (SalesFigures & { weekday: number })[]
+  // Each paid order in the period, oldest first.
+  timeline: { order_id: number, number: string, created_at: string, total: number, branch_name: string }[]
+  rhythm: CustomerRhythm
+  // Most spent first.
+  by_category: { category_id: number, name: string, sales: number, orders: number, share: number }[]
+  // Every item bought in the period, most spent first.
+  products: CustomerInsightProduct[]
+}
+
+interface CustomerRhythm {
+  // Days between consecutive paid orders in the period (null below two orders).
+  average_days: number | null
+  median_days: number | null
+  shortest_days: number | null
+  longest_days: number | null
+  // Latest paid order in scope (any time), days since then, and when the
+  // next one is due at their typical (median) gap — null without a gap.
+  last_order_at: string | null
+  days_since_last: number | null
+  next_expected_at: string | null
+}
+
+interface CustomerInsightProduct {
+  product_id: number
+  sku: string
+  name: string
+  unit: string
+  category_name: string
+  quantity: number
+  sales: number
+  // Paid orders that had this item.
+  orders: number
+  // % of the period's item sales (delivery fees excluded).
+  share: number
+  last_bought_at: string
+  // The same item's sales in the previous period.
+  previous_sales: number
+  // Average days between orders that had it (null below two).
+  every_days: number | null
+}
+
 // GET /reports/customers — who bought in a period (Staff: their branches).
 interface CustomerReport {
   from: string
@@ -137,6 +199,8 @@ interface CustomerReport {
   per_customer: number
   orders_per_customer: number
   previous: { customers: number, sales: number }
+  // The period's buyers split: first paid order ever in the period vs before.
+  by_customer_type: Record<'new' | 'returning', { customers: number, sales: number }>
   // Right now, across every customer in scope (branch filter applies).
   segments: Record<CustomerSegment, { customers: number, sales: number }>
   top_customers: CustomerReportRow[]

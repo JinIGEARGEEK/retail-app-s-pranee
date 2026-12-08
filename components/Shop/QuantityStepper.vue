@@ -17,7 +17,7 @@
       min="1"
       :max="upper"
       :disabled="disabled"
-      class="[appearance:textfield] bg-transparent text-center text-sm outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      class="[appearance:textfield] self-stretch bg-transparent text-center text-sm outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       :class="compact ? 'w-9' : 'w-12'"
       :aria-label="t('shop.quantity')"
       @change="update(Number(($event.target as HTMLInputElement).value))"

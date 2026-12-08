@@ -38,7 +38,7 @@
               @click="emit('adjust', branch, 'add')"
             />
             <UButton
-              color="neutral"
+              color="primary"
               variant="outline"
               class="flex-1 justify-center rounded-lg sm:flex-none"
               icon="material-symbols:edit-outline"

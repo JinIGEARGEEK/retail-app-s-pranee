@@ -38,7 +38,7 @@
       <UButton
         icon="material-symbols:edit-outline"
         variant="ghost"
-        color="neutral"
+        color="primary"
         size="xs"
         class="absolute top-1.5 right-1.5"
         :aria-label="t('customers.detail.note.edit')"

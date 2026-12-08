@@ -53,7 +53,7 @@
           class="w-12"
           size="xs"
           :aria-label="$t('global.table.pagination.goToPage')"
-          :ui="{ base: 'text-center px-1' }"
+          :ui="{ base: 'h-7 text-center px-1' }"
           @keyup.enter="onJumpToPage"
           @blur="onJumpToPage"
         />

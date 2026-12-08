@@ -21,11 +21,11 @@ describe('opening hours', () => {
       ? { is_open: false }
       : day === 6 ? { close: '12:00' } : { breaks: [{ start: '15:00', end: '15:15' }, { start: '12:00', end: '13:00' }] }))
     expect(summaryLines(week)).toEqual([
-      'Mon–Fri 08:00–17:00 (break 12:00–13:00, 15:00–15:15)',
-      'Sat 08:00–12:00',
+      'Mon-Fri 08:00-17:00 (break 12:00-13:00, 15:00-15:15)',
+      'Sat 08:00-12:00',
       'Sun Closed',
     ])
-    expect(summaryLines(defaultOpeningHours())).toEqual(['Every day 08:00–17:00'])
+    expect(summaryLines(defaultOpeningHours())).toEqual(['Every day 08:00-17:00'])
   })
 
   it('does not merge equal days that are not next to each other', () => {

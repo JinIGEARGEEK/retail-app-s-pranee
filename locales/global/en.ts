@@ -160,7 +160,7 @@ const lang = {
     contractorShort: 'Contractor',
   },
   demo: {
-    title: 'Demo mode — no backend needed',
+    title: 'Demo mode: no backend needed',
     customer: 'Customer',
     staff: 'Staff',
     admin: 'Admin',
@@ -181,6 +181,7 @@ const lang = {
     restored: '{name} restored',
   },
   moreFilters: 'More filters',
+  filters: 'Filters',
   fewerFilters: 'Fewer filters',
   draftFound: 'We found a draft you didn\'t finish. Restore it?',
   draftRestore: 'Restore draft',

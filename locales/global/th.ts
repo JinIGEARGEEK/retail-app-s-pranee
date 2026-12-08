@@ -156,7 +156,7 @@ export default {
     contractorShort: 'ผู้รับเหมา',
   },
   demo: {
-    title: 'โหมดสาธิต — ไม่ต้องใช้ backend',
+    title: 'โหมดสาธิต: ไม่ต้องใช้ backend',
     customer: 'ลูกค้า',
     staff: 'พนักงาน',
     admin: 'ผู้ดูแลระบบ',
@@ -177,6 +177,7 @@ export default {
     restored: 'กู้คืน {name} สำเร็จ',
   },
   moreFilters: 'ตัวกรองเพิ่มเติม',
+  filters: 'ตัวกรอง',
   fewerFilters: 'ซ่อนตัวกรอง',
   draftFound: 'พบแบบร่างที่คุณยังทำไม่เสร็จ ต้องการกู้คืนหรือไม่?',
   draftRestore: 'กู้คืนแบบร่าง',

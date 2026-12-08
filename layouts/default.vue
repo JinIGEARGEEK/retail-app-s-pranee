@@ -11,7 +11,7 @@
           <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
         </span>
         <span class="text-lg font-medium">{{ t('layout.appName') }}</span>
-        <span class="ml-auto rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[11px] leading-none font-medium text-(--color-brand-ink)">{{ t('layout.staffBadge') }}</span>
+        <span class="ml-auto rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[11px] leading-none font-medium text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
       </NuxtLink>
 
       <nav class="flex flex-1 flex-col gap-1 overflow-y-auto p-3" :aria-label="t('layout.navigationMenu')">
@@ -187,7 +187,7 @@ const branchStore = useBranchStore()
 const cartStore = useCartStore()
 const alertsStore = useAlertsStore()
 const { info } = useNotify()
-const { first_name, last_name, email, isStaff, isAdmin } = storeToRefs(userStore)
+const { first_name, last_name, email, role, isStaff, isAdmin } = storeToRefs(userStore)
 
 const userDisplayName = computed(() => `${first_name.value} ${last_name.value}`.trim() || t('layout.user.defaultName'))
 const userInitials = computed(() => nameInitials(first_name.value, last_name.value))

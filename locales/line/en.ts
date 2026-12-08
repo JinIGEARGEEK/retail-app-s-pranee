@@ -5,7 +5,7 @@ export default {
   brand: 'S-Pranee',
   brandSub: 'Building materials, Ban Phue',
   title: 'Order status update',
-  altText: 'S-Pranee: order {number} — {status}',
+  altText: 'S-Pranee: order {number}: {status}',
   messages: {
     pending_review: 'We\'ve got your order and slip and are checking the payment.',
     payment_rejected: 'We couldn\'t accept the payment. Please attach a new slip.',

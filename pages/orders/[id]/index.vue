@@ -17,9 +17,9 @@
         <template #actions>
           <UButton
             v-if="isStaff && staffCanEditOrder(order.status)"
-            color="neutral"
+            color="primary"
             variant="outline"
-            size="sm"
+            size="md"
             class="rounded-lg"
             icon="material-symbols:edit-outline"
             :label="t('orders.edit.open')"
@@ -28,9 +28,9 @@
           />
           <UButton
             v-if="orderHasReceipt(order.status)"
-            color="neutral"
+            color="primary"
             variant="outline"
-            size="sm"
+            size="md"
             class="rounded-lg"
             icon="material-symbols:receipt-long-outline"
             :label="t('orders.detail.receipt')"
@@ -92,7 +92,7 @@
                 <!-- Staff: what the customer gets on LINE for each status change. -->
                 <UButton
                   v-if="isStaff"
-                  color="neutral"
+                  color="primary"
                   variant="soft"
                   size="sm"
                   class="rounded-lg"
@@ -124,7 +124,7 @@
                 <UButton
                   v-if="!noteOpen && !pendingReasonStatus && !dispatchOpen"
                   variant="ghost"
-                  color="neutral"
+                  color="primary"
                   icon="material-symbols:chat-outline"
                   :label="t('orders.staff.addNote')"
                   data-cy="staff-status-add-note"
@@ -321,7 +321,7 @@
                         <UButton
                           icon="material-symbols:content-copy-outline"
                           variant="ghost"
-                          color="neutral"
+                          color="primary"
                           size="xs"
                           :aria-label="t('orders.shipment.copy')"
                           data-cy="order-tracking-copy"

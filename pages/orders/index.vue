@@ -8,11 +8,11 @@
       <ButtonPrimary v-if="!isStaff" icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
     </div>
 
-    <UCard class="mb-4" :ui="GLASS_PANEL_UI">
+    <UCard class="mb-4" :ui="FILTER_PANEL_UI">
       <!-- Staff: what's waiting at each step; a pill filters the list (replaces the status dropdown). -->
       <div
         v-if="isStaff"
-        class="-mx-3 mb-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-3 scrollbar-hide sm:-mx-4 sm:px-4 lg:flex-wrap border-b border-(--color-light-gray-2)/60"
+        class="-mx-2.5 mb-2.5 flex items-center gap-1.5 overflow-x-auto border-b border-(--color-light-gray-2)/60 px-2.5 pb-2.5 scrollbar-hide sm:-mx-3 sm:px-3 lg:flex-wrap"
         role="group"
         :aria-label="t('orders.index.columns.status')"
         data-cy="orders-status-chips"
@@ -21,7 +21,7 @@
           <span v-if="chip.value === 'completed' && i > 0" class="mx-1 h-5 w-px shrink-0 bg-(--color-light-gray-2)" aria-hidden="true" />
           <button
             type="button"
-            class="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
+            class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
             :class="statusFilter === chip.value
               ? 'border-(--color-primary) bg-(--color-primary) font-medium text-white shadow-sm'
               : 'border-(--color-light-gray-2) bg-white text-(--color-dark-gray) hover:border-(--color-primary)/50 hover:bg-(--color-primary-bg) hover:text-(--color-primary)'"
@@ -40,17 +40,22 @@
         </template>
       </div>
 
-      <div class="flex flex-col gap-3 sm:flex-row">
+      <!-- Search first; the other filter folds behind "More filters" on phones. -->
+      <div class="flex flex-wrap items-center gap-2">
         <InputText
           v-model="search"
-          class="flex-1"
+          size="lg"
+          class="min-w-0 flex-1 basis-48"
           :placeholder="isStaff ? t('orders.index.staffSearchPlaceholder') : t('orders.index.searchPlaceholder')"
           name="search"
           type="search"
           data-cy="orders-search"
         />
-        <InputSelect v-if="!isStaff" v-model="statusFilter" class="sm:w-56" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
-        <InputSelect v-if="isStaff" v-model="branchFilter" class="sm:w-56" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
+        <MoreFilters v-if="!isStaff || branchFilterOptions.length > 2" :count="secondaryFilterCount">
+          <InputSelect v-if="!isStaff" v-model="statusFilter" size="lg" class="w-full md:w-56" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
+          <InputSelect v-if="isStaff" v-model="branchFilter" size="lg" class="w-full md:w-56" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
+        </MoreFilters>
+        <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
       </div>
     </UCard>
 
@@ -82,7 +87,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
-import { GLASS_PANEL_UI } from '~/constants/ui'
+import { FILTER_PANEL_UI } from '~/constants/ui'
 import { ORDER_STATUSES, orderStatusLabel } from '~/composables/utils/useOrderStatus'
 
 // Step 4 (tracking): the customer's own orders, or every order for Staff.
@@ -120,9 +125,11 @@ const search = useQuerySyncedRef('search', '', 400)
 const statusFilter = useQuerySyncedRef('status')
 const branchFilter = useQuerySyncedRef('branch')
 
-const { hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
+// Staff: status is the chip row (primary), branch folds away on phones.
+// Customers: the status dropdown is the one that folds away.
+const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: statusFilter }, { ref: branchFilter }],
+  filters: [{ ref: statusFilter, secondary: !isStaff.value }, { ref: branchFilter, secondary: isStaff.value }],
 })
 
 const statusFilterOptions = computed(() => [{ label: t('orders.index.allStatuses'), value: 'all' }, ...statusOptions()])

@@ -5,9 +5,10 @@
       <p class="text-sm text-(--color-gray)">{{ userStore.isAdmin ? t('dashboard.description') : t('dashboard.descriptionScoped') }}</p>
     </div>
 
-    <!-- Filters: one row above everything they control. -->
-    <div class="mb-4 flex flex-wrap items-center gap-3">
-      <div class="flex overflow-x-auto rounded-lg bg-white p-1 ring ring-(--color-card-border)" role="radiogroup" :aria-label="t('dashboard.rangeLabel')" data-cy="dashboard-range">
+    <!-- Filters: one row above everything they control, all 36px tall
+    (p-0.5 + py-1.5 pills = the inputs' size "lg"). -->
+    <div class="mb-4 flex flex-wrap items-center gap-2 md:gap-3">
+      <div class="flex h-9 max-w-full overflow-x-auto rounded-lg bg-white p-0.5 ring ring-(--color-card-border)" role="radiogroup" :aria-label="t('dashboard.rangeLabel')" data-cy="dashboard-range">
         <button
           v-for="r in RANGES"
           :key="r"
@@ -22,18 +23,24 @@
           {{ t(`dashboard.ranges.${r}`) }}
         </button>
       </div>
-      <!-- Any period: pick a start and end day (shown with the preset's
-      dates otherwise). Max 366 days, nothing after today. -->
-      <InputDateRangePicker
-        v-model="pickedRange"
-        class="w-64"
-        name="period"
-        :max="todayYmd"
-        :number-of-months="2"
-        :aria-label="t('dashboard.customRange')"
-        data-cy="dashboard-period"
-      />
-      <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="w-48" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
+      <!-- Phones: the dates in words, with the date picker and branch behind
+      "More filters". md+: everything in this one row. -->
+      <p class="min-w-0 flex-1 truncate text-sm text-(--color-dark-gray) md:hidden" data-cy="dashboard-period-summary">{{ periodSummary }}</p>
+      <MoreFilters :count="(range === 'custom' ? 1 : 0) + (branchId ? 1 : 0)">
+        <!-- Any period: pick a start and end day (shown with the preset's
+        dates otherwise). Max 366 days, nothing after today. -->
+        <InputDateRangePicker
+          v-model="pickedRange"
+          class="w-full md:w-64"
+          size="lg"
+          name="period"
+          :max="todayYmd"
+          :number-of-months="2"
+          :aria-label="t('dashboard.customRange')"
+          data-cy="dashboard-period"
+        />
+        <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="w-full md:w-48" size="lg" :options="branchOptions" name="branch" data-cy="dashboard-branch" />
+      </MoreFilters>
     </div>
 
     <div v-if="!report" class="grid gap-4">
@@ -46,15 +53,15 @@
     <div v-else class="flex flex-col gap-4 transition-opacity" :class="{ 'opacity-60': loading }">
       <!-- Headline figures -->
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <DashboardStatTile :label="t('dashboard.tiles.sales')" :value="currency(report.sales)" icon="material-symbols:payments-outline" :trend="trend(report.sales, report.previous.sales)" data-cy="tile-sales" />
-        <DashboardStatTile :label="t('dashboard.tiles.orders')" :value="numberFormat(report.orders)" icon="material-symbols:receipt-long-outline" :trend="trend(report.orders, report.previous.orders)" data-cy="tile-orders" />
-        <DashboardStatTile :label="t('dashboard.tiles.average')" :value="currency(report.average)" icon="material-symbols:shopping-basket-outline" :trend="trend(report.average, previousAverage)" data-cy="tile-average" />
+        <DashboardStatTile :label="t('dashboard.tiles.sales')" :value="currency(report.sales)" :trend="trend(report.sales, report.previous.sales)" data-cy="tile-sales" />
+        <DashboardStatTile :label="t('dashboard.tiles.orders')" :value="numberFormat(report.orders)" :trend="trend(report.orders, report.previous.orders)" data-cy="tile-orders" />
+        <DashboardStatTile :label="t('dashboard.tiles.average')" :value="currency(report.average)" :trend="trend(report.average, previousAverage)" data-cy="tile-average" />
         <DashboardStatTile
           :label="t('dashboard.tiles.awaiting')"
           :value="numberFormat(report.awaiting.orders)"
-          icon="material-symbols:pending-actions"
           :hint="t('dashboard.tiles.awaitingHint', { amount: currency(report.awaiting.amount) })"
           :to="branchId ? `/orders?status=pending_review&branch=${branchId}` : '/orders?status=pending_review'"
+          :tone="report.awaiting.orders ? 'warning' : 'default'"
           data-cy="tile-awaiting"
         />
       </div>
@@ -68,22 +75,21 @@
               <p class="text-xs text-(--color-gray)">{{ t('dashboard.chart.hint') }}</p>
             </div>
             <UButton
-              color="neutral"
+              color="primary"
               variant="ghost"
               size="sm"
               class="rounded-lg"
-              :icon="asTable ? 'material-symbols:bar-chart' : 'material-symbols:table-rows-outline'"
               :label="asTable ? t('dashboard.chart.showChart') : t('dashboard.chart.showTable')"
               data-cy="sales-chart-toggle"
               @click="() => { asTable = !asTable }"
             />
           </div>
         </template>
-        <DashboardSalesChart :days="report.by_day" :as-table="asTable" />
+        <DashboardSalesChart :days="report.by_day" :previous="report.previous_by_day" :as-table="asTable" />
       </UCard>
 
-      <div class="grid gap-4 lg:grid-cols-2">
-        <!-- Branches + pickup/delivery -->
+      <div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <!-- Branches: ranked bars, one hue -->
         <UCard>
           <template #header>
             <p class="font-medium">{{ t('dashboard.branches.title') }}</p>
@@ -103,19 +109,46 @@
             </li>
           </ul>
 
-          <div class="mt-5 border-t border-(--color-light-gray-2) pt-4">
-            <p class="mb-2 text-sm font-medium">{{ t('dashboard.fulfillment.title') }}</p>
-            <dl class="grid grid-cols-2 gap-2" data-cy="dashboard-fulfillment">
-              <div v-for="f in (['pickup', 'delivery'] as const)" :key="f" class="rounded-lg bg-(--color-light-gray-1) px-3 py-2.5">
-                <dt class="flex items-center gap-1.5 text-xs text-(--color-gray)">
-                  <UIcon :name="f === 'pickup' ? 'material-symbols:storefront-outline' : 'material-symbols:local-shipping-outline'" class="size-4" aria-hidden="true" />
-                  {{ t(`dashboard.fulfillment.${f}`) }}
-                </dt>
-                <dd class="font-medium tabular-nums">{{ currency(report.by_fulfillment[f].sales) }}</dd>
-                <dd class="text-xs text-(--color-gray)">{{ t('dashboard.branches.orders', { count: report.by_fulfillment[f].orders }) }}</dd>
-              </div>
-            </dl>
-            <p class="mt-2 text-xs text-(--color-gray)">{{ t('dashboard.fulfillment.fees', { amount: currency(report.delivery_fees) }) }}</p>
+        </UCard>
+
+        <!-- Sales mix: three two-part splits, each read beside its figures -->
+        <UCard>
+          <template #header>
+            <p class="font-medium">{{ t('dashboard.mix.title') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('dashboard.mix.hint') }}</p>
+          </template>
+          <div class="flex flex-col gap-5" data-cy="dashboard-mix">
+            <div>
+              <DashboardSplitBar
+                :title="t('dashboard.fulfillment.title')"
+                :parts="[
+                  { label: t('dashboard.fulfillment.pickup'), value: report.by_fulfillment.pickup.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.pickup.orders }) },
+                  { label: t('dashboard.fulfillment.delivery'), value: report.by_fulfillment.delivery.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.delivery.orders }) },
+                ]"
+                :format="currency"
+                data-cy="dashboard-fulfillment"
+              />
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('dashboard.fulfillment.fees', { amount: currency(report.delivery_fees) }) }}</p>
+            </div>
+            <DashboardSplitBar
+              :title="t('dashboard.mix.tier')"
+              :parts="[
+                { label: t('global.priceTier.general'), value: report.by_tier.general.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.general.orders }) },
+                { label: t('global.priceTier.contractor'), value: report.by_tier.contractor.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.contractor.orders }) },
+              ]"
+              :format="currency"
+              data-cy="dashboard-mix-tier"
+            />
+            <DashboardSplitBar
+              v-if="customers"
+              :title="t('dashboard.mix.customers')"
+              :parts="[
+                { label: t('dashboard.mix.new'), value: customers.by_customer_type.new.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.new.customers }) },
+                { label: t('dashboard.mix.returning'), value: customers.by_customer_type.returning.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.returning.customers }) },
+              ]"
+              :format="currency"
+              data-cy="dashboard-mix-customers"
+            />
           </div>
         </UCard>
 
@@ -155,7 +188,7 @@
           </div>
           <UButton
             :to="branchId ? `/customers?branch=${branchId}` : '/customers'"
-            color="neutral"
+            color="primary"
             variant="ghost"
             class="rounded-lg"
             trailing-icon="material-symbols:arrow-forward"
@@ -167,28 +200,24 @@
           <DashboardStatTile
             :label="t('dashboard.customers.tiles.buyers')"
             :value="numberFormat(customers.customers)"
-            icon="material-symbols:group-outline"
             :trend="trend(customers.customers, customers.previous.customers)"
             data-cy="tile-buyers"
           />
           <DashboardStatTile
             :label="t('dashboard.customers.tiles.newBuyers')"
             :value="numberFormat(customers.new_customers)"
-            icon="material-symbols:person-add-outline"
             :hint="t('dashboard.customers.tiles.newHint')"
             data-cy="tile-new-buyers"
           />
           <DashboardStatTile
             :label="t('dashboard.customers.tiles.repeat')"
             :value="`${customers.repeat_rate}%`"
-            icon="material-symbols:repeat"
             :hint="t('dashboard.customers.tiles.repeatHint')"
             data-cy="tile-repeat"
           />
           <DashboardStatTile
             :label="t('dashboard.customers.tiles.perCustomer')"
             :value="currency(customers.per_customer)"
-            icon="material-symbols:person-outline"
             :trend="trend(customers.per_customer, previousPerCustomer)"
             data-cy="tile-per-customer"
           />
@@ -315,6 +344,13 @@ const period = computed(() => {
   }
 })
 const periodDays = computed(() => dayjs(period.value.to).diff(dayjs(period.value.from), 'day') + 1)
+// "02/12/2569 - 08/12/2569 · สาขาบ้านพลับ": what the collapsed filters are set to.
+const periodSummary = computed(() => {
+  const fmt = (d: string) => dayjs(d).format('DD/MM/BBBB')
+  const dates = period.value.from === period.value.to ? fmt(period.value.from) : `${fmt(period.value.from)} - ${fmt(period.value.to)}`
+  const branch = branchId.value ? myBranches.value.find(b => b.id === branchId.value)?.name : null
+  return branch ? `${dates} · ${branch}` : dates
+})
 
 // The picker shows the current period; picking one makes it a custom range
 // (kept to the last MAX_DAYS days of it, like the API).
@@ -370,10 +406,10 @@ const trend = (current: number, previous: number): StatTrend => {
   if (!previous) return { direction: 'flat', text: t(single ? 'dashboard.compare.noneDay' : 'dashboard.compare.none', { days }) }
   const pct = Math.round(((current - previous) / previous) * 100)
   if (pct === 0) return { direction: 'flat', text: t(single ? 'dashboard.compare.sameDay' : 'dashboard.compare.same', { days }) }
-  const up = pct > 0
   return {
-    direction: up ? 'up' : 'down',
-    text: t(`dashboard.compare.${up ? 'up' : 'down'}${single ? 'Day' : ''}`, { pct: up ? `+${pct}` : pct, days }),
+    direction: pct > 0 ? 'up' : 'down',
+    delta: `${pct > 0 ? '+' : ''}${pct}%`,
+    text: t(single ? 'dashboard.compare.vsDay' : 'dashboard.compare.vs', { days }),
   }
 }
 

@@ -35,12 +35,13 @@
           <p class="text-xs text-(--color-gray)">{{ t('customers.detail.memberSince', { date: dateFormat(customer.created_at) }) }}</p>
         </div>
         <div class="flex gap-2">
-          <UButton :to="`tel:${customer.tel}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
-          <UButton :to="`mailto:${customer.email}`" color="neutral" variant="soft" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
-          <UButton color="neutral" variant="outline" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('customers.edit.open')" data-cy="customer-edit" @click="() => { editOpen = true }" />
+          <UButton :to="`tel:${customer.tel}`" color="primary" variant="soft" class="rounded-lg" icon="material-symbols:call-outline" :label="t('customers.detail.call')" data-cy="customer-call" />
+          <UButton :to="`mailto:${customer.email}`" color="primary" variant="soft" class="rounded-lg" icon="material-symbols:mail-outline" :label="t('customers.detail.email')" />
+          <UButton color="primary" variant="outline" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('customers.edit.open')" data-cy="customer-edit" @click="() => { editOpen = true }" />
         </div>
       </div>
 
+      <p class="-mb-2 text-xs text-(--color-gray)">{{ t('customers.detail.lifetime') }}</p>
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <DashboardStatTile
           :label="t('customers.detail.tiles.orders')"
@@ -53,62 +54,13 @@
         <DashboardStatTile :label="t('customers.detail.tiles.average')" :value="currency(customer.average_order)" icon="material-symbols:shopping-basket-outline" />
         <DashboardStatTile
           :label="t('customers.detail.tiles.lastOrder')"
-          :value="customer.last_order_at ? dateFormat(customer.last_order_at) : '–'"
+          :value="customer.last_order_at ? dateFormat(customer.last_order_at) : '-'"
           icon="material-symbols:event-outline"
           :hint="customer.last_order_at ? undefined : t('customers.never')"
         />
       </div>
 
-      <!-- How they buy: per month and per branch -->
-      <div class="grid gap-4 lg:grid-cols-2">
-        <UCard>
-          <template #header>
-            <p class="font-medium">{{ t('customers.detail.monthly.title') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('customers.detail.monthly.hint') }}</p>
-          </template>
-          <CustomerMonthlyChart :months="customer.by_month" />
-        </UCard>
-
-        <UCard :ui="{ body: 'p-0 sm:p-0' }">
-          <template #header>
-            <p class="font-medium">{{ t('customers.detail.branches.title') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('customers.detail.branches.hint') }}</p>
-          </template>
-          <p v-if="!customer.by_branch.length" class="px-4 py-10 text-center text-sm text-(--color-gray)">{{ t('customers.detail.branches.empty') }}</p>
-          <ul v-else class="divide-y divide-(--color-light-gray-2)" data-cy="customer-branches">
-            <li v-for="b in customer.by_branch" :key="b.branch_id" class="px-4 py-3" :data-cy="`customer-branch-${b.branch_id}`">
-              <div class="flex items-baseline justify-between gap-3 text-sm">
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <UIcon name="material-symbols:storefront-outline" class="size-4 shrink-0 text-(--color-gray)" aria-hidden="true" />
-                  <span class="truncate">{{ b.branch_name }}</span>
-                </span>
-                <span class="shrink-0 font-medium tabular-nums" :data-cy="`customer-branch-${b.branch_id}-spent`">{{ currency(b.total_spent) }}</span>
-              </div>
-              <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
-                <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${b.share}%` }" />
-              </div>
-              <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-4">
-                <div>
-                  <dt class="text-(--color-gray)">{{ t('customers.detail.branches.orders') }}</dt>
-                  <dd class="tabular-nums">{{ numberFormat(b.orders) }}</dd>
-                </div>
-                <div>
-                  <dt class="text-(--color-gray)">{{ t('customers.detail.branches.average') }}</dt>
-                  <dd class="tabular-nums">{{ currency(b.average_order) }}</dd>
-                </div>
-                <div>
-                  <dt class="text-(--color-gray)">{{ t('customers.detail.branches.last') }}</dt>
-                  <dd class="tabular-nums">{{ b.last_order_at ? dateFormat(b.last_order_at) : '–' }}</dd>
-                </div>
-                <div>
-                  <dt class="text-(--color-gray)">{{ t('customers.detail.branches.spent') }}</dt>
-                  <dd class="tabular-nums">{{ t('customers.detail.branches.share', { pct: b.share }) }}</dd>
-                </div>
-              </dl>
-            </li>
-          </ul>
-        </UCard>
-      </div>
+      <CustomerInsights :customer-id="customer.id" :branches="customer.by_branch" />
 
       <div class="grid gap-4 lg:grid-cols-3">
         <!-- Order history -->
@@ -135,7 +87,7 @@
             </li>
           </ul>
           <div v-if="orders.length < ordersTotal" class="border-t border-(--color-light-gray-2) p-3 text-center">
-            <UButton color="neutral" variant="ghost" class="rounded-lg" :label="t('global.loadMore')" :loading="ordersLoading" data-cy="customer-orders-more" @click="loadOrders(ordersPage + 1)" />
+            <UButton color="primary" variant="ghost" class="rounded-lg" :label="t('global.loadMore')" :loading="ordersLoading" data-cy="customer-orders-more" @click="loadOrders(ordersPage + 1)" />
           </div>
         </UCard>
 
@@ -200,21 +152,44 @@
             </dl>
           </UCard>
 
-          <UCard>
+          <UCard :ui="{ body: 'p-0 sm:p-0' }">
             <template #header>
-              <p class="font-medium">{{ t('customers.detail.products.title') }}</p>
-              <p class="text-xs text-(--color-gray)">{{ t('customers.detail.products.hint') }}</p>
+              <p class="font-medium">{{ t('customers.detail.branches.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('customers.detail.branches.hint') }}</p>
             </template>
-            <p v-if="!customer.top_products.length" class="text-sm text-(--color-gray)">{{ t('customers.detail.products.empty') }}</p>
-            <ol v-else class="flex flex-col gap-2.5" data-cy="customer-products">
-              <li v-for="p in customer.top_products" :key="p.product_id" class="text-sm">
-                <div class="flex items-baseline justify-between gap-3">
-                  <NuxtLink :to="`/items/${p.product_id}`" class="truncate text-(--color-primary) hover:underline">{{ p.name }}</NuxtLink>
-                  <span class="shrink-0 tabular-nums">{{ currency(p.sales) }}</span>
+            <p v-if="!customer.by_branch.length" class="px-4 py-10 text-center text-sm text-(--color-gray)">{{ t('customers.detail.branches.empty') }}</p>
+            <ul v-else class="divide-y divide-(--color-light-gray-2)" data-cy="customer-branches">
+              <li v-for="b in customer.by_branch" :key="b.branch_id" class="px-4 py-3" :data-cy="`customer-branch-${b.branch_id}`">
+                <div class="flex items-baseline justify-between gap-3 text-sm">
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <UIcon name="material-symbols:storefront-outline" class="size-4 shrink-0 text-(--color-gray)" aria-hidden="true" />
+                    <span class="truncate">{{ b.branch_name }}</span>
+                  </span>
+                  <span class="shrink-0 font-medium tabular-nums" :data-cy="`customer-branch-${b.branch_id}-spent`">{{ currency(b.total_spent) }}</span>
                 </div>
-                <p class="text-xs text-(--color-gray)">{{ t('customers.detail.products.bought', { quantity: numberFormat(p.quantity), unit: p.unit }) }}</p>
+                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                  <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${b.share}%` }" />
+                </div>
+                <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                  <div>
+                    <dt class="text-(--color-gray)">{{ t('customers.detail.branches.orders') }}</dt>
+                    <dd class="tabular-nums">{{ numberFormat(b.orders) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-(--color-gray)">{{ t('customers.detail.branches.average') }}</dt>
+                    <dd class="tabular-nums">{{ currency(b.average_order) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-(--color-gray)">{{ t('customers.detail.branches.last') }}</dt>
+                    <dd class="tabular-nums">{{ b.last_order_at ? dateFormat(b.last_order_at) : '-' }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-(--color-gray)">{{ t('customers.detail.branches.spent') }}</dt>
+                    <dd class="tabular-nums">{{ t('customers.detail.branches.share', { pct: b.share }) }}</dd>
+                  </div>
+                </dl>
               </li>
-            </ol>
+            </ul>
           </UCard>
 
           <UCard v-if="userStore.isAdmin">

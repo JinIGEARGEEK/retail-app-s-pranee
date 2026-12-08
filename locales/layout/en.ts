@@ -1,5 +1,4 @@
 export default {
-  staffBadge: 'Staff',
   appName: 'S-Pranee',
   nav: {
     branch: 'Branch',

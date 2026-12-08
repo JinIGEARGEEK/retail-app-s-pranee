@@ -19,7 +19,7 @@ describe('useApiErrorNotifier', () => {
   })
 
   describe('notifyLoadError (a detail page\'s own record load)', () => {
-    it('does not toast a 404 — the page\'s NotFoundState already says it', async () => {
+    it('does not toast a 404, the page\'s NotFoundState already says it', async () => {
       const { notifyLoadError } = useApiErrorNotifier()
       notifyLoadError(apiError(404, { code: 'NOT_FOUND', message: 'company not found' }))
       expect(await toastTitles()).toEqual([])

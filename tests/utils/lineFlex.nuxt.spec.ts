@@ -23,7 +23,7 @@ describe('LINE status message', () => {
   it('describes the current status in Thai, with shipping details once out for delivery', () => {
     const v = useLineFlex().view(shipped, 'https://app.example')
     expect(v.statusLabel).toBe('กำลังจัดส่ง')
-    expect(v.altText).toBe('ส.ปราณี: คำสั่งซื้อ SP-DEMO-0007 — กำลังจัดส่ง')
+    expect(v.altText).toBe('ส.ปราณี: คำสั่งซื้อ SP-DEMO-0007 สถานะ: กำลังจัดส่ง')
     expect(v.note).toBe('ถึงช่วงบ่าย')
     expect(v.rows.map(r => r.value)).toEqual(['SP-DEMO-0007', 'Branch 1', 'จัดส่ง', '5 ธ.ค. 2569', 'Flash Express', 'TH0123', '฿1,234.50'])
     expect(v.button).toEqual({ label: 'ดูสถานะคำสั่งซื้อ', url: 'https://app.example/orders/7' })

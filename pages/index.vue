@@ -134,7 +134,7 @@
             <div class="flex gap-2">
               <UButton
                 :to="`tel:${branch.tel.replace(/[^\d+]/g, '')}`"
-                color="neutral"
+                color="primary"
                 variant="soft"
                 size="sm"
                 class="flex-1 justify-center rounded-lg"
@@ -148,7 +148,7 @@
                 v-if="branch.map_url"
                 :to="branch.map_url"
                 target="_blank"
-                color="neutral"
+                color="primary"
                 variant="soft"
                 size="sm"
                 class="rounded-lg"
@@ -249,7 +249,7 @@ const deliveryText = (branch: Branch) => {
 
 const todayHours = (branch: Branch) => {
   const day = branch.opening_hours?.find(d => d.day === isoWeekday(new Date()))
-  return day ? hoursText(day) : '–'
+  return day ? hoursText(day) : '-'
 }
 
 const expanded = ref(new Set<number>())

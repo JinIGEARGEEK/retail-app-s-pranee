@@ -6,7 +6,7 @@
         <p class="text-sm text-(--color-gray)">{{ userStore.isAdmin ? t('customers.description') : t('customers.descriptionScoped') }}</p>
       </div>
       <UButton
-        color="neutral"
+        color="primary"
         variant="ghost"
         size="sm"
         class="rounded-lg"
@@ -33,49 +33,48 @@
         <DashboardStatTile
           :label="t('customers.overview.buyers')"
           :value="numberFormat(overview.customers)"
-          icon="material-symbols:group-outline"
           :trend="trend(overview.customers, overview.previous.customers)"
           data-cy="overview-buyers"
         />
         <DashboardStatTile
           :label="t('customers.overview.newBuyers')"
           :value="numberFormat(overview.new_customers)"
-          icon="material-symbols:person-add-outline"
           :hint="t('customers.overview.newHint')"
           data-cy="overview-new"
         />
         <DashboardStatTile
           :label="t('customers.overview.repeat')"
           :value="`${overview.repeat_rate}%`"
-          icon="material-symbols:repeat"
           :hint="t('customers.overview.repeatHint')"
           data-cy="overview-repeat"
         />
         <DashboardStatTile
           :label="t('customers.overview.perCustomer')"
           :value="currency(overview.per_customer)"
-          icon="material-symbols:payments-outline"
           :hint="t('customers.overview.perCustomerHint', { orders: overview.orders_per_customer })"
           data-cy="overview-per-customer"
         />
       </div>
     </section>
 
-    <UCard class="mb-4" :ui="GLASS_PANEL_UI">
-      <div class="flex flex-col gap-3 lg:flex-row">
+    <UCard class="mb-4" :ui="FILTER_PANEL_UI">
+      <!-- Search first; branch / price list / account fold behind "More filters" on phones. -->
+      <div class="flex flex-wrap items-center gap-2">
         <InputText
           v-model="search"
-          class="flex-1"
+          size="lg"
+          class="min-w-0 flex-1 basis-48"
           :placeholder="t('customers.searchPlaceholder')"
           name="search"
           type="search"
           data-cy="customers-search"
         />
-        <div class="grid grid-cols-2 gap-3 sm:flex">
-          <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" class="col-span-2 sm:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
-          <InputSelect v-model="tierFilter" class="sm:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
-          <InputSelect v-model="statusFilter" class="sm:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
-        </div>
+        <MoreFilters :count="secondaryFilterCount">
+          <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" size="lg" class="w-full md:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
+          <InputSelect v-model="tierFilter" size="lg" class="w-full md:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
+          <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
+        </MoreFilters>
+        <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
       </div>
 
       <!-- Segment = quick filter: one tap, with how many are in each
@@ -83,7 +82,7 @@
       phones — so borders, not rings (a ring is drawn outside the box and
       the scroll container clips it), and p-1 leaves room for focus outlines. -->
       <div
-        class="-mx-1 mt-2 flex gap-1.5 overflow-x-auto p-1"
+        class="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto p-1 scrollbar-hide"
         role="radiogroup"
         :aria-label="t('customers.segments.title')"
         data-cy="customers-segment-filter"
@@ -95,14 +94,14 @@
           role="radio"
           :aria-checked="segmentFilter === s"
           :title="s === 'all' ? undefined : segmentRule(s)"
-          class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary)"
+          class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary)"
           :class="segmentFilter === s
             ? 'border-(--color-primary) bg-(--color-primary) text-white'
             : 'border-(--color-card-border) bg-white text-(--color-dark-gray) hover:border-(--color-primary)'"
           :data-cy="`segment-${s}`"
           @click="segmentFilter = s"
         >
-          <UIcon v-if="s !== 'all'" :name="SEGMENT_STYLE[s].icon" class="size-4 shrink-0" aria-hidden="true" />
+          <span v-if="s !== 'all'" class="size-2 shrink-0 rounded-full" :class="[SEGMENT_STYLE[s].dot, segmentFilter === s ? 'ring-2 ring-white' : '']" aria-hidden="true" />
           {{ s === 'all' ? t('customers.allSegments') : segmentLabel(s) }}
           <span
             v-if="segmentCounts"
@@ -141,9 +140,7 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/customers/${cust(r).id}`" class="font-medium text-(--color-primary) hover:underline">{{ fullName(cust(r)) }}</NuxtLink>
             <CustomerSegmentBadge :segment="cust(r).segment" size="sm" />
-            <UTooltip v-if="cust(r).price_tier === 'contractor'" :text="t('global.priceTier.contractor')">
-              <UIcon name="material-symbols:engineering-outline" class="size-4 shrink-0 text-(--color-gray)" :aria-label="t('global.priceTier.contractor')" />
-            </UTooltip>
+            <UBadge v-if="cust(r).price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractor') }}</UBadge>
             <UBadge v-if="!cust(r).is_active" color="neutral" variant="outline" size="sm" class="rounded-lg">{{ t('customers.status.inactive') }}</UBadge>
           </div>
           <p class="text-xs text-(--color-gray)">
@@ -173,7 +170,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
-import { GLASS_PANEL_UI } from '~/constants/ui'
+import { FILTER_PANEL_UI } from '~/constants/ui'
 import { CUSTOMER_SEGMENTS, useSegmentText } from '~/composables/utils/useCustomerSegment'
 import { SEGMENT_STYLE } from '~/constants/customerSegments'
 import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
@@ -201,9 +198,9 @@ const segmentFilter = useQuerySyncedRef('segment')
 const branchFilter = useQuerySyncedRef('branch')
 const branchId = computed(() => (branchFilter.value && branchFilter.value !== 'all' ? Number(branchFilter.value) : null))
 
-const { hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
+const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: statusFilter }, { ref: tierFilter }, { ref: segmentFilter }, { ref: branchFilter }],
+  filters: [{ ref: statusFilter, secondary: true }, { ref: tierFilter, secondary: true }, { ref: segmentFilter }, { ref: branchFilter, secondary: true }],
 })
 
 const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
@@ -312,7 +309,7 @@ const trend = (current: number, previous: number): StatTrend => {
   const vs = t('customers.overview.vsPrevious')
   if (!previous) return { direction: 'flat', text: vs }
   const pct = Math.round(((current - previous) / previous) * 100)
-  return { direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', text: `${pct > 0 ? '+' : ''}${pct}% ${vs}` }
+  return { direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat', delta: `${pct > 0 ? '+' : ''}${pct}%`, text: vs }
 }
 
 // Display fields: sorting keys off these names (SORT_FIELD_MAP); the cells

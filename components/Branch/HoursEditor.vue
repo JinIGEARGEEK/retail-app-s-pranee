@@ -81,7 +81,7 @@
                 :data-cy="`hours-break-from-${d.day}-${bi}`"
                 @update:model-value="patchBreak(index, bi, { start: String($event) })"
               />
-              <span class="text-xs text-(--color-gray)">–</span>
+              <span class="text-xs text-(--color-gray)">-</span>
               <UInput
                 :model-value="br.end"
                 type="time"
@@ -95,7 +95,7 @@
               />
               <button
                 type="button"
-                class="flex size-7 cursor-pointer items-center justify-center rounded-md text-(--color-gray) transition-colors hover:bg-white hover:text-(--color-danger-text)"
+                class="flex w-7 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-md text-(--color-gray) transition-colors hover:bg-white hover:text-(--color-danger-text)"
                 :aria-label="`${dayLong(d.day)}: ${t('branches.manage.form.hours.removeBreak')} ${bi + 1}`"
                 :data-cy="`hours-break-remove-${d.day}-${bi}`"
                 @click="removeBreak(index, bi)"
@@ -105,7 +105,7 @@
             </li>
           </ul>
         </div>
-        <p v-else class="hidden text-sm text-(--color-gray) sm:flex sm:h-10 sm:items-center">—</p>
+        <p v-else class="hidden text-sm text-(--color-gray) sm:flex sm:h-10 sm:items-center">-</p>
 
         <p v-if="rowError(index)" class="text-xs text-(--color-danger-text) sm:col-start-2" :data-cy="`hours-error-${d.day}`">
           {{ t(`branches.manage.form.hours.errors.${rowError(index)}`, { max: MAX_BREAKS }) }}

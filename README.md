@@ -16,7 +16,8 @@ With no `API_URL` set, the app runs on a built-in **demo API** that lives in the
 | Account | Email | Password |
 |---|---|---|
 | Customer | `customer@spranee.demo` | `demo1234` |
-| Staff | `staff@spranee.demo` | `demo1234` |
+| Admin (all branches) | `admin@spranee.demo` | `demo1234` |
+| Staff (สาขาบ้านพลับ only) | `bpl@spranee.demo` | `demo1234` |
 
 Or register a new customer. "Reset demo data" on the login page restores the sample data. All demo data (bank accounts, people, prices) is fictional.
 

@@ -40,10 +40,11 @@ test('customer orders with a slip, staff confirms, customer sees the new status'
   const orderUrl = page.url()
   const orderNumber = (await page.getByRole('heading', { level: 2 }).textContent())!.trim()
 
-  // Staff confirms the payment
+  // Staff confirms the payment (the demo admin: the sidebar says so)
   await logout(page)
   await login(page, STAFF_EMAIL)
   await expect(page).toHaveURL(/\/orders$/)
+  await expect(page.getByTestId('role-badge')).toHaveText(/^(Admin|ผู้ดูแลระบบ)$/)
   await page.getByRole('link', { name: orderNumber }).first().click()
   await page.getByTestId('staff-status-confirmed').click()
   await expect(page.getByTestId('order-status-confirmed')).toBeVisible()
@@ -207,7 +208,7 @@ test('staff adds a branch with weekly hours; customers see it until it is closed
   await input('branch-code').fill('udn')
   await input('branch-tel').fill('042111222')
   await input('branch-address').fill('1 Udon Thani')
-  // Monday: 07:30–17:30 with a lunch break, copied to every day; Sunday closed.
+  // Monday: 07:30-17:30 with a lunch break, copied to every day; Sunday closed.
   await page.getByTestId('hours-from-1').fill('07:30')
   await page.getByTestId('hours-to-1').fill('17:30')
   // Two breaks: lunch, then a suggested 15-minute one an hour later.
@@ -230,7 +231,7 @@ test('staff adds a branch with weekly hours; customers see it until it is closed
 
   await expect(page).toHaveURL(/\/branches$/)
   await expect(page.getByTestId('branch-hours-3')).toHaveText(
-    'Mon–Fri 07:30–17:30 (break 12:00–13:00, 14:00–14:15)Sat 07:30–17:30Sun Closed',
+    'Mon-Fri 07:30-17:30 (break 12:00-13:00, 14:00-14:15)Sat 07:30-17:30Sun Closed',
   )
 
   // The customer can pick it.
@@ -428,11 +429,15 @@ test('the dashboard shows sales and customers by period and branch; branch staff
   await expect(page).toHaveURL(/range=custom/)
   await expect(page).toHaveURL(/from=\d{4}-\d{2}-10&to=\d{4}-\d{2}-20|to=\d{4}-\d{2}-20.*from=\d{4}-\d{2}-10/)
   await expect(page.locator('input[data-cy="dashboard-period"]')).toHaveValue(/^10\/\d{2}\/\d{4} - 20\/\d{2}\/\d{4}$/)
-  await expect(page.locator('[data-cy^="sales-bar-"]')).toHaveCount(11)
+  await page.getByTestId('sales-chart-toggle').click()
+  await expect(page.getByTestId('sales-table').locator('tbody tr')).toHaveCount(11)
+  await page.getByTestId('sales-chart-toggle').click()
   // A preset clears it again.
   await page.getByTestId('dashboard-range-7d').click()
   await expect(page).not.toHaveURL(/from=/)
-  await expect(page.locator('[data-cy^="sales-bar-"]')).toHaveCount(7)
+  await expect(page.getByTestId('sales-line')).toBeVisible()
+  await expect(page.getByTestId('sales-chart-legend')).toContainText('Previous 7 days')
+  await expect(page.getByTestId('dashboard-mix')).toBeVisible()
 
   // The awaiting tile goes straight to the slips to check.
   await page.getByTestId('tile-awaiting').click()
@@ -451,6 +456,7 @@ test('the dashboard shows sales and customers by period and branch; branch staff
   // Branch staff get the same dashboard for their own branch only.
   await logout(page)
   await login(page, 'bpl@spranee.demo')
+  await expect(page.getByTestId('role-badge')).toHaveText(/^(Staff|พนักงาน)$/)
   await page.getByTestId('nav-dashboard').click()
   await expect(page).toHaveURL(/\/dashboard/)
   await expect(page.getByTestId('dashboard-branches').locator('li')).toHaveCount(1)
@@ -477,8 +483,13 @@ test('the customer page shows how a customer buys, per branch', async ({ page })
   await page.goto('/customers/10')
   await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', 'loyal')
   await expect(page.getByTestId('customer-branches').locator('li')).toHaveCount(2)
-  await expect(page.getByTestId('customer-monthly')).toBeVisible()
-  await expect(page.getByTestId('customer-products').locator('li').first()).toBeVisible()
+  // Insights: 90 days by default; switching the period refetches.
+  await expect(page.getByTestId('customer-trend')).toBeVisible()
+  await expect(page.getByTestId('customer-products-table').locator('tbody tr').first()).toBeVisible()
+  await expect(page.getByTestId('customer-timeline').locator('a').first()).toBeVisible()
+  await page.getByTestId('customer-insights-range-30d').click()
+  await expect(page).toHaveURL(/period=30d/)
+  await expect(page.getByTestId('customer-insights-range-30d')).toHaveAttribute('aria-checked', 'true')
 })
 
 test('staff look up a customer, keep a team note, and an admin can disable the account', async ({ page }) => {
@@ -548,4 +559,27 @@ test('an admin sets contractor prices and tiers; a contractor sees and pays the 
   await page.getByTestId('product-add-2').click()
   await page.goto('/checkout')
   await expect(page.getByTestId('checkout-contractor-savings')).toContainText('฿20.00')
+})
+
+test('on a phone, list filters fold behind one Filters button that counts what is on', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await useEnglish(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto('/items')
+  const stock = page.locator('[data-cy="items-stock-filter"]').first()
+  await expect(page.locator('input[data-cy="items-search"]')).toBeVisible()
+  await expect(stock).toBeHidden()
+  await expect(page.getByTestId('clear-filters')).toHaveCount(0)
+
+  // The stock alert sets a hidden filter: the button says so.
+  await page.getByTestId('stock-alerts-out').click()
+  await expect(page).toHaveURL(/stock=out/)
+  await expect(page.getByTestId('more-filters-toggle')).toContainText('1')
+  await page.getByTestId('more-filters-toggle').click()
+  await expect(stock).toBeVisible()
+
+  // One tap clears everything.
+  await page.getByTestId('clear-filters').click()
+  await expect(page).not.toHaveURL(/stock=/)
+  await expect(page.getByTestId('more-filters-toggle')).not.toContainText('1')
 })

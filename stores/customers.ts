@@ -12,6 +12,12 @@ export const useCustomersStore = defineStore('customers', {
       const response = await $api.get<ApiResponse<CustomerDetail>>(`/customers/${id}`, { skipErrorRedirect: true })
       return response.data.data
     },
+    // One customer's buying in a period (the customer page's mini dashboard).
+    async fetchInsights (id: number, params: { from: string, to: string, branch_id?: number }): Promise<CustomerInsights> {
+      const { $api } = useNuxtApp()
+      const response = await $api.get<ApiResponse<CustomerInsights>>(`/customers/${id}/insights`, { params })
+      return response.data.data
+    },
     async saveNote (id: number, body: string): Promise<OrderInternalNote | null> {
       const { $api } = useNuxtApp()
       const response = await $api.put<ApiResponse<OrderInternalNote | null>>(`/customers/${id}/note`, { body })

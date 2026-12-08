@@ -34,7 +34,7 @@
             <UButton
               v-if="form.preferred_date"
               variant="link"
-              color="neutral"
+              color="primary"
               size="xs"
               class="mt-1 px-0"
               :label="t('orders.edit.clearDate')"

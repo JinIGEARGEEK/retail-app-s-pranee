@@ -27,7 +27,7 @@
           <UBadge :color="member.role === 'Admin' ? 'primary' : 'secondary'" variant="subtle" :data-cy="`staff-role-${member.id}`">{{ roleLabel(member.role) }}</UBadge>
           <span class="text-xs text-(--color-dark-gray)">{{ branchesText(member) }}</span>
         </div>
-        <UButton color="neutral" variant="ghost" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('staff.edit')" :data-cy="`staff-edit-${member.id}`" @click="openEdit(member)" />
+        <UButton color="primary" variant="ghost" class="rounded-lg" icon="material-symbols:edit-outline" :label="t('staff.edit')" :data-cy="`staff-edit-${member.id}`" @click="openEdit(member)" />
       </li>
     </ul>
 
@@ -82,7 +82,7 @@
           <UButton
             v-if="editing"
             class="mt-4 rounded-lg"
-            color="neutral"
+            color="primary"
             variant="outline"
             icon="material-symbols:lock-reset"
             :label="t('staff.form.resetPassword')"
@@ -105,7 +105,7 @@
       <template #body>
         <div v-if="issued" class="flex items-center justify-between gap-3 rounded-lg bg-(--color-light-gray-1) px-4 py-3">
           <span class="font-mono text-lg tracking-wider" data-cy="staff-temp-password">{{ issued.temporary_password }}</span>
-          <UButton color="neutral" variant="outline" class="rounded-lg" icon="material-symbols:content-copy-outline" :label="t('staff.password.copy')" @click="copyPassword" />
+          <UButton color="primary" variant="outline" class="rounded-lg" icon="material-symbols:content-copy-outline" :label="t('staff.password.copy')" @click="copyPassword" />
         </div>
       </template>
       <template #footer>

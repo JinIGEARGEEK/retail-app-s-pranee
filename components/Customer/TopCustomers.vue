@@ -8,9 +8,7 @@
           <span class="flex min-w-0 items-center gap-2">
             <NuxtLink :to="`/customers/${c.customer_id}`" class="truncate text-(--color-primary) hover:underline" :data-cy="`top-customer-${c.customer_id}`">{{ c.name }}</NuxtLink>
             <CustomerSegmentBadge :segment="c.segment" size="sm" />
-            <UTooltip v-if="c.price_tier === 'contractor'" :text="t('global.priceTier.contractor')">
-              <UIcon name="material-symbols:engineering-outline" class="size-4 shrink-0 text-(--color-gray)" :aria-label="t('global.priceTier.contractor')" />
-            </UTooltip>
+            <UBadge v-if="c.price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractor') }}</UBadge>
           </span>
           <span class="shrink-0 font-medium tabular-nums">{{ currency(c.sales) }}</span>
         </div>

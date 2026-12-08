@@ -55,7 +55,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 11
+const VERSION = 13
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -73,7 +73,7 @@ export const placeholderSlip = (amount: number) => {
 <text x="180" y="55" font-family="sans-serif" font-size="22" fill="#fff" text-anchor="middle">DEMO TRANSFER SLIP</text>
 <text x="180" y="200" font-family="sans-serif" font-size="16" fill="#555" text-anchor="middle">Amount</text>
 <text x="180" y="245" font-family="sans-serif" font-size="34" fill="#1B2233" text-anchor="middle">฿${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</text>
-<text x="180" y="330" font-family="sans-serif" font-size="14" fill="#F07F3C" text-anchor="middle">Sample image — not a real payment</text></svg>`
+<text x="180" y="330" font-family="sans-serif" font-size="14" fill="#F07F3C" text-anchor="middle">Sample image, not a real payment</text></svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
@@ -153,7 +153,7 @@ const seed = (): MockDb => {
   // ── Demo orders: 4 in every status (32 in all, with the two above) ──
   // One of each status belongs to the demo customer, so their "My orders"
   // shows every stage; the rest go to the fictional customers below.
-  const STAFF_NAME = 'พนักงาน ส.ปราณี'
+  const STAFF_NAME = 'ผู้ดูแลระบบ ส.ปราณี'
   const people: Record<number, { name: string, tel: string, address: string }> = {
     1: { name: 'สมชาย ใจดี', tel: '0812345678', address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
     10: { name: 'วิภา ศรีสุข', tel: '0898765432', address: '25/3 หมู่ 4 ต.หนองแวง อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)' },
@@ -282,15 +282,18 @@ const seed = (): MockDb => {
   const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
   // Who buys when (days ago, inclusive), where (null = either branch) and
   // how big their baskets are — one of each customer segment.
-  const BUYERS: { id: number, weight: number, from: number, to: number, branch: number | null, scale: number }[] = [
+  // `min` / `max`: at least / at most this many orders, so a profile stays in
+  // its segment whatever the random draw (3 keeps the new buyer short of the 4
+  // that make a regular; the occasional buyer always has one).
+  const BUYERS: { id: number, weight: number, from: number, to: number, branch: number | null, scale: number, min?: number, max?: number }[] = [
     { id: 10, weight: 3, from: 60, to: 1, branch: null, scale: 1 }, // regular
     { id: 11, weight: 3, from: 120, to: 1, branch: 2, scale: 2 }, // contractor, big spender
     { id: 12, weight: 2, from: 60, to: 1, branch: null, scale: 1 },
     { id: 13, weight: 3, from: 110, to: 2, branch: 1, scale: 3 }, // contractor, biggest spender
     { id: 14, weight: 3, from: 115, to: 55, branch: 1, scale: 1 }, // used to buy, stopped (at risk)
     { id: 15, weight: 3, from: 120, to: 96, branch: null, scale: 1 }, // gone quiet (lapsed)
-    { id: 16, weight: 4, from: 16, to: 1, branch: 2, scale: 1 }, // new this month
-    { id: 17, weight: 1, from: 40, to: 34, branch: 1, scale: 1 }, // now and then
+    { id: 16, weight: 4, from: 16, to: 1, branch: 2, scale: 1, max: 3 }, // new this month
+    { id: 17, weight: 1, from: 40, to: 34, branch: 1, scale: 1, min: 1, max: 2 }, // now and then
     { id: 19, weight: 4, from: 60, to: 1, branch: 2, scale: 1 }, // frequent, small baskets
   ]
   const historyOrders: MockOrder[] = []
@@ -304,9 +307,14 @@ const seed = (): MockDb => {
     const busy = weekday === 7 ? Math.floor(random() * 2) : 1 + Math.floor(random() * (weekday <= 3 ? 4 : 3))
     const count = day > 60 ? Math.min(busy, 2) : busy
     const buyers = BUYERS.filter(b => day <= b.from && day >= b.to && !(weekday === 7 && b.branch === 1))
-    for (let seq = 1; seq <= count && buyers.length; seq++) {
-      let roll = random() * buyers.reduce((t, b) => t + b.weight, 0)
-      const buyer = buyers.find(b => (roll -= b.weight) < 0) ?? buyers.at(-1)!
+    const ordersOf = (b: typeof BUYERS[number]) => historyOrders.filter(o => o.customer_id === b.id).length
+    const underMax = (b: typeof BUYERS[number]) => !b.max || ordersOf(b) < b.max
+    const due = buyers.find(b => b.min && ordersOf(b) < b.min)
+    for (let seq = 1; seq <= Math.max(count, due ? 1 : 0); seq++) {
+      const open = buyers.filter(underMax)
+      if (!open.length) break
+      let roll = random() * open.reduce((t, b) => t + b.weight, 0)
+      const buyer = (seq === 1 && due) || (open.find(b => (roll -= b.weight) < 0) ?? open.at(-1)!)
       const branchId = weekday === 7 ? 2 : (buyer.branch ?? (random() < 0.62 ? 1 : 2))
       const customerId = buyer.id
       const person = people[customerId]!
@@ -319,7 +327,7 @@ const seed = (): MockDb => {
       const placed = new Date(date)
       placed.setHours(8 + Math.floor(random() * 8), Math.floor(random() * 60), 0, 0)
       const at = (hours: number) => new Date(placed.getTime() + hours * 3_600_000).toISOString()
-      const cancelled = random() < 0.08
+      const cancelled = random() < 0.08 && buyer !== due
       const handOver: OrderStatus = fulfillment === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup'
       const path: OrderStatus[] = cancelled ? ['pending_review', 'cancelled'] : ['pending_review', 'confirmed', 'preparing', handOver, 'completed']
       const history = path.map((status, i) => ({
@@ -363,7 +371,7 @@ const seed = (): MockDb => {
     users: [
       { id: 1, first_name: 'สมชาย', last_name: 'ใจดี', tel: '0812345678', email: 'customer@spranee.demo', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(30) },
       // Admin: every branch, plus catalog, branches and staff accounts.
-      { id: 2, first_name: 'พนักงาน', last_name: 'ส.ปราณี', tel: '0420000000', email: 'staff@spranee.demo', password: 'demo1234', role: 'Admin', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(30) },
+      { id: 2, first_name: 'ผู้ดูแลระบบ', last_name: 'ส.ปราณี', tel: '0420000000', email: 'admin@spranee.demo', password: 'demo1234', role: 'Admin', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(30) },
       // Staff working at สาขาบ้านพลับ only.
       { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(28) },
       // Other (fictional) customers, so the staff order list has some variety.
@@ -411,10 +419,10 @@ const seed = (): MockDb => {
         status: 'completed',
         status_history: [
           { status: 'pending_review', note: '', created_at: daysAgo(6, 9), created_by_name: 'สมชาย ใจดี' },
-          { status: 'confirmed', note: '', created_at: daysAgo(6, 10), created_by_name: 'พนักงาน ส.ปราณี' },
-          { status: 'preparing', note: '', created_at: daysAgo(6, 11), created_by_name: 'พนักงาน ส.ปราณี' },
-          { status: 'ready_for_pickup', note: '', created_at: daysAgo(6, 14), created_by_name: 'พนักงาน ส.ปราณี' },
-          { status: 'completed', note: '', created_at: daysAgo(5, 9), created_by_name: 'พนักงาน ส.ปราณี' },
+          { status: 'confirmed', note: '', created_at: daysAgo(6, 10), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
+          { status: 'preparing', note: '', created_at: daysAgo(6, 11), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
+          { status: 'ready_for_pickup', note: '', created_at: daysAgo(6, 14), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
+          { status: 'completed', note: '', created_at: daysAgo(5, 9), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
         ],
         created_at: daysAgo(6, 9), updated_at: daysAgo(5, 9),
       },
@@ -427,8 +435,8 @@ const seed = (): MockDb => {
         status: 'preparing',
         status_history: [
           { status: 'pending_review', note: '', created_at: daysAgo(1, 9), created_by_name: 'สมชาย ใจดี' },
-          { status: 'confirmed', note: '', created_at: daysAgo(1, 10), created_by_name: 'พนักงาน ส.ปราณี' },
-          { status: 'preparing', note: '', created_at: daysAgo(1, 13), created_by_name: 'พนักงาน ส.ปราณี' },
+          { status: 'confirmed', note: '', created_at: daysAgo(1, 10), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
+          { status: 'preparing', note: '', created_at: daysAgo(1, 13), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
         ],
         created_at: daysAgo(1, 9), updated_at: daysAgo(1, 13),
       },
@@ -438,14 +446,14 @@ const seed = (): MockDb => {
     stock_movements: [],
     notifications: [],
     order_notes: [
-      { order_id: 2, body: 'ลูกค้าประจำ ให้ส่งของที่ประตูหลังบ้าน โทรก่อนถึง 10 นาที', updated_at: daysAgo(1, 10), updated_by_name: 'พนักงาน ส.ปราณี' },
+      { order_id: 2, body: 'ลูกค้าประจำ ให้ส่งของที่ประตูหลังบ้าน โทรก่อนถึง 10 นาที', updated_at: daysAgo(1, 10), updated_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
     ],
     customer_notes: [
-      { customer_id: 1, body: 'ลูกค้าประจำ สั่งงานซ่อมบ้านทุกเดือน ขอใบกำกับภาษีในนามบริษัทบ่อย', updated_at: daysAgo(3, 15), updated_by_name: 'พนักงาน ส.ปราณี' },
+      { customer_id: 1, body: 'ลูกค้าประจำ สั่งงานซ่อมบ้านทุกเดือน ขอใบกำกับภาษีในนามบริษัทบ่อย', updated_at: daysAgo(3, 15), updated_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
     ],
     order_comments: [
       { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
-      { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'พนักงาน ส.ปราณี' },
+      { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'ผู้ดูแลระบบ ส.ปราณี' },
     ],
   }
 

@@ -43,7 +43,7 @@
     </ul>
 
     <div v-if="page < totalPage" class="mt-3 flex justify-center">
-      <UButton variant="ghost" color="neutral" class="rounded-lg" :loading="loading" :label="t('items.history.loadMore')" data-cy="stock-history-more" @click="load(page + 1)" />
+      <UButton variant="ghost" color="primary" class="rounded-lg" :loading="loading" :label="t('items.history.loadMore')" data-cy="stock-history-more" @click="load(page + 1)" />
     </div>
   </UCard>
 </template>

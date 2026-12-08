@@ -251,7 +251,7 @@ describe('mock API', () => {
 
     it('lets staff pin a note, and clear it with an empty body', async () => {
       const saved = data<OrderInternal>(await call('PUT', '/orders/1/internal/note', { body: '  Call first  ' }, STAFF))
-      expect(saved.note).toMatchObject({ body: 'Call first', updated_by_name: 'พนักงาน ส.ปราณี' })
+      expect(saved.note).toMatchObject({ body: 'Call first', updated_by_name: 'ผู้ดูแลระบบ ส.ปราณี' })
       expect(data<OrderInternal>(await call('PUT', '/orders/1/internal/note', { body: '' }, STAFF)).note).toBeNull()
     })
 
@@ -452,6 +452,8 @@ describe('mock API', () => {
       expect(r.by_day.reduce((t, d) => t + d.sales, 0)).toBeCloseTo(r.sales, 2)
       expect(r.by_branch.reduce((t, b) => t + b.orders, 0)).toBe(r.orders)
       expect(r.by_fulfillment.pickup.orders + r.by_fulfillment.delivery.orders).toBe(r.orders)
+      expect(r.by_tier.general.orders + r.by_tier.contractor.orders).toBe(r.orders)
+      expect(r.by_tier.general.sales + r.by_tier.contractor.sales).toBeCloseTo(r.sales, 2)
       expect(r.top_products).toHaveLength(5)
       expect(r.top_products[0]!.sales).toBeGreaterThanOrEqual(r.top_products[1]!.sales)
       expect(r.awaiting.orders).toBe(4)
@@ -462,6 +464,10 @@ describe('mock API', () => {
       expect(r.by_day).toHaveLength(7)
       expect(r.to).toBe(today())
       expect(r.previous.orders).toBeGreaterThan(0)
+      // The same number of days before, day by day, ending the day before `from`.
+      expect(r.previous_by_day).toHaveLength(7)
+      expect(r.previous_by_day.reduce((t, d) => t + d.sales, 0)).toBeCloseTo(r.previous.sales, 2)
+      expect(r.previous_by_day.at(-1)!.date < r.from).toBe(true)
       const branch = data<SalesReport>(await report({ branch_id: '2' }))
       expect(branch.by_branch.map(b => b.branch_id)).toEqual([2])
       expect(branch.sales).toBeLessThan(r.sales)
@@ -585,6 +591,46 @@ describe('mock API', () => {
       expect(scoped.by_branch[0]!.share).toBe(100)
     })
 
+    it('gives one customer\'s insights for a period, scoped and validated', async () => {
+      const BRANCH_STAFF = 'mock-token-3'
+      const today = new Date()
+      const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const to = ymd(today)
+      const from = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89))
+      const get = (params: Record<string, string>, token = STAFF, id = 10) => call('GET', `/customers/${id}/insights`, null, token, params)
+
+      expect((await get({ from, to }, CUSTOMER)).status).toBe(403)
+      expect((await get({ from, to }, STAFF, 9999)).status).toBe(404)
+      expect(fields(await get({ from: to, to: from })).to).toEqual(['invalid'])
+
+      const r = data<CustomerInsights>(await get({ from, to }))
+      expect(r.by_day).toHaveLength(90)
+      expect(r.previous_by_day).toHaveLength(90)
+      expect(r.by_day.reduce((t, d) => t + d.sales, 0)).toBeCloseTo(r.sales, 2)
+      expect(r.by_day.reduce((t, d) => t + d.orders, 0)).toBe(r.orders)
+      expect(r.timeline).toHaveLength(r.orders)
+      expect(r.orders).toBeGreaterThan(1)
+      expect(r.by_weekday.map(d => d.weekday)).toEqual([1, 2, 3, 4, 5, 6, 7])
+      expect(r.by_weekday.reduce((t, d) => t + d.orders, 0)).toBe(r.orders)
+      expect(r.by_fulfillment.pickup.orders + r.by_fulfillment.delivery.orders).toBe(r.orders)
+      // Item lines never exceed what was paid less delivery fees.
+      const itemSales = r.products.reduce((t, p) => t + p.sales, 0)
+      expect(itemSales).toBeLessThanOrEqual(r.sales - r.delivery_fees + 0.01)
+      expect(r.products.map(p => p.sales)).toEqual([...r.products.map(p => p.sales)].sort((a, b) => b - a))
+      expect(r.products_bought).toBe(r.products.length)
+      expect(r.by_category.reduce((t, c) => t + c.sales, 0)).toBeCloseTo(itemSales, 1)
+      expect(r.rhythm.shortest_days!).toBeLessThanOrEqual(r.rhythm.longest_days!)
+      expect(r.rhythm.next_expected_at).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+      // Branch staff: only branch 1; another branch is refused.
+      const scoped = data<CustomerInsights>(await get({ from, to }, BRANCH_STAFF))
+      expect(scoped.timeline.every(o => o.branch_name === r.timeline.find(x => x.order_id === o.order_id)?.branch_name)).toBe(true)
+      expect(scoped.sales).toBeLessThan(r.sales)
+      expect((await get({ from, to, branch_id: '2' }, BRANCH_STAFF)).status).toBe(403)
+      const one = data<CustomerInsights>(await get({ from, to, branch_id: '1' }))
+      expect(one.sales).toBeCloseTo(scoped.sales, 2)
+    })
+
     it('reports who bought in a period, scoped like everything else', async () => {
       const report = (params: Record<string, string> = {}, token = STAFF) => call('GET', '/reports/customers', null, token, params)
       expect((await report({}, CUSTOMER)).status).toBe(403)
@@ -593,6 +639,9 @@ describe('mock API', () => {
       expect(r.top_customers.reduce((t, c) => t + c.sales, 0)).toBeLessThanOrEqual(r.sales + 0.01)
       expect(r.top_customers.map(c => c.sales)).toEqual([...r.top_customers.map(c => c.sales)].sort((a, b) => b - a))
       expect(r.per_customer).toBeCloseTo(r.sales / r.customers, 2)
+      // New (first paid order in the period) + returning = everyone who bought.
+      expect(r.by_customer_type.new.customers + r.by_customer_type.returning.customers).toBe(r.customers)
+      expect(r.by_customer_type.new.sales + r.by_customer_type.returning.sales).toBeCloseTo(r.sales, 2)
       // Segments cover every visible customer, once.
       const everyone = data<CustomerSummary[]>(await list({ per_page: '50' }))
       expect(Object.values(r.segments).reduce((t, s) => t + s.customers, 0)).toBe(everyone.length)

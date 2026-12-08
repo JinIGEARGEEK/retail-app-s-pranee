@@ -13,7 +13,7 @@ export default {
   },
   rangeLabel: 'Period',
   customRange: 'Pick dates',
-  rangeTooLong: 'Up to {days} days at a time — showing the last {days} days of your pick',
+  rangeTooLong: 'Up to {days} days at a time, so showing the last {days} days of your pick',
   allBranches: 'All branches',
   tiles: {
     sales: 'Sales',
@@ -25,16 +25,24 @@ export default {
   compare: {
     up: '{pct}% vs previous {days} days',
     down: '{pct}% vs previous {days} days',
+    vs: 'vs previous {days} days',
     same: 'Same as previous {days} days',
     none: 'No sales in the previous {days} days',
     upDay: '{pct}% vs the day before',
     downDay: '{pct}% vs the day before',
+    vsDay: 'vs the day before',
     sameDay: 'Same as the day before',
     noneDay: 'No sales the day before',
   },
   chart: {
     title: 'Daily sales',
-    hint: 'Hover a day for its orders',
+    hint: 'Hover or use the arrow keys for a day',
+    current: 'This period',
+    previous: 'Previous {days} days',
+    previousSales: 'Previous period',
+    weekly: 'weekly totals',
+    ordersCount: '{count} orders',
+    aria: 'Daily sales from {from} to {to}, {sales} in all. The table view lists every day',
     tooltip: '{date}: {sales} · {orders} orders',
     showTable: 'Show as table',
     showChart: 'Show as chart',
@@ -47,6 +55,15 @@ export default {
     title: 'By branch',
     orders: '{count} orders',
     share: '{pct}% of sales',
+  },
+  mix: {
+    title: 'Sales mix',
+    hint: 'How this period\'s sales split',
+    tier: 'By price list',
+    customers: 'New vs returning customers',
+    new: 'New customers',
+    returning: 'Returning customers',
+    people: '{count} customers',
   },
   fulfillment: {
     title: 'Pickup vs delivery',
@@ -64,7 +81,7 @@ export default {
   // Customers: who bought in the period, how often, how much.
   customers: {
     heading: 'Customers',
-    description: 'Who bought in this period — for follow-ups and loyalty.',
+    description: 'Who bought in this period, for follow-ups and loyalty.',
     open: 'All customers',
     tiles: {
       buyers: 'Customers who bought',

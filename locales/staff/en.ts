@@ -9,8 +9,8 @@ export default {
   mustChange: 'Has not signed in yet',
   edit: 'Edit',
   roles: {
-    Staff: 'Staff — orders and stock at their branches',
-    Admin: 'Admin — everything, including items, branches and staff',
+    Staff: 'Staff: orders and stock at their branches',
+    Admin: 'Admin: everything, including items, branches and staff',
   },
   form: {
     createTitle: 'Add staff account',
@@ -34,7 +34,7 @@ export default {
   },
   password: {
     title: 'Temporary password',
-    body: 'Give this password to {name}. It is shown only once — they\'ll set their own at first sign-in.',
+    body: 'Give this password to {name}. It is shown only once. They\'ll set their own at first sign-in.',
     copy: 'Copy',
     copied: 'Password copied',
     done: 'Done',

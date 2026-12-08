@@ -26,7 +26,7 @@
           </div>
           <div class="rounded-lg bg-(--color-primary-bg) px-3.5 py-2.5">
             <p class="text-xs text-(--color-gray)">{{ t('items.adjust.after') }}</p>
-            <p class="font-medium text-(--color-primary) tabular-nums" data-cy="stock-adjust-after">{{ after === null ? '–' : `${number(after)} ${product.unit}` }}</p>
+            <p class="font-medium text-(--color-primary) tabular-nums" data-cy="stock-adjust-after">{{ after === null ? '-' : `${number(after)} ${product.unit}` }}</p>
           </div>
         </div>
 

@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 // Each Playwright context has its own localStorage, i.e. its own demo DB.
 
 export const CUSTOMER_EMAIL = 'customer@spranee.demo'
-export const STAFF_EMAIL = 'staff@spranee.demo'
+export const STAFF_EMAIL = 'admin@spranee.demo'
 export const DEMO_PASSWORD = 'demo1234'
 
 // A valid 1×1 PNG, as a stand-in transfer slip.
