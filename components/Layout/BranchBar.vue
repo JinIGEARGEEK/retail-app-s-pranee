@@ -1,5 +1,5 @@
 <template>
-  <div class="relative border-b-4 border-(--color-brand-yellow) bg-(--color-brand-blue) text-white" data-cy="branch-bar">
+  <div class="relative border-b-2 border-(--color-brand-yellow) bg-linear-to-r from-(--color-brand-ink) via-(--color-brand-blue) to-(--color-brand-blue) text-white" data-cy="branch-bar">
     <button
       type="button"
       class="mx-auto flex h-11 w-full max-w-7xl cursor-pointer items-center gap-2 px-4 text-left md:px-5"

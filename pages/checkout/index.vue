@@ -7,7 +7,7 @@
       make "review cart" the main action. -->
       <div
         v-if="cartProblem"
-        class="mb-4 rounded-xl border border-(--color-danger-toast) bg-(--color-danger-toast-bg) px-4 py-3 text-(--color-danger-text)"
+        class="mb-4 rounded-2xl border border-(--color-danger-toast) bg-(--color-danger-toast-bg) px-4 py-3 text-(--color-danger-text)"
         role="alert"
         data-cy="checkout-cart-problem"
       >
@@ -17,7 +17,7 @@
       <div class="grid gap-4 lg:grid-cols-[1fr_22rem] lg:gap-5">
         <div class="flex min-w-0 flex-col gap-4">
           <!-- Where from / how many -->
-          <div class="flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring ring-(--color-card-border)">
+          <div class="flex items-center gap-3 rounded-3xl bg-white/90 px-4 py-3.5 shadow-soft ring-1 ring-white backdrop-blur">
             <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-(--color-primary-bg)">
               <UIcon name="material-symbols:location-on-outline" class="size-5 text-(--color-primary)" />
             </span>
@@ -29,16 +29,16 @@
           </div>
 
           <!-- 1. Items -->
-          <UCard>
+          <UCard :ui="CUSTOMER_CARD_UI">
             <template #header>
               <div class="flex items-center justify-between">
-                <p class="font-medium">{{ t('checkout.sections.items') }}</p>
+                <p class="text-lg">{{ t('checkout.sections.items') }}</p>
                 <UButton size="sm" variant="link" class="p-0" :label="t('checkout.editCart')" @click="openCart" />
               </div>
             </template>
             <ul class="divide-y divide-(--color-light-gray-2)" data-cy="checkout-items">
               <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 py-3 first:pt-0 last:pb-0">
-                <div class="size-16 shrink-0 overflow-hidden rounded-xl">
+                <div class="size-16 shrink-0 overflow-hidden rounded-2xl bg-linear-to-br from-(--color-secondary-50) via-white to-(--color-primary-50)">
                   <ShopProductImage :src="line.product.image_url" :alt="line.product.name" />
                 </div>
                 <div class="min-w-0 flex-1">
@@ -51,9 +51,9 @@
           </UCard>
 
           <!-- 2. Contact -->
-          <UCard>
+          <UCard :ui="CUSTOMER_CARD_UI">
             <template #header>
-              <p class="font-medium">{{ t('checkout.sections.contact') }}</p>
+              <p class="text-lg">{{ t('checkout.sections.contact') }}</p>
             </template>
             <div class="grid gap-4 sm:grid-cols-2">
               <InputText v-model="form.contact_name" :label="t('checkout.fields.contactName')" name="contact_name" rules="required" size="lg" data-cy="checkout-contact-name" />
@@ -62,9 +62,9 @@
           </UCard>
 
           <!-- 3. Receiving -->
-          <UCard>
+          <UCard :ui="CUSTOMER_CARD_UI">
             <template #header>
-              <p class="font-medium">{{ t('checkout.sections.fulfillment') }}</p>
+              <p class="text-lg">{{ t('checkout.sections.fulfillment') }}</p>
             </template>
             <p class="mb-2 text-sm">{{ t('checkout.fields.fulfillment') }} <span class="text-(--color-danger-text)">*</span></p>
             <URadioGroup
@@ -73,7 +73,7 @@
               variant="card"
               orientation="horizontal"
               indicator="end"
-              :ui="{ fieldset: 'grid gap-3 sm:grid-cols-2', item: 'w-full rounded-lg has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-(--color-primary) has-data-[state=checked]:bg-(--color-primary-bg)' }"
+              :ui="{ fieldset: 'grid gap-3 sm:grid-cols-2', item: 'w-full rounded-2xl has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-(--color-primary) has-data-[state=checked]:bg-(--color-primary-bg)' }"
               data-cy="checkout-fulfillment"
             />
 
@@ -111,7 +111,7 @@
               />
 
               <!-- Full tax invoice (businesses claiming VAT). -->
-              <div class="rounded-lg ring ring-(--color-light-gray-2)" :class="form.wantTaxInvoice ? 'bg-(--color-light-gray-1)/50' : ''">
+              <div class="rounded-2xl ring ring-(--color-light-gray-2)" :class="form.wantTaxInvoice ? 'bg-(--color-light-gray-1)/50' : ''">
                 <label class="flex cursor-pointer items-start gap-3 p-3.5">
                   <UCheckbox v-model="form.wantTaxInvoice" class="mt-0.5" data-cy="checkout-tax-invoice" />
                   <span>
@@ -130,15 +130,15 @@
           </UCard>
 
           <!-- 4. Payment -->
-          <UCard>
+          <UCard :ui="CUSTOMER_CARD_UI">
             <template #header>
-              <p class="font-medium">{{ t('checkout.sections.payment') }}</p>
+              <p class="text-lg">{{ t('checkout.sections.payment') }}</p>
               <p class="text-xs text-(--color-gray)">{{ t('checkout.payment.instructions') }}</p>
             </template>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="flex flex-col gap-3">
                 <OrderPaymentAccount :account="branch.payment" :amount="grandTotal" />
-                <div class="flex items-baseline justify-between rounded-xl bg-(--color-secondary-bg) px-4 py-3">
+                <div class="flex items-baseline justify-between rounded-2xl bg-(--color-secondary-bg) px-4 py-3">
                   <span class="text-sm">{{ t('checkout.payment.amount') }}</span>
                   <span class="text-xl font-medium text-(--color-primary)" data-cy="checkout-amount">{{ currency(grandTotal) }}</span>
                 </div>
@@ -153,13 +153,13 @@
 
         <!-- Price details + actions (sticky beside the form on desktop). -->
         <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--layout-header-height)+1.25rem)] lg:self-start">
-          <UCard>
+          <UCard :ui="CUSTOMER_CARD_UI">
             <template #header>
-              <p class="font-medium">{{ t('checkout.sections.price') }}</p>
+              <p class="text-lg">{{ t('checkout.sections.price') }}</p>
             </template>
             <dl class="flex flex-col gap-2" data-cy="checkout-price">
               <div class="flex justify-between gap-3">
-                <dt>{{ t('checkout.price.subtotal', { count: cartStore.count }) }}</dt>
+                <dt>{{ t('checkout.price.subtotal', { count: cartStore.lineCount }) }}</dt>
                 <dd>{{ currency(cartStore.total) }}</dd>
               </div>
               <p v-if="cartStore.savings > 0" class="flex items-center gap-1.5 rounded-lg bg-(--color-success-bg) px-3 py-2 text-xs text-(--color-success-text)" data-cy="checkout-contractor-savings">
@@ -175,19 +175,28 @@
               </p>
               <div class="mt-2 flex items-baseline justify-between gap-3 border-t border-(--color-light-gray-2) pt-3">
                 <dt class="font-medium">{{ t('checkout.price.total') }}</dt>
-                <dd class="text-xl font-medium text-(--color-primary)" data-cy="checkout-total">{{ currency(grandTotal) }}</dd>
+                <dd class="text-xl font-medium text-(--color-brand-ink)" data-cy="checkout-total">{{ currency(grandTotal) }}</dd>
               </div>
               <p class="text-right text-xs text-(--color-gray)">{{ t('cart.vatIncluded') }}</p>
             </dl>
           </UCard>
 
-          <!-- Mobile: a fixed bottom action bar. Desktop: sits under the price card. -->
-          <div class="fixed inset-x-0 bottom-0 z-20 border-t border-(--color-light-gray-2) bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0">
+          <!-- Mobile: a fixed bottom bar with what they will pay beside the
+          one button that matters; "Edit cart" stays on the items card (it
+          only joins the bar when the cart needs fixing). Desktop: both
+          buttons under the price card. -->
+          <div class="fixed inset-x-0 bottom-0 z-20 rounded-t-3xl bg-white/85 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_30px_-10px_rgb(46_49_146/0.25)] backdrop-blur-xl lg:static lg:rounded-none lg:backdrop-blur-none lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
             <p v-if="meta.touched && !meta.valid" class="mb-2 text-center text-xs text-(--color-danger-text)">{{ t('checkout.fixErrors') }}</p>
-            <div class="mx-auto grid max-w-3xl grid-cols-2 gap-3 lg:grid-cols-1">
+            <div class="mx-auto flex max-w-3xl items-center gap-3 lg:grid lg:grid-cols-1">
+              <div v-if="!cartProblem" class="min-w-0 flex-1 lg:hidden">
+                <p class="text-xs text-(--color-gray)">{{ t('checkout.price.total') }}</p>
+                <p class="text-xl leading-tight font-semibold text-(--color-brand-ink) tabular-nums" data-cy="checkout-bar-total">{{ currency(grandTotal) }}</p>
+              </div>
               <ButtonPrimary
                 :cancel="!cartProblem"
                 block
+                pill
+                :class="cartProblem ? 'flex-1' : 'max-lg:hidden'"
                 :label="cartProblem ? t('checkout.errors.bannerAction') : t('checkout.editCart')"
                 :loading-auto="false"
                 data-cy="checkout-edit-cart"
@@ -196,7 +205,8 @@
               <ButtonPrimary
                 type="submit"
                 block
-                class="lg:order-first"
+                pill
+                class="flex-1 lg:order-first"
                 :outline="!!cartProblem"
                 :label="t('checkout.placeOrder')"
                 :loading="submitting"
@@ -216,6 +226,7 @@
 </template>
 
 <script setup lang="ts">
+import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
 import { deliveryFeeFor, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'

@@ -8,7 +8,7 @@
     :data-tone="tone"
   >
     <span class="text-xs text-(--color-dark-gray) sm:text-sm">{{ label }}</span>
-    <span class="text-lg font-medium tabular-nums sm:text-2xl" :data-cy="dataCy ? `${dataCy}-value` : undefined">{{ value }}</span>
+    <span class="text-lg font-medium tabular-nums sm:text-xl" :data-cy="dataCy ? `${dataCy}-value` : undefined">{{ value }}</span>
     <!-- The change leads in a tinted chip (green up, red down, gray flat);
     the sign in the text says the direction too, so colour is never alone. -->
     <span v-if="trend?.delta" class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-(--color-gray)">

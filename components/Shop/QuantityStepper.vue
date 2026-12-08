@@ -1,11 +1,11 @@
 <template>
-  <div class="inline-flex items-center rounded-lg ring ring-(--color-card-border) bg-white" :data-cy="dataCy">
+  <div class="inline-flex items-center bg-white ring ring-(--color-card-border)" :class="pill ? 'rounded-full p-0.5' : 'rounded-lg'" :data-cy="dataCy">
     <UButton
       icon="material-symbols:remove"
       variant="ghost"
       color="neutral"
       size="xs"
-      class="rounded-md"
+      :class="pill ? 'rounded-full' : 'rounded-md'"
       :disabled="disabled || (!allowZero && modelValue <= 1)"
       :aria-label="t('shop.decrease')"
       @click="update(modelValue - 1)"
@@ -27,7 +27,7 @@
       variant="ghost"
       color="neutral"
       size="xs"
-      class="rounded-md"
+      :class="pill ? 'rounded-full' : 'rounded-md'"
       :disabled="disabled || modelValue >= upper"
       :aria-label="t('shop.increase')"
       @click="update(modelValue + 1)"
@@ -48,7 +48,9 @@ const props = withDefaults(defineProps<{
   compact?: boolean
   // Upper bound (e.g. the stock still available); defaults to the cart cap.
   max?: number
-}>(), { disabled: false, allowZero: false, dataCy: undefined, compact: false, max: undefined })
+  // Customer app style: round ends and round − / + buttons.
+  pill?: boolean
+}>(), { disabled: false, allowZero: false, dataCy: undefined, compact: false, max: undefined, pill: false })
 
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 const { t } = useI18n()

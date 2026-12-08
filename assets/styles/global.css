@@ -163,6 +163,8 @@ summary {
 
   --shadow-1: 0px 0px 4px 0px rgba(40, 40, 40, 0.04);
   --shadow-2: 0px 0px 16px 0px rgba(40, 40, 40, 0.12);
+  /* Customer app: a soft, lifted card on the warm backdrop (`shadow-soft`). */
+  --shadow-soft: 0 1px 2px rgb(27 34 51 / 0.04), 0 10px 30px -10px rgb(46 49 146 / 0.18);
 }
 
 :root {
@@ -343,6 +345,14 @@ summary {
   --color-app-shell-gradient-from: #D2D4F2;
   --color-app-shell-gradient-via: #BCC0EC;
   --color-app-shell-gradient-to: #F6DCCB;
+
+  /*
+   * Customer app canvas (layouts/default.vue): a warm off-white under soft
+   * blurred glows of the brand orange, blue and yellow, so white cards
+   * float on it. Main actions there are deep-indigo pills
+   * (`ButtonPrimary pill`: brand ink to brand blue).
+   */
+  --color-customer-bg: #FAF7F5;
 
   /* Opacity Color Kit */
   --color-primary-opacity: color-mix(in srgb, var(--color-primary) 10%, transparent);

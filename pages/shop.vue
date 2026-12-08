@@ -1,10 +1,11 @@
 <template>
   <div v-if="branch" class="lg:grid lg:grid-cols-[1fr_20rem] lg:gap-6">
     <div class="min-w-0">
-      <div class="mb-4">
-        <h2 class="text-xl font-medium" data-cy="shop-greeting">{{ greeting }}</h2>
-        <p class="text-sm text-(--color-gray)">{{ t('shop.subheading') }}</p>
-        <p v-if="price_tier === 'contractor'" class="mt-2 flex w-fit items-center gap-1.5 rounded-lg bg-(--color-primary-bg) px-3 py-1.5 text-sm text-(--color-primary)" data-cy="shop-contractor-banner">
+      <!-- Hero: a small tag, then the greeting large. -->
+      <div class="mb-5 pt-1">
+        <p class="inline-flex rounded-full bg-white/80 px-3 py-1 text-xs text-(--color-dark-gray) shadow-xs ring-1 ring-(--color-brand-orange)/25">{{ t('shop.subheading') }}</p>
+        <h2 class="mt-2.5 text-xl leading-tight tracking-tight text-(--color-brand-ink)" data-cy="shop-greeting">{{ greeting }}</h2>
+        <p v-if="price_tier === 'contractor'" class="mt-3 flex w-fit items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-1.5 text-sm text-(--color-primary) shadow-xs ring-1 ring-(--color-primary)/15" data-cy="shop-contractor-banner">
           <UIcon name="material-symbols:engineering-outline" class="size-5" aria-hidden="true" />
           {{ t('shop.contractorBanner') }}
         </p>
@@ -12,7 +13,7 @@
 
       <InputText
         v-model="search"
-        class="mb-3"
+        class="mb-3 [&_input]:rounded-full [&_input]:bg-white/90 [&_input]:shadow-soft [&_input]:ring-white"
         :placeholder="t('shop.searchPlaceholder')"
         name="search"
         type="search"
@@ -22,11 +23,11 @@
       <!-- Category bar: full-bleed on mobile. "All" stays pinned on the left;
       the categories scroll sideways next to it. -->
       <div
-        class="-mx-4 mb-4 flex items-center border-y border-(--color-card-border) bg-white md:mx-0 md:rounded-lg md:border"
+        class="-mx-4 mb-4 flex items-center md:mx-0"
         role="group"
         :aria-label="t('shop.categories')"
       >
-        <div class="shrink-0 border-r border-(--color-light-gray-2) py-1.5 pr-1.5 pl-4 md:pl-1.5">
+        <div class="shrink-0 py-1.5 pr-1 pl-4 md:pl-0">
           <button
             type="button"
             :class="chipClass('all')"
@@ -41,7 +42,8 @@
         <div class="relative min-w-0 flex-1">
           <div
             ref="categoryScroller"
-            class="flex scroll-px-7 gap-1 overflow-x-auto scroll-smooth px-1.5 py-1.5 scrollbar-hide"
+            class="flex scroll-px-9 gap-1.5 overflow-x-auto scroll-smooth px-1 py-1.5 scrollbar-hide"
+            :style="chipFade"
             @scroll.passive="updateScrollCues"
           >
             <button
@@ -59,14 +61,14 @@
             </button>
           </div>
 
-          <!-- Scroll cues: a thin edge shadow plus a small chevron on a short
-          white fade — only on a side with more categories to reveal. Kept
-          narrow so they barely cover the chips behind them. -->
+          <!-- Scroll cues: the chips themselves fade out at an edge with more
+          to reveal (a mask, so it suits any background behind them), plus a
+          small round white arrow button in the chips' own style. -->
           <Transition enter-active-class="transition-opacity duration-150" enter-from-class="opacity-0" leave-active-class="transition-opacity duration-150" leave-to-class="opacity-0">
             <button
               v-if="canScrollLeft"
               type="button"
-              class="absolute inset-y-0 left-0 flex w-7 cursor-pointer items-center justify-start bg-linear-to-r from-white from-50% to-transparent pl-0.5 text-(--color-dark-gray) shadow-[inset_6px_0_6px_-6px_rgb(0_0_0/0.25)] hover:text-(--color-primary)"
+              class="absolute top-1/2 left-0 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-dark-gray) shadow-md ring-1 ring-(--color-brand-blue)/8 hover:text-(--color-primary)"
               :aria-label="t('shop.scrollCategoriesLeft')"
               @click="scrollCategories(-1)"
             >
@@ -77,7 +79,7 @@
             <button
               v-if="canScrollRight"
               type="button"
-              class="absolute inset-y-0 right-0 flex w-7 cursor-pointer items-center justify-end bg-linear-to-l from-white from-50% to-transparent pr-0.5 text-(--color-dark-gray) shadow-[inset_-6px_0_6px_-6px_rgb(0_0_0/0.25)] hover:text-(--color-primary) md:rounded-r-lg"
+              class="absolute top-1/2 right-0 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-dark-gray) shadow-md ring-1 ring-(--color-brand-blue)/8 hover:text-(--color-primary)"
               :aria-label="t('shop.scrollCategoriesRight')"
               data-cy="shop-category-more"
               @click="scrollCategories(1)"
@@ -89,9 +91,9 @@
       </div>
 
       <div v-if="loading" class="grid gap-3 md:grid-cols-2">
-        <USkeleton v-for="n in 6" :key="n" class="h-40 rounded-xl" />
+        <USkeleton v-for="n in 6" :key="n" class="h-40 rounded-3xl bg-white/70" />
       </div>
-      <UCard v-else-if="!products.length">
+      <UCard v-else-if="!products.length" :ui="CUSTOMER_CARD_UI">
         <TableEmpty
           icon="material-symbols:search-off"
           :title="t('shop.emptyTitle')"
@@ -102,7 +104,7 @@
       </UCard>
       <div v-else class="grid gap-3 md:grid-cols-2" data-cy="product-grid">
         <ShopProductCard
-          v-for="product in products"
+          v-for="product in shownProducts"
           :key="product.id"
           :product="product"
           :branch-id="branch.id"
@@ -110,32 +112,39 @@
         />
       </div>
       <!-- Room for the floating cart bar so it never covers the last row. -->
-      <div v-if="!cartStore.isEmpty" class="h-16 lg:hidden" aria-hidden="true" />
+      <div v-if="!cartStore.isEmpty" class="h-20 lg:hidden" aria-hidden="true" />
     </div>
 
     <!-- Desktop: the cart stays visible beside the catalog. -->
     <aside class="hidden lg:block">
-      <UCard class="sticky top-[calc(var(--layout-header-height)+4.25rem)]" :ui="{ body: 'max-h-[calc(100vh-var(--layout-header-height)-9rem)] flex flex-col' }">
+      <UCard class="sticky top-[calc(var(--layout-header-height)+4.25rem)]" :ui="{ ...CUSTOMER_CARD_UI, body: `${CUSTOMER_CARD_UI.body} max-h-[calc(100vh-var(--layout-header-height)-9rem)] flex flex-col` }">
         <template #header>
-          <p class="font-medium">{{ t('cart.title') }}</p>
+          <p class="text-lg">{{ t('cart.title') }}</p>
         </template>
         <ShopCartPanel @checkout="navigateTo('/checkout')" />
       </UCard>
     </aside>
 
     <!-- Mobile: a sticky bar above the tab bar opens the cart. -->
-    <div v-if="!cartStore.isEmpty" class="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4 lg:hidden">
+    <div v-if="!cartStore.isEmpty" class="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 md:bottom-4 lg:hidden">
       <button
         type="button"
-        class="flex w-full cursor-pointer items-center justify-between rounded-xl bg-(--color-brand-blue) px-4 py-3 text-white shadow-xl"
+        class="flex w-full cursor-pointer items-center justify-between gap-3 rounded-full bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) py-2 pr-2 pl-2.5 text-white shadow-xl shadow-(--color-brand-blue)/30"
         data-cy="shop-mobile-cart"
         @click="() => { cartStore.drawerOpen = true }"
       >
-        <span class="flex items-center gap-2 text-sm font-medium">
-          <UIcon name="material-symbols:shopping-cart-outline" class="size-5" />
-          {{ t('cart.items', { count: cartStore.count }) }}
+        <!-- Count in a yellow chip, "View cart", then the total: what is in
+        it, what tapping does, what it costs. -->
+        <span class="flex items-center gap-2.5 text-sm font-medium">
+          <span class="flex size-9 items-center justify-center rounded-full bg-(--color-brand-yellow) text-sm font-semibold text-(--color-brand-ink) tabular-nums">{{ cartStore.lineCount }}</span>
+          {{ t('cart.view') }}
         </span>
-        <span class="font-medium">{{ currency(cartStore.total) }}</span>
+        <span class="flex items-center gap-2.5">
+          <span class="font-semibold tabular-nums">{{ currency(cartStore.total) }}</span>
+          <span class="flex size-9 items-center justify-center rounded-full bg-white text-(--color-brand-ink)" aria-hidden="true">
+            <UIcon name="material-symbols:arrow-forward" class="size-5" />
+          </span>
+        </span>
       </button>
     </div>
   </div>
@@ -143,6 +152,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { CUSTOMER_CARD_UI } from '~/constants/ui'
 
 // Step 2: pick items from the selected branch's catalog into the cart.
 const { t } = useI18n()
@@ -165,13 +175,25 @@ const search = useQuerySyncedRef('search', '', 300)
 const category = useQuerySyncedRef('category')
 
 const products = ref<Product[]>([])
+// Out of stock goes to the bottom; otherwise the server's order (stable sort).
+const shownProducts = computed(() => [...products.value].sort((x, y) => Number(!x.in_stock) - Number(!y.in_stock)))
 const loading = ref(true)
 
 const categoryOptions = computed(() => catalogStore.categories.map(c => ({ value: String(c.id), label: c.name, icon: c.icon })))
 
+// Fade the chips out (mask) on a side with more to scroll to.
+const chipFade = computed(() => {
+  const l = canScrollLeft.value ? '2.5rem' : '0px'
+  const r = canScrollRight.value ? '2.5rem' : '0px'
+  const mask = `linear-gradient(to right, transparent 0, #000 ${l}, #000 calc(100% - ${r}), transparent 100%)`
+  return { maskImage: mask, WebkitMaskImage: mask }
+})
+
 const chipClass = (value: string) => [
-  'flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors',
-  category.value === value ? 'bg-(--color-primary-bg) text-(--color-primary)' : 'text-(--color-dark-gray) hover:bg-(--color-light-gray-1)',
+  'flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-sm whitespace-nowrap transition-colors',
+  category.value === value
+    ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/25'
+    : 'bg-white/85 text-(--color-dark-gray) shadow-xs ring-1 ring-(--color-brand-blue)/8 hover:bg-white hover:text-(--color-primary)',
 ]
 
 // Keep the chosen category visible in the scroller (e.g. after a reload

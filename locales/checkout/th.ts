@@ -72,7 +72,7 @@ export default {
   orderingFrom: 'สั่งซื้อจาก',
   itemCount: '{count} รายการ',
   price: {
-    subtotal: 'ค่าสินค้า ({count} ชิ้น)',
+    subtotal: 'ค่าสินค้า ({count} รายการ)',
     delivery: 'ค่าจัดส่ง',
     deliveryLater: 'ร้านแจ้งยืนยัน',
     free: 'ฟรี',

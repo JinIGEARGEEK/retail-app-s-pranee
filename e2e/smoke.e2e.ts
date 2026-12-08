@@ -13,8 +13,9 @@ test('customer orders with a slip, staff confirms, customer sees the new status'
 
   // Items selection
   await expect(page).toHaveURL(/\/shop/)
+  // "Add" puts 1 in; the card then becomes the cart's stepper.
   await page.getByTestId('product-add-1').click()
-  await page.getByTestId('product-add-1').click()
+  await page.getByTestId('product-qty-1').getByRole('button', { name: 'Increase quantity' }).click()
   await page.getByTestId('product-add-5').click()
   await expect(page.getByTestId('cart-total')).toHaveText('฿405.00')
 
@@ -191,10 +192,12 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await expect(page).toHaveURL(/\/shop/)
   await expect(page.getByTestId('product-remaining-19')).toHaveText('2 pc left')
   await page.getByTestId('product-add-19').click()
-  await page.getByTestId('product-add-19').click()
-  await expect(page.getByTestId('product-add-19')).toBeDisabled()
-  await expect(page.getByTestId('product-add-19')).toHaveText(/All in your cart/)
-  await expect(page.getByTestId('header-cart-count')).toHaveText('2')
+  await page.getByTestId('product-qty-19').getByRole('button', { name: 'Increase quantity' }).click()
+  await expect(page.getByTestId('product-qty-19').getByRole('button', { name: 'Increase quantity' })).toBeDisabled()
+  await expect(page.getByTestId('product-remaining-19')).toHaveText('All in your cart')
+  await expect(page.getByTestId('product-qty-19').getByRole('spinbutton')).toHaveValue('2')
+  // The badge counts items, not units.
+  await expect(page.getByTestId('header-cart-count')).toHaveText('1')
 })
 
 test('staff adds a branch with weekly hours; customers see it until it is closed', async ({ page }) => {
@@ -305,7 +308,7 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await login(page, CUSTOMER_EMAIL)
   await page.getByTestId('branch-select-1').click()
   await page.getByTestId('product-add-1').click()
-  await page.getByTestId('product-add-1').click()
+  await page.getByTestId('product-qty-1').getByRole('button', { name: 'Increase quantity' }).click()
   await page.getByTestId('cart-checkout').click()
 
   await page.getByText('Delivery', { exact: true }).click()

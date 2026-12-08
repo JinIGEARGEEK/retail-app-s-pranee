@@ -1,5 +1,13 @@
 <template>
-  <div class="flex min-h-screen bg-(--color-content-bg) print:bg-white" :class="{ 'md:[--sticky-top:0px]': isStaff }">
+  <div class="flex min-h-screen print:bg-white" :class="isStaff ? 'bg-(--color-content-bg) md:[--sticky-top:0px]' : 'bg-(--color-customer-bg)'">
+    <!-- Customers: soft blurred glows of the brand colours behind the
+    page (orange top right, blue left, a touch of yellow), so the white
+    cards float on a warm canvas. -->
+    <div v-if="!isStaff" class="pointer-events-none fixed inset-0 overflow-hidden print:hidden" aria-hidden="true">
+      <span class="absolute -top-48 -right-40 size-[32rem] rounded-full bg-(--color-brand-orange)/30 blur-3xl" />
+      <span class="absolute -top-24 left-1/4 size-80 rounded-full bg-(--color-brand-yellow)/20 blur-3xl" />
+      <span class="absolute top-40 -left-48 size-[30rem] rounded-full bg-(--color-brand-blue)/12 blur-3xl" />
+    </div>
     <!-- Staff on desktop: the sidebar carries the brand and the account, so
     the top bar (empty there) is hidden and sticky table headers stick to
     the window top (`--sticky-top`, global.css). -->
@@ -125,11 +133,14 @@
       </div>
     </aside>
 
-    <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] print:hidden" :class="{ 'md:hidden': isStaff }">
+    <div class="relative flex min-w-0 flex-1 flex-col">
+    <header
+      class="sticky top-0 z-30 print:hidden"
+      :class="isStaff ? 'bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] md:hidden' : 'bg-white/70 shadow-[0_1px_0_0_rgb(255_255_255/0.7),0_8px_24px_-16px_rgb(46_49_146/0.25)] backdrop-blur-xl'"
+    >
       <div class="mx-auto flex h-(--layout-header-height) items-center gap-3 px-4 md:gap-6 md:px-5" :class="contentWidth">
         <NuxtLink :to="homePath" class="flex shrink-0 items-center gap-2" :class="{ 'md:hidden': isStaff }" data-cy="nav-home">
-          <span class="flex size-8 items-center justify-center rounded-lg bg-(--color-brand-blue)">
+          <span class="flex size-8 items-center justify-center rounded-lg bg-linear-to-br from-(--color-brand-blue) to-(--color-brand-ink) shadow-md shadow-(--color-brand-blue)/30">
             <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
           </span>
           <span class="text-lg font-medium text-(--color-brand-blue)">{{ t('layout.appName') }}</span>
@@ -140,8 +151,8 @@
             v-for="item in navItems"
             :key="item.path"
             :to="item.path"
-            class="flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm transition-colors"
-            :class="isActive(item) ? 'bg-(--color-primary-bg) text-(--color-primary)' : 'text-(--color-dark-gray) hover:bg-(--color-light-gray-1)'"
+            class="flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors"
+            :class="isActive(item) ? 'bg-(--color-brand-ink) text-white shadow-md shadow-(--color-brand-blue)/25' : 'text-(--color-dark-gray) hover:bg-white/80'"
             :data-cy="`nav-${item.key}`"
           >
             <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-4.5" />
@@ -155,18 +166,18 @@
           <button
             v-if="!isStaff"
             type="button"
-            class="relative flex size-10 cursor-pointer items-center justify-center rounded-lg bg-(--color-light-gray-1) text-(--color-black) transition-colors hover:bg-(--color-primary-bg)"
-            :aria-label="t('layout.openCart', { count: cartStore.count })"
+            class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-black) shadow-soft transition-colors hover:bg-(--color-primary-50)"
+            :aria-label="t('layout.openCart', { count: cartStore.lineCount })"
             data-cy="header-cart"
             @click="() => { cartStore.drawerOpen = true }"
           >
             <UIcon name="material-symbols:shopping-cart-outline" class="size-5" />
             <span
-              v-if="cartStore.count > 0"
+              v-if="cartStore.lineCount > 0"
               class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[11px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
               aria-hidden="true"
               data-cy="header-cart-count"
-            >{{ cartStore.count > 99 ? '99+' : cartStore.count }}</span>
+            >{{ cartStore.lineCount > 99 ? '99+' : cartStore.lineCount }}</span>
           </button>
 
           <UDropdownMenu v-if="!isStaff" :items="userMenu" :content="{ align: 'end' }">
@@ -186,22 +197,29 @@
       <div v-if="branchBarOpen" class="fixed inset-0 z-20 bg-black/50" aria-hidden="true" data-cy="branch-bar-overlay" @click="branchBarOpen = false" />
     </Transition>
 
-    <main class="mx-auto w-full flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="[contentWidth, showTabBar ? 'pb-24' : 'pb-8']">
+    <main class="mx-auto w-full flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="[contentWidth, showTabBar ? (isStaff ? 'pb-24' : 'pb-28') : 'pb-8']">
       <slot />
     </main>
 
     <!-- Mobile bottom tab bar (hidden on full-screen flows like checkout). -->
+    <!-- Staff: a plain bar along the bottom. Customers: a floating frosted
+    pill, the current tab a deep-indigo pill inside it. -->
     <nav
       v-if="showTabBar"
-      class="fixed inset-x-0 bottom-0 z-20 flex border-t border-(--color-light-gray-2) bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="fixed z-20 flex md:hidden"
+      :class="isStaff
+        ? 'inset-x-0 bottom-0 border-t border-(--color-light-gray-2) bg-white pb-[env(safe-area-inset-bottom)]'
+        : 'inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] gap-1 rounded-full bg-white/85 p-1.5 shadow-soft ring-1 ring-white backdrop-blur-xl'"
       :aria-label="t('layout.navigationMenu')"
     >
       <NuxtLink
         v-for="item in tabItems"
         :key="item.path"
         :to="item.path"
-        class="flex flex-1 flex-col items-center gap-1 px-2 pt-2.5 pb-2 text-xs transition-colors"
-        :class="isActive(item) ? 'text-(--color-primary)' : 'text-(--color-gray)'"
+        class="flex flex-1 flex-col items-center gap-1 text-xs transition-colors"
+        :class="isStaff
+          ? ['px-2 pt-2.5 pb-2', isActive(item) ? 'text-(--color-primary)' : 'text-(--color-gray)']
+          : ['rounded-full px-2 py-1.5', isActive(item) ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/30' : 'text-(--color-gray) hover:text-(--color-primary)']"
         :aria-current="isActive(item) ? 'page' : undefined"
         :data-cy="`tab-${item.key}`"
       >

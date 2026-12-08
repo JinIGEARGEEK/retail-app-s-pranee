@@ -35,7 +35,7 @@ export default {
   },
   navigationMenu: 'เมนูนำทาง',
   userMenu: 'เมนูบัญชี',
-  openCart: 'เปิดตะกร้า มี {count} ชิ้น',
+  openCart: 'เปิดตะกร้า มี {count} รายการ',
   changeBranch: 'กำลังสั่งซื้อจาก {name} เปลี่ยนสาขา',
   chooseBranch: 'เลือกสาขา',
   logout: 'ออกจากระบบ',

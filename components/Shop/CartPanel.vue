@@ -9,22 +9,24 @@
     </div>
 
     <template v-else>
-      <ul class="flex-1 divide-y divide-(--color-light-gray-2) overflow-y-auto">
-        <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 py-3" :data-cy="`cart-line-${line.product.id}`">
-          <div class="size-14 shrink-0 overflow-hidden rounded-lg">
+      <!-- Each line its own soft card, like the checkout's item list. -->
+      <ul class="-mx-1 flex flex-1 flex-col gap-2 overflow-y-auto px-1 py-1">
+        <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-(--color-brand-blue)/8" :data-cy="`cart-line-${line.product.id}`">
+          <div class="size-16 shrink-0 overflow-hidden rounded-xl bg-linear-to-br from-(--color-secondary-50) via-white to-(--color-primary-50)">
             <ShopProductImage :src="line.product.image_url" :alt="line.product.name" />
           </div>
           <div class="min-w-0 flex-1">
-            <p class="line-clamp-2 text-sm">{{ line.product.name }}</p>
+            <p class="line-clamp-2 text-sm text-(--color-brand-ink)">{{ line.product.name }}</p>
             <p class="text-xs text-(--color-gray)">{{ currency(line.product.price) }} / {{ line.product.unit }}</p>
             <div class="mt-1 flex items-center justify-between gap-2">
               <ShopQuantityStepper
                 :model-value="line.quantity"
                 :max="lineLimit(line.product)"
                 allow-zero
+                pill
                 @update:model-value="cartStore.setQuantity(line.product.id, $event)"
               />
-              <span class="text-sm font-medium">{{ currency(line.product.price * line.quantity) }}</span>
+              <span class="font-medium text-(--color-brand-ink)">{{ currency(line.product.price * line.quantity) }}</span>
             </div>
           </div>
           <UButton
@@ -32,25 +34,26 @@
             variant="ghost"
             color="error"
             size="xs"
-            class="self-start"
+            class="self-start rounded-full"
             :aria-label="t('cart.remove', { name: line.product.name })"
             @click="cartStore.remove(line.product.id)"
           />
         </li>
       </ul>
 
-      <div class="border-t border-(--color-light-gray-2) pt-3">
+      <div class="pt-4">
         <div class="mb-1 flex justify-between text-sm text-(--color-gray)">
-          <span>{{ t('cart.items', { count: cartStore.count }) }}</span>
+          <span>{{ t('cart.items', { count: cartStore.lineCount }) }}</span>
           <span>{{ t('cart.vatIncluded') }}</span>
         </div>
         <div class="mb-3 flex items-baseline justify-between">
           <span class="font-medium">{{ t('cart.total') }}</span>
-          <span class="text-xl font-medium text-(--color-primary)" data-cy="cart-total">{{ currency(cartStore.total) }}</span>
+          <span class="text-xl font-medium text-(--color-brand-ink)" data-cy="cart-total">{{ currency(cartStore.total) }}</span>
         </div>
         <ButtonPrimary
           v-if="showCheckout"
           block
+          pill
           icon="material-symbols:shopping-cart-checkout"
           :label="t('cart.checkout')"
           :loading-auto="false"

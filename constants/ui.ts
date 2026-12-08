@@ -9,6 +9,14 @@ export const GLASS_PANEL_UI = { root: 'bg-white/65 backdrop-blur-2xl border bord
 // list starts higher on the first screen.
 export const FILTER_PANEL_UI = { ...GLASS_PANEL_UI, body: 'p-2.5 sm:p-3' }
 
+// Customer app cards: rounder (rounded-3xl), borderless white lifted by a
+// soft shadow, with a plain header instead of the staff gray band.
+export const CUSTOMER_CARD_UI = {
+  root: 'rounded-3xl bg-white/90 ring-0 shadow-soft backdrop-blur divide-y-0',
+  header: 'bg-transparent px-4 pt-4 pb-1 sm:px-5 sm:pt-5',
+  body: 'px-4 pb-4 pt-3 sm:px-5 sm:pb-5',
+}
+
 // Fixed categorical color order for chart bars / stat-card icon chips that
 // need to distinguish several same-shaped items (categories, branches,
 // payment methods) — validated together (light mode, all 6 checks pass)

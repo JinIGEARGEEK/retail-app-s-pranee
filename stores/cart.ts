@@ -33,6 +33,9 @@ export const useCartStore = defineStore('cart', {
   }),
   getters: {
     count: (state): number => state.lines.reduce((sum, line) => sum + line.quantity, 0),
+    // How many different items (lines): what badges show, since units mix
+    // (500 bricks + 10 bags is 2 items, not 510).
+    lineCount: (state): number => state.lines.length,
     total: (state): number => roundSatang(state.lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0)),
     // Contractor accounts: how much less than general prices this cart costs.
     savings: (state): number => roundSatang(state.lines.reduce((sum, line) =>

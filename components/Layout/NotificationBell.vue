@@ -2,7 +2,7 @@
   <UPopover v-model:open="open" :content="{ align: 'end', sideOffset: 8 }">
     <button
       type="button"
-      class="relative flex size-10 cursor-pointer items-center justify-center rounded-lg bg-(--color-light-gray-1) text-(--color-black) transition-colors hover:bg-(--color-primary-bg)"
+      class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-black) shadow-soft transition-colors hover:bg-(--color-primary-50)"
       :aria-label="t('layout.bell.open', { count: alertsStore.unread })"
       data-cy="header-bell"
     >
@@ -33,11 +33,14 @@
         <p v-if="!alertsStore.notifications.length" class="px-4 py-8 text-center text-sm text-(--color-gray)">
           {{ t('layout.bell.empty') }}
         </p>
-        <ul v-else class="max-h-[min(26rem,70vh)] overflow-y-auto py-1">
+        <ul v-else class="flex max-h-[min(26rem,70vh)] flex-col gap-2 overflow-y-auto bg-white p-2">
           <li v-for="n in alertsStore.notifications" :key="n.id">
             <button
               type="button"
-              class="flex w-full cursor-pointer gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--color-light-gray-1)"
+              class="flex w-full cursor-pointer gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors"
+              :class="n.read_at
+                ? 'border-(--color-light-gray-2) bg-white hover:border-(--color-primary)/40'
+                : 'border-(--color-primary)/20 bg-(--color-primary)/5 hover:border-(--color-primary)/50'"
               :data-cy="`bell-item-${n.id}`"
               @click="openOrder(n)"
             >

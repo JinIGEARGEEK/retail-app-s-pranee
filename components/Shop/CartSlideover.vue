@@ -1,5 +1,5 @@
 <template>
-  <USlideover v-model:open="cartStore.drawerOpen" side="right" :title="t('cart.title')" :description="branchName || undefined">
+  <USlideover v-model:open="cartStore.drawerOpen" side="right" :title="t('cart.title')" :description="branchName || undefined" :ui="{ content: 'bg-(--color-customer-bg)', header: 'border-b-0' }">
     <template #body>
       <ShopCartPanel @checkout="goCheckout" />
     </template>

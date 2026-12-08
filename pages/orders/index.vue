@@ -69,6 +69,23 @@
       @sort="onSort"
       @edit="(r) => openEdit(r as unknown as Order)"
     >
+      <!-- Customers on a phone: one compact card per order, the whole card
+      opens it. Number and status on top, when and where under it, then
+      what and how much. -->
+      <template v-if="!isStaff" #mobile-row="{ row }">
+        <div class="min-w-0 flex-1" :data-cy="`my-order-${row.id}`">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-(--color-primary)">{{ row.number }}</span>
+            <OrderStatusBadge :status="(row.status as OrderStatus)" size="sm" />
+          </div>
+          <p class="mt-0.5 text-xs text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
+          <div class="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
+            <span class="text-(--color-dark-gray)">{{ row.itemsText }} · {{ row.fulfillmentText }}</span>
+            <span class="font-semibold tabular-nums">{{ row.totalText }}</span>
+          </div>
+        </div>
+        <UIcon name="material-symbols:chevron-right" class="mt-0.5 size-5 shrink-0 self-center text-(--color-gray)" aria-hidden="true" />
+      </template>
       <!-- Every status at once in status colours (FilterTiles): 3 across on
       a phone, 5 on a tablet, all 9 in one row on a wide card. -->
       <template v-if="isStaff" #toolbar>
@@ -217,19 +234,18 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('orders.index.columns.items'), align: 'left', field: 'itemsText' },
   { label: t('orders.index.columns.total'), align: 'right', field: 'totalText', isSort: true },
   { label: t('orders.index.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS },
-  {
+  // Customers just tap the row to open an order: no actions column.
+  ...(isStaff.value ? [{
     label: t('global.table.actions'),
     field: 'actions',
     type: TABLE_CARD_TYPE.ACTION,
-    rowName: r => String(r.number),
+    rowName: (r: TableRowData) => String(r.number),
     // Orders are never deleted: they are cancelled (on the order page).
     actions: [
-      { label: t('global.table.rowActions.view'), emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: r => `/orders/${r.id}` },
-      ...(isStaff.value
-        ? [{ label: t('global.table.rowActions.edit'), emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' as const, hideIf: (r: TableRowData) => !staffCanEditOrder((r as unknown as Order).status) }]
-        : []),
+      { label: t('global.table.rowActions.view'), emitName: 'viewDetail', icon: 'material-symbols:visibility-outline', to: (r: TableRowData) => `/orders/${r.id}` },
+      { label: t('global.table.rowActions.edit'), emitName: 'edit', icon: 'material-symbols:edit-outline', color: 'primary' as const, hideIf: (r: TableRowData) => !staffCanEditOrder((r as unknown as Order).status) },
     ],
-  },
+  } satisfies TableDataColumn] : []),
 ])
 
 // Staff: fix contact / delivery details straight from the list.

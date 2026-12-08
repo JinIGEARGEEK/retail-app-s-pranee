@@ -9,7 +9,17 @@
     :loading-auto="props.loadingAuto"
     :ui="buttonUi"
     :class="[
-      'min-w-24 justify-center rounded-lg px-5',
+      'min-w-24 justify-center px-5',
+      // Customer app: a pill; the solid main action in deep indigo.
+      props.pill ? 'rounded-full' : 'rounded-lg',
+      props.pill && buttonVariant === 'solid' && buttonColor === 'primary'
+        ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) shadow-lg shadow-(--color-brand-blue)/25 hover:brightness-110'
+        : '',
+      // A disabled customer pill reads as off: flat gray, no gradient or
+      // shadow (fading the indigo alone still looks pressable).
+      props.pill && buttonVariant === 'solid'
+        ? 'disabled:bg-none disabled:bg-(--color-light-gray-2) disabled:text-(--color-gray) disabled:shadow-none disabled:opacity-100'
+        : '',
       // Nuxt UI's disabled state only dims opacity — it doesn't stop :hover
       // from still swapping in the hover background/ring, so a disabled
       // button visibly (and confusingly) reacts to mouseover. Kill pointer
@@ -75,6 +85,11 @@ const props = defineProps({
     default: false,
   },
   fitContent: {
+    type: Boolean,
+    default: false,
+  },
+  // Customer app style: fully round ends (and the indigo gradient when solid primary).
+  pill: {
     type: Boolean,
     default: false,
   },

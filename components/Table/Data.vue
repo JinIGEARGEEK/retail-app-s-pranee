@@ -42,6 +42,9 @@
             class="pt-0.5"
             @update:model-value="toggleRowSelection(row)"
           />
+          <!-- `#mobile-row` replaces the label/value card with the page's own
+          layout (e.g. the customer's order cards); the row keeps its tap. -->
+          <slot name="mobile-row" :row="row">
           <dl class="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-1.5">
             <div
               v-for="(column, columnIndex) in mobileDataColumns"
@@ -78,6 +81,7 @@
               :data-cy="`row-actions-${row.id}-mobile`"
             />
           </UDropdownMenu>
+          </slot>
         </div>
         <div v-if="paginatedRows.length === 0">
           <slot name="empty">
