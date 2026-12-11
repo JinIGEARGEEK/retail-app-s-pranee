@@ -28,10 +28,11 @@ export type MockProduct = Omit<Product, 'in_stock' | 'stock' | 'general_price'> 
 }
 
 // Orders are stored the way the API sends them: dates as ISO strings.
-export type MockOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'status_history'> & {
+export type MockOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'earlier_slips' | 'status_history'> & {
   created_at: string
   updated_at: string
   slip: { url: string, file_name: string, uploaded_at: string } | null
+  earlier_slips: { url: string, file_name: string, uploaded_at: string }[]
   status_history: { status: OrderStatus, note: string, created_at: string, created_by_name: string }[]
 }
 
@@ -55,7 +56,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 13
+const VERSION = 14
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -193,10 +194,13 @@ const seed = (): MockDb => {
     { status: 'out_for_delivery', count: 4, ageHours: [6, 12, 18, 30], demoCustomer: true },
     { status: 'completed', count: 3, ageHours: [72, 120, 216], demoCustomer: false }, // + seed order 1
     { status: 'cancelled', count: 4, ageHours: [48, 96, 168, 240], demoCustomer: true },
+    // Last, so the orders above keep their numbers: placed without a slip.
+    { status: 'awaiting_payment', count: 3, ageHours: [2, 9, 30], demoCustomer: true },
   ]
   const pathTo = (status: OrderStatus, fulfillment: FulfillmentMethod, k: number): OrderStatus[] => {
     const handOver: OrderStatus = fulfillment === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup'
     switch (status) {
+      case 'awaiting_payment': return ['awaiting_payment']
       case 'pending_review': return ['pending_review']
       case 'payment_rejected': return ['pending_review', 'payment_rejected']
       case 'confirmed': return ['pending_review', 'confirmed']
@@ -260,7 +264,10 @@ const seed = (): MockDb => {
         total,
         tax_invoice: wantsTaxInvoice ? { ...SAMPLE_TAX_INVOICE } : null,
         // A rejected payment's slip is short by ฿100, matching the reason.
-        slip: { url: placeholderSlip(plan.status === 'payment_rejected' ? total - 100 : total), file_name: 'slip.png', uploaded_at: at(0) },
+        slip: plan.status === 'awaiting_payment' ? null : { url: placeholderSlip(plan.status === 'payment_rejected' ? total - 100 : total), file_name: 'slip.png', uploaded_at: at(0) },
+        earlier_slips: [],
+        // The rejection says the slip was ฿100 short: that is what is left to pay.
+        amount_due: plan.status === 'payment_rejected' ? 100 : null,
         shipment: shipped && shippedAt ? { ...shipments[n % shipments.length]!, shipped_at: shippedAt } : null,
         status: plan.status,
         status_history: history,
@@ -356,6 +363,8 @@ const seed = (): MockDb => {
         total,
         tax_invoice: random() < 0.15 ? { ...SAMPLE_TAX_INVOICE } : null,
         slip: { url: placeholderSlip(total), file_name: 'slip.png', uploaded_at: at(0) },
+        earlier_slips: [],
+        amount_due: null,
         shipment: shippedAt ? { ...pick(shipments), shipped_at: shippedAt } : null,
         status: path.at(-1)!,
         status_history: history,
@@ -415,6 +424,8 @@ const seed = (): MockDb => {
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'pickup', delivery_address: null, preferred_date: null, note: '',
         items: order1Items, subtotal: sum(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
         slip: { url: placeholderSlip(sum(order1Items)), file_name: 'slip.png', uploaded_at: daysAgo(6, 9) },
+        earlier_slips: [],
+        amount_due: null,
         shipment: null,
         status: 'completed',
         status_history: [
@@ -431,6 +442,8 @@ const seed = (): MockDb => {
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)', preferred_date: null, note: 'โทรก่อนส่ง',
         items: order2Items, subtotal: sum(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
         slip: { url: placeholderSlip(sum(order2Items) + order2Fee), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
+        earlier_slips: [],
+        amount_due: null,
         shipment: null,
         status: 'preparing',
         status_history: [

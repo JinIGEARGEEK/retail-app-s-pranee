@@ -7,6 +7,7 @@ export default {
   title: 'อัปเดตสถานะคำสั่งซื้อ',
   altText: 'ส.ปราณี: คำสั่งซื้อ {number} สถานะ: {status}',
   messages: {
+    awaiting_payment: 'ร้านได้รับคำสั่งซื้อแล้ว โอนเงินและแนบสลิปเพื่อให้ร้านเริ่มเตรียมสินค้า',
     pending_review: 'ร้านได้รับคำสั่งซื้อและสลิปแล้ว กำลังตรวจสอบการชำระเงิน',
     payment_rejected: 'ตรวจสอบการชำระเงินไม่ผ่าน กรุณาแนบสลิปใหม่',
     confirmed: 'ยืนยันการชำระเงินแล้ว ร้านจะเริ่มจัดเตรียมสินค้าให้',
@@ -23,6 +24,7 @@ export default {
     fulfillment: 'รับสินค้า',
     date: 'วันที่ต้องการ',
     total: 'ยอดชำระ',
+    amountDue: 'โอนเพิ่ม',
     carrier: 'ขนส่ง',
     tracking: 'เลขพัสดุ',
     storeDelivery: 'รถร้าน ส.ปราณี',
@@ -30,6 +32,7 @@ export default {
   buttons: {
     view: 'ดูสถานะคำสั่งซื้อ',
     reupload: 'แนบสลิปใหม่',
+    pay: 'ชำระเงิน',
   },
   // Staff preview
   preview: {

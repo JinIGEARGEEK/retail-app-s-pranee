@@ -40,8 +40,9 @@ Nuxt 4 SPA. The backend contract is `api-system-spec.md`; until it exists, the a
 ## 4. Order statuses
 | Status | TH | Meaning | Next (staff) |
 |---|---|---|---|
+| `awaiting_payment` | รอชำระเงิน | Placed without a slip (pay later); stock is held, no auto-cancel | confirmed (paid at the counter), cancelled; customer sends slip → pending_review |
 | `pending_review` | รอตรวจสอบการชำระเงิน | Placed, slip waiting for staff | confirmed, payment_rejected, cancelled |
-| `payment_rejected` | การชำระเงินไม่ผ่าน | Slip not accepted (reason required) | cancelled; customer re-sends slip → pending_review |
+| `payment_rejected` | การชำระเงินไม่ผ่าน | Slip not accepted (reason required; optional `amount_due` when the slip was short, so the customer tops up just that) | cancelled; customer re-sends slip → pending_review |
 | `confirmed` | ยืนยันคำสั่งซื้อแล้ว | Payment OK | preparing, cancelled |
 | `preparing` | กำลังจัดเตรียมสินค้า | Picking goods | ready_for_pickup (pickup) / out_for_delivery (delivery) |
 | `ready_for_pickup` | พร้อมให้รับสินค้า | Waiting at branch | completed |

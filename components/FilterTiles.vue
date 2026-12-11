@@ -25,7 +25,7 @@
         :tabindex="i === focusIndex ? 0 : -1"
         :title="item.title"
         class="flex h-9 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 text-sm whitespace-nowrap @lg:px-2 @lg:text-[13px] @5xl:px-2.5 @5xl:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary) @lg:shrink @lg:grow @lg:basis-(--tile-basis)"
-        :class="[tileClass(item), ONE_ROW[oneRowAt ?? '5xl']]"
+        :class="[tileClass(item), ONE_ROW[oneRowAt ?? '5xl'], { 'col-span-3': i === 0 && items.length % 3 === 1 }]"
         :style="{ '--tile-basis': twoRowBasis }"
         :data-active="modelValue === item.value || undefined"
         :data-empty="isEmpty(item) || undefined"
@@ -86,6 +86,8 @@ const TILE_TONE: Record<FilterTileTone, { on: string, border: string, text: stri
   neutral: { on: 'border-(--color-dark-gray) bg-(--color-dark-gray)', border: 'border-(--color-light-gray-2)', text: 'text-(--color-dark-gray)', urgent: 'bg-(--color-light-gray-1)' },
 }
 
+// Phones show 3 across; with one tile over (10 = All + 9) the first
+// takes its own row so the rest fill the grid evenly.
 // Two even rows below `oneRowAt`: half the tiles (rounded up) per row.
 const twoRowBasis = computed(() => {
   const perRow = Math.ceil(props.items.length / 2)

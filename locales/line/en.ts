@@ -7,6 +7,7 @@ export default {
   title: 'Order status update',
   altText: 'S-Pranee: order {number}: {status}',
   messages: {
+    awaiting_payment: 'We\'ve got your order. Transfer the amount and attach the slip so we can start preparing it.',
     pending_review: 'We\'ve got your order and slip and are checking the payment.',
     payment_rejected: 'We couldn\'t accept the payment. Please attach a new slip.',
     confirmed: 'Payment confirmed. We\'ll start preparing your order.',
@@ -23,6 +24,7 @@ export default {
     fulfillment: 'Receive by',
     date: 'Wanted on',
     total: 'Amount paid',
+    amountDue: 'Still to pay',
     carrier: 'Shipped by',
     tracking: 'Tracking no.',
     storeDelivery: 'S-Pranee vehicle',
@@ -30,6 +32,7 @@ export default {
   buttons: {
     view: 'View order status',
     reupload: 'Attach a new slip',
+    pay: 'Pay now',
   },
   preview: {
     open: 'LINE preview',

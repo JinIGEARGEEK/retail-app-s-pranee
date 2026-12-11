@@ -2,10 +2,10 @@
   <div>
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-xl font-medium">{{ isStaff ? t('orders.index.staffHeading') : t('orders.index.heading') }}</h2>
+        <h2 class="text-xl font-medium" :class="{ 'text-(--color-brand-ink)': !isStaff }">{{ isStaff ? t('orders.index.staffHeading') : t('orders.index.heading') }}</h2>
         <p class="text-sm text-(--color-gray)">{{ isStaff ? t('orders.index.staffDescription') : t('orders.index.description') }}</p>
       </div>
-      <ButtonPrimary v-if="!isStaff" icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
+      <ButtonPrimary v-if="!isStaff" pill icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
       <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="orders-import" @click="openImport" />
     </div>
 
@@ -18,19 +18,21 @@
         v-model="search"
         size="lg"
         class="min-w-0 flex-1 basis-56 md:max-w-sm"
+        :class="{ [PILL_FIELD]: !isStaff }"
         :placeholder="isStaff ? t('orders.index.staffSearchPlaceholder') : t('orders.index.searchPlaceholder')"
         name="search"
         type="search"
         icon="material-symbols:search"
         data-cy="orders-search"
       />
-      <MoreFilters :count="secondaryFilterCount">
-        <InputSelect v-if="!isStaff" v-model="statusFilter" size="lg" class="w-full md:w-52" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
+      <MoreFilters :count="secondaryFilterCount" :pill="!isStaff">
+        <InputSelect v-if="!isStaff" v-model="statusFilter" size="lg" :class="['w-full md:w-52', PILL_FIELD]" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
         <InputSelect v-if="isStaff && branchFilterOptions.length > 2" v-model="branchFilter" size="lg" class="w-full md:w-48" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
         <InputDateRangePicker
           v-model="placedRange"
           size="lg"
           class="w-full md:w-64"
+          :class="{ [PILL_FIELD]: !isStaff }"
           name="placed"
           :max="todayYmd"
           :number-of-months="2"
@@ -47,6 +49,7 @@
     <TableData
       v-model:page="page"
       even-gaps
+      :soft="!isStaff"
       :row-to="(r) => (r.numberLink as { path: string }).path"
       server-paginated
       :columns="columns"
@@ -72,22 +75,28 @@
       <!-- Customers on a phone: one compact card per order, the whole card
       opens it. Number and status on top, when and where under it, then
       what and how much. -->
-      <template v-if="!isStaff" #mobile-row="{ row }">
-        <div class="min-w-0 flex-1" :data-cy="`my-order-${row.id}`">
+      <!-- Phones: one compact card per order for both roles (number + status,
+      customer for staff, when · branch, items · fulfillment + total). Staff
+      keep the row's ⋮ menu beside it; customers get a chevron. -->
+      <template #mobile-row="{ row }">
+        <div class="min-w-0 flex-1" :data-cy="isStaff ? undefined : `my-order-${row.id}`">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-medium text-(--color-primary)">{{ row.number }}</span>
+            <span class="font-medium" :class="isStaff ? 'text-(--color-primary)' : 'text-(--color-brand-ink)'">{{ row.number }}</span>
             <OrderStatusBadge :status="(row.status as OrderStatus)" size="sm" />
           </div>
+          <p v-if="isStaff" class="mt-0.5 truncate text-sm">{{ row.contact_name }}</p>
           <p class="mt-0.5 text-xs text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
           <div class="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
             <span class="text-(--color-dark-gray)">{{ row.itemsText }} · {{ row.fulfillmentText }}</span>
-            <span class="font-semibold tabular-nums">{{ row.totalText }}</span>
+            <span class="font-medium text-(--color-brand-ink) tabular-nums">{{ row.totalText }}</span>
           </div>
         </div>
-        <UIcon name="material-symbols:chevron-right" class="mt-0.5 size-5 shrink-0 self-center text-(--color-gray)" aria-hidden="true" />
+        <span v-if="!isStaff" class="flex size-8 shrink-0 items-center justify-center self-center rounded-full bg-(--color-primary-50) text-(--color-primary)" aria-hidden="true">
+          <UIcon name="material-symbols:chevron-right" class="size-5" />
+        </span>
       </template>
       <!-- Every status at once in status colours (FilterTiles): 3 across on
-      a phone, 5 on a tablet, all 9 in one row on a wide card. -->
+      a phone, 5 on a tablet, all 10 in one row on a wide card. -->
       <template v-if="isStaff" #toolbar>
         <FilterTiles
           v-model="statusFilter"
@@ -115,6 +124,10 @@ import { ORDER_STATUSES, orderStatusLabel, orderStatusColor, staffCanEditOrder }
 
 // Step 4 (tracking): the customer's own orders, or every order for Staff.
 const { t } = useI18n()
+
+// Customer app: search, status and date fields as white pills with the soft
+// shadow (inputs are the date picker and search, the button is the select).
+const PILL_FIELD = '[&_input]:rounded-full [&_input]:bg-white/90 [&_input]:shadow-soft [&_input]:ring-white [&_button]:rounded-full [&_button]:bg-white/90 [&_button]:shadow-soft [&_button]:ring-white'
 
 useHead({ title: t('orders.index.pageTitle') })
 

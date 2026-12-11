@@ -2,7 +2,7 @@
   <div>
     <PageHeader :title="t('checkout.heading')" @back="navigateTo('/shop')" />
 
-    <Form v-if="branch && !cartStore.isEmpty" v-slot="{ meta }" :on-invalid-submit="onInvalidSubmit" @submit="onSubmit">
+    <Form v-if="branch && !cartStore.isEmpty" v-slot="{ meta }" @submit="onSubmit">
       <!-- Stock/price changed since the items were picked: say so up top and
       make "review cart" the main action. -->
       <div
@@ -144,8 +144,9 @@
                 </div>
               </div>
               <div>
-                <p class="mb-2 text-sm">{{ t('checkout.slip.label') }} <span class="text-(--color-danger-text)">*</span></p>
+                <p class="mb-2 text-sm">{{ t('checkout.slip.label') }} <span class="text-(--color-gray)">({{ t('checkout.slip.optional') }})</span></p>
                 <OrderSlipUpload v-model="slip" :error="slipError" @update:model-value="slipError = ''" @invalid="slipError = $event" />
+                <p v-if="!slip" class="mt-2 text-xs text-(--color-dark-gray)" data-cy="checkout-pay-later">{{ t('checkout.slip.later') }}</p>
               </div>
             </div>
           </UCard>
@@ -311,18 +312,12 @@ onMounted(async () => {
   if (cartStore.isEmpty || !branch.value) navigateTo('/shop', { replace: true })
 })
 
-const requireSlip = () => {
-  if (!slip.value) slipError.value = t('checkout.slip.errors.required')
-  return !!slip.value
-}
-
-const onInvalidSubmit = () => {
-  requireSlip()
-}
+// The slip is optional: without one the order waits for payment (the
+// customer attaches it on the order page later); stock is held meanwhile.
 
 const submitting = ref(false)
 const onSubmit = async (values: Record<string, unknown>, context: SubmissionContext) => {
-  if (submitting.value || !branch.value || !requireSlip()) return
+  if (submitting.value || !branch.value) return
   submitting.value = true
   try {
     const order = await ordersStore.create({
@@ -337,7 +332,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       tax_invoice: form.wantTaxInvoice
         ? { name: form.tax.name.trim(), tax_id: form.tax.tax_id.replace(/\D/g, ''), branch_label: form.tax.branch_label.trim(), address: form.tax.address.trim() }
         : null,
-    }, slip.value!)
+    }, slip.value)
     markClean()
     cartStore.clear()
     await navigateTo({ path: '/checkout/success', query: { order: order.id } }, { replace: true })

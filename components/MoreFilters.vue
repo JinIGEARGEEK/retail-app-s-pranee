@@ -11,7 +11,8 @@
       color="primary"
       variant="outline"
       size="md"
-      class="h-9 rounded-lg whitespace-nowrap"
+      class="h-9 whitespace-nowrap"
+      :class="pill ? 'rounded-full bg-white px-4 shadow-soft hover:bg-(--color-primary-50) active:bg-(--color-primary-100)' : 'rounded-lg'"
       :aria-expanded="expanded"
       data-cy="more-filters-toggle"
       @click="() => { expanded = !expanded }"
@@ -30,7 +31,9 @@
 withDefaults(defineProps<{
   // How many of the slotted filters hold a non-default value.
   count?: number
-}>(), { count: 0 })
+  // Customer app style: a pill like the search and filter fields beside it.
+  pill?: boolean
+}>(), { count: 0, pill: false })
 
 const { t } = useI18n()
 const expanded = ref(false)

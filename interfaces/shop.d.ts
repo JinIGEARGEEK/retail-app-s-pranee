@@ -141,10 +141,12 @@ interface CartLine {
 type FulfillmentMethod = 'pickup' | 'delivery'
 
 // Lifecycle (see composables/utils/useOrderStatus.ts for the allowed moves):
+// (placed without a slip) awaiting_payment → (slip) → pending_review
 // pending_review → confirmed → preparing → ready_for_pickup | out_for_delivery → completed
 // pending_review → payment_rejected → (new slip) → pending_review
-// pending_review | payment_rejected | confirmed → cancelled
+// awaiting_payment | pending_review | payment_rejected | confirmed → cancelled
 type OrderStatus =
+  | 'awaiting_payment'
   | 'pending_review'
   | 'payment_rejected'
   | 'confirmed'
@@ -201,6 +203,12 @@ interface Order {
   // Set when the customer asked for a full tax invoice at checkout.
   tax_invoice: TaxInvoiceRequest | null
   slip: PaymentSlip | null
+  // Slips sent before the current one (oldest first): after a short
+  // transfer the customer tops up, and staff check the slips together.
+  earlier_slips: PaymentSlip[]
+  // What the next slip should show: set when staff reject a payment that
+  // came up short (the missing amount); null means the order total.
+  amount_due: number | null
   status: OrderStatus
   status_history: OrderStatusEvent[]
   // Delivery orders, once out for delivery: who's bringing it.
@@ -263,6 +271,9 @@ interface OrderStatusUpdatePayload {
   note: string
   // Required with status 'out_for_delivery'.
   shipment?: OrderShipmentInput
+  // With 'payment_rejected': the amount the slip was short (null = the
+  // customer sends a slip for the whole order again).
+  amount_due?: number | null
 }
 
 // ── Staff-only order workspace (never sent to customers) ──

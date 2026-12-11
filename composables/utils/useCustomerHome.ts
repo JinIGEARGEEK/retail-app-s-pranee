@@ -12,11 +12,12 @@ export type OrderProgressState = 'done' | 'current' | 'error' | 'todo'
 // An order's happy-path steps as states, by the same rules as
 // `Order/StatusTracker.vue`: a rejected payment marks step 1 in red.
 export const orderProgress = (order: Order) => {
-  const flow = orderTrackerSteps(order.fulfillment)
+  const flow = orderTrackerSteps(order.fulfillment, order.status_history.some(e => e.status === 'awaiting_payment'))
   const rejected = order.status === 'payment_rejected'
-  const reached = rejected ? 0 : Math.max(0, ...order.status_history.map(e => flow.indexOf(e.status)))
+  const checkIndex = flow.indexOf('pending_review')
+  const reached = rejected ? checkIndex : Math.max(0, ...order.status_history.map(e => flow.indexOf(e.status)))
   const steps = flow.map((_, i): OrderProgressState => {
-    if (rejected && i === 0) return 'error'
+    if (rejected && i === checkIndex) return 'error'
     if (i < reached) return 'done'
     return i === reached ? 'current' : 'todo'
   })

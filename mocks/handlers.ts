@@ -10,7 +10,7 @@ import { CUSTOMER_SEGMENTS, customerSegment } from '~/composables/utils/useCusto
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
 import type { ImportResult, ImportRowError } from '~/composables/utils/dataImport'
-import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanReuploadSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
+import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanSendSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 
 export interface MockRequest {
   method: string
@@ -1047,6 +1047,8 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
     total: money(subtotal + fee),
     tax_invoice: null,
     slip: null,
+    earlier_slips: [],
+    amount_due: null,
     shipment: null,
     status: status as OrderStatus,
     // Placed, then finished, both at the order's own time; no stock moves
@@ -1242,7 +1244,10 @@ const routes: [string, RegExp, Handler][] = [
     if (fulfillment === 'delivery' && !branch.delivery?.enabled) errors.fulfillment = ['delivery_unavailable']
     const taxInvoice = parseTaxInvoice(req.body instanceof FormData ? req.body.get('tax_invoice') : (req.body as Record<string, unknown> | null)?.tax_invoice)
     Object.assign(errors, taxInvoice.errors)
-    const slipCode = slipError(slip)
+    // The slip is optional: without one the order waits for payment (and
+    // the customer sends it from the order page).
+    const hasSlip = slip instanceof File && slip.size > 0
+    const slipCode = hasSlip ? slipError(slip) : null
     if (slipCode) errors.slip = [slipCode]
 
     // Priced on the server from the customer's own price tier.
@@ -1283,14 +1288,16 @@ const routes: [string, RegExp, Handler][] = [
       delivery_fee: deliveryFee,
       total: Math.round((subtotal + deliveryFee) * 100) / 100,
       tax_invoice: taxInvoice.value,
-      slip: await storeSlip(slip as File),
+      slip: hasSlip ? await storeSlip(slip as File) : null,
+      earlier_slips: [],
+      amount_due: null,
       shipment: null,
-      status: 'pending_review',
+      status: hasSlip ? 'pending_review' : 'awaiting_payment',
       status_history: [],
       created_at: now,
       updated_at: now,
     }
-    pushStatus(order, 'pending_review', '', user)
+    pushStatus(order, order.status, '', user)
     // The order holds its stock from now on; cancelling gives it back.
     db().orders.push(order)
     for (const item of items) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
@@ -1342,10 +1349,12 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/orders\/(\d+)\/slip$/, authed(async (req, m, user) => {
     const order = findOrderFor(Number(m[1]), user)
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
-    if (user.role !== 'Customer' || !customerCanReuploadSlip(order.status)) return fail(409, 'INVALID_STATUS', 'A new slip can only be attached after the payment was rejected')
+    if (user.role !== 'Customer' || !customerCanSendSlip(order.status)) return fail(409, 'INVALID_STATUS', 'A slip can only be sent while the order waits for payment or after a payment was rejected')
     const slip = req.body instanceof FormData ? req.body.get('slip') : null
     const code = slipError(slip)
     if (code) return validation({ slip: [code] })
+    // Keep the earlier slip: after a short transfer staff check both.
+    if (order.slip) order.earlier_slips = [...(order.earlier_slips ?? []), order.slip]
     order.slip = await storeSlip(slip as File)
     pushStatus(order, 'pending_review', '', user)
     save()
@@ -1418,6 +1427,18 @@ const routes: [string, RegExp, Handler][] = [
     const note = field(req.body, 'note').trim()
     if (!staffNextStatuses(order).includes(status)) return fail(409, 'INVALID_STATUS', `Cannot move an order from ${order.status} to ${status}`)
     if (statusRequiresNote(status) && !note) return validation({ note: ['required'] })
+    // Rejecting a short transfer: the missing amount, which the customer
+    // then tops up (blank = send a slip for the whole order again).
+    let amountDue: number | null = null
+    if (status === 'payment_rejected') {
+      const raw = (req.body as Record<string, unknown> | null)?.amount_due
+      if (raw != null && raw !== '') {
+        const value = Number(raw)
+        if (!Number.isFinite(value) || value <= 0 || Math.round(value * 100) !== value * 100) return validation({ amount_due: ['invalid'] })
+        if (value >= order.total) return validation({ amount_due: ['not_less_than_total'] })
+        amountDue = value
+      }
+    }
     let shipment: OrderShipment | null = null
     if (status === 'out_for_delivery') {
       const raw = ((req.body as Record<string, unknown> | null)?.shipment ?? null) as Partial<OrderShipmentInput> | null
@@ -1434,6 +1455,9 @@ const routes: [string, RegExp, Handler][] = [
       }
     }
     pushStatus(order, status, note, user)
+    if (status === 'payment_rejected') order.amount_due = amountDue
+    // Paid in full: nothing left to transfer.
+    if (status === 'confirmed') order.amount_due = null
     if (shipment) order.shipment = shipment
     if (status === 'cancelled') releaseStock(order, staffName(user))
     notifyCustomer(order, status, note)

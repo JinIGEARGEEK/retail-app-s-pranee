@@ -1,9 +1,11 @@
 // Orders: a customer's own (GET /orders is scoped server-side) or, for
 // Staff, every order. Detail pages read through fetchOne.
-type ApiOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'status_history'> & {
+type ApiSlip = Omit<PaymentSlip, 'uploaded_at'> & { uploaded_at: string }
+type ApiOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'earlier_slips' | 'status_history'> & {
   created_at: string
   updated_at: string
-  slip: (Omit<PaymentSlip, 'uploaded_at'> & { uploaded_at: string }) | null
+  slip: ApiSlip | null
+  earlier_slips?: ApiSlip[]
   status_history: (Omit<OrderStatusEvent, 'created_at'> & { created_at: string })[]
 }
 
@@ -12,6 +14,8 @@ const parseOrder = (order: ApiOrder | Order): Order => ({
   created_at: new Date(order.created_at),
   updated_at: new Date(order.updated_at),
   slip: order.slip ? { ...order.slip, uploaded_at: new Date(order.slip.uploaded_at) } : null,
+  earlier_slips: (order.earlier_slips ?? []).map(s => ({ ...s, uploaded_at: new Date(s.uploaded_at) })),
+  amount_due: order.amount_due ?? null,
   status_history: order.status_history.map(event => ({ ...event, created_at: new Date(event.created_at) })),
 })
 
@@ -44,9 +48,10 @@ export const useOrdersStore = defineStore('orders', {
       return parseOrder(response.data.data)
     },
     // multipart/form-data: the order fields + the payment slip file.
-    async create (payload: OrderCreatePayload, slip: File): Promise<Order> {
+    // The slip is optional: without one the order waits for payment.
+    async create (payload: OrderCreatePayload, slip: File | null): Promise<Order> {
       const { $api } = useNuxtApp()
-      const form = slipForm(slip)
+      const form = slip ? slipForm(slip) : new FormData()
       for (const [key, value] of Object.entries(payload)) {
         if (value === null || value === undefined) continue
         form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))

@@ -10,6 +10,7 @@ export const LINE_LOCALE = 'th'
 // Brand blue header; the status colour only marks the status pill/title.
 export const LINE_BRAND = '#2E3192'
 const STATUS_HEX: Record<OrderStatus, string> = {
+  awaiting_payment: '#C2410C',
   pending_review: '#B45309',
   payment_rejected: '#C0392B',
   confirmed: '#2E3192',
@@ -81,6 +82,8 @@ export const useLineFlex = () => {
       ...(shipped ? [{ label: t('line.rows.carrier'), value: carrierText(order.shipment!) }] : []),
       ...(shipped && order.shipment!.tracking_number ? [{ label: t('line.rows.tracking'), value: order.shipment!.tracking_number, strong: true }] : []),
       { label: t('line.rows.total'), value: money(order.total), strong: true },
+      // A short transfer: the missing amount is what they pay next.
+      ...(order.status === 'payment_rejected' && order.amount_due != null ? [{ label: t('line.rows.amountDue'), value: money(order.amount_due), strong: true }] : []),
     ]
     const label = statusLabel(order.status)
     return {
@@ -99,7 +102,7 @@ export const useLineFlex = () => {
         current: i === list.length - 1,
       })),
       button: {
-        label: t(order.status === 'payment_rejected' ? 'line.buttons.reupload' : 'line.buttons.view'),
+        label: t(order.status === 'payment_rejected' ? 'line.buttons.reupload' : order.status === 'awaiting_payment' ? 'line.buttons.pay' : 'line.buttons.view'),
         url: `${appOrigin}/orders/${order.id}`,
       },
       sentAt: (last?.created_at ?? order.created_at) as unknown as string,

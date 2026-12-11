@@ -56,6 +56,7 @@
         <ButtonPrimary
           v-else
           pill
+          soft
           class="px-5"
           fit-content
           :icon="product.in_stock ? 'material-symbols:add-shopping-cart' : undefined"

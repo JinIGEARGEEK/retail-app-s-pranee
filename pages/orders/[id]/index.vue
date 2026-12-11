@@ -31,14 +31,15 @@
             color="primary"
             :variant="isStaff && !staffCanEditOrder(order.status) ? 'solid' : 'outline'"
             size="md"
-            class="rounded-lg"
+            :class="isStaff ? 'rounded-lg' : 'rounded-full'"
             icon="material-symbols:receipt-long-outline"
             :label="t('orders.detail.receipt')"
             :to="`/orders/${order.id}/receipt`"
             data-cy="order-receipt"
           />
           <ButtonPrimary
-            v-if="!isStaff"
+            v-if="!isStaff && customerCanReorder(order.status)"
+            pill
             small
             icon="material-symbols:replay"
             :label="t('orders.detail.reorder')"
@@ -49,6 +50,7 @@
           />
           <ButtonPrimary
             v-if="!isStaff && customerCanCancel(order.status)"
+            pill
             outline
             color="error"
             small
@@ -69,6 +71,7 @@
           icon="material-symbols:error-outline"
           :title="t('orders.detail.rejectedTitle')"
           :description="latestNote ? t('orders.detail.reason', { reason: latestNote }) : t('orders.detail.rejectedDescription')"
+          :class="{ 'rounded-2xl': !isStaff }"
           data-cy="order-rejected-alert"
         />
         <UAlert
@@ -78,9 +81,34 @@
           icon="material-symbols:cancel-outline"
           :title="t('orders.detail.cancelledTitle')"
           :description="latestNote ? t('orders.detail.reason', { reason: latestNote }) : undefined"
+          :class="{ 'rounded-2xl': !isStaff }"
         />
 
-        <UCard>
+        <!-- Customer: pay (unpaid order) or send a new slip (rejected). This is
+        the one thing to do now, so it sits above the tracker. -->
+        <UCard v-if="!isStaff && customerCanSendSlip(order.status)" :ui="cardUi" data-cy="reupload-panel">
+          <template #header>
+            <p class="font-medium">{{ payHeading }}</p>
+            <p class="text-xs text-(--color-gray)">{{ payDescription }}</p>
+          </template>
+          <div class="grid gap-4 md:grid-cols-2">
+            <OrderPaymentAccount v-if="branch" :account="branch.payment" :amount="amountDue" />
+            <div class="flex flex-col gap-3">
+              <OrderSlipUpload v-model="newSlip" :error="newSlipError" @update:model-value="newSlipError = ''" @invalid="newSlipError = $event" />
+              <ButtonPrimary
+                pill
+                :label="order.status === 'awaiting_payment' ? t('orders.detail.paySubmit') : t('orders.detail.reuploadSubmit')"
+                :disabled="!newSlip"
+                :loading="reuploading"
+                :loading-auto="false"
+                data-cy="reupload-submit"
+                @click="onReupload"
+              />
+            </div>
+          </div>
+        </UCard>
+
+        <UCard :ui="cardUi">
           <template #header>
             <div class="flex items-center justify-between gap-2">
               <p class="font-medium">{{ t('orders.detail.tracking') }}</p>
@@ -237,6 +265,19 @@
                 rows="2"
                 data-cy="staff-status-note"
               />
+              <div v-if="pendingReasonStatus === 'payment_rejected'" class="sm:max-w-xs">
+                <InputText
+                  v-model="statusForm.amount_due"
+                  :label="t('orders.staff.amountDue')"
+                  name="amount_due"
+                  :rules="statusForm.amount_due ? 'positive_amount' : ''"
+                  thousands
+                  :decimals="2"
+                  inputmode="decimal"
+                  data-cy="staff-status-amount-due"
+                />
+                <p class="mt-1 text-xs text-(--color-gray)">{{ t('orders.staff.amountDueHint') }}</p>
+              </div>
               <div class="flex flex-wrap justify-end gap-2">
                 <UButton
                   variant="outline"
@@ -259,23 +300,36 @@
           </Form>
         </section>
 
-        <!-- Customer: attach a new slip after a rejection. -->
-        <UCard v-if="!isStaff && customerCanReuploadSlip(order.status)" data-cy="reupload-panel">
-          <template #header>
-            <p class="font-medium">{{ t('orders.detail.reuploadHeading') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('orders.detail.reuploadDescription') }}</p>
-          </template>
-          <div class="grid gap-4 md:grid-cols-2">
-            <OrderPaymentAccount v-if="branch" :account="branch.payment" :amount="order.total" />
-            <div class="flex flex-col gap-3">
-              <OrderSlipUpload v-model="newSlip" :error="newSlipError" @update:model-value="newSlipError = ''" @invalid="newSlipError = $event" />
-              <ButtonPrimary :label="t('orders.detail.reuploadSubmit')" :disabled="!newSlip" :loading="reuploading" :loading-auto="false" data-cy="reupload-submit" @click="onReupload" />
+        <!-- Staff: the slip beside the amount it must show, right under the
+        action row, so checking a payment needs no scrolling. -->
+        <section
+          v-if="staffChecksSlip && order.slip"
+          class="grid gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border) sm:grid-cols-[auto_1fr]"
+          data-cy="staff-slip-check"
+        >
+          <OrderSlipView :slip="order.slip" />
+          <dl class="flex flex-col gap-3 text-sm">
+            <div>
+              <dt class="text-xs text-(--color-gray)">{{ order.amount_due ? t('orders.staff.check.topUp') : t('orders.staff.check.expected') }}</dt>
+              <dd class="text-xl font-medium text-(--color-brand-ink)" data-cy="staff-slip-expected">{{ currency(amountDue) }}</dd>
+              <dd v-if="order.amount_due" class="text-xs text-(--color-dark-gray)">{{ t('orders.staff.check.orderTotal', { amount: currency(order.total) }) }}</dd>
             </div>
-          </div>
-        </UCard>
+            <div v-if="branch">
+              <dt class="text-xs text-(--color-gray)">{{ t('orders.staff.check.account') }}</dt>
+              <dd>{{ branch.payment.bank_name }} {{ branch.payment.account_number }}</dd>
+              <dd class="text-xs text-(--color-dark-gray)">{{ branch.payment.account_name }}</dd>
+            </div>
+            <div v-if="order.earlier_slips.length">
+              <dt class="text-xs text-(--color-gray)">{{ t('orders.staff.check.earlier') }}</dt>
+              <dd class="mt-1 flex flex-wrap gap-3">
+                <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         <div class="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
-          <UCard>
+          <UCard :ui="cardUi">
             <template #header>
               <p class="font-medium">{{ t('orders.detail.items') }}</p>
             </template>
@@ -287,7 +341,7 @@
             <OrderLinePreviewModal v-if="isStaff" v-model:open="linePreviewOpen" :order="order" />
             <OrderEditModal v-if="isStaff" v-model:open="editOpen" :order="order" :branch="branch" @saved="(saved) => { order = saved }" />
 
-            <UCard>
+            <UCard :ui="cardUi">
               <template #header>
                 <p class="font-medium">{{ t('orders.detail.details') }}</p>
               </template>
@@ -356,14 +410,20 @@
               </dl>
             </UCard>
 
-            <UCard v-if="order.slip">
+            <UCard v-if="order.slip && !staffChecksSlip" :ui="cardUi">
               <template #header>
                 <p class="font-medium">{{ t('orders.detail.slip') }}</p>
               </template>
               <OrderSlipView :slip="order.slip" />
+              <div v-if="order.earlier_slips.length" class="mt-4">
+                <p class="text-xs text-(--color-gray)">{{ t('orders.detail.earlierSlips') }}</p>
+                <div class="mt-1 flex flex-wrap gap-3">
+                  <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
+                </div>
+              </div>
             </UCard>
 
-            <UCard>
+            <UCard :ui="cardUi">
               <template #header>
                 <p class="font-medium">{{ t('orders.detail.history') }}</p>
               </template>
@@ -404,9 +464,10 @@
 </template>
 
 <script setup lang="ts">
+import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { orderHasReceipt, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
+import { customerCanReorder, customerCanSendSlip, orderAmountDue, orderHasReceipt, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 import { openStateAt } from '~/composables/utils/useOpeningHours'
 
 // Order tracking: progress, details and slip for the customer; Staff also
@@ -414,12 +475,14 @@ import { openStateAt } from '~/composables/utils/useOpeningHours'
 const { t } = useI18n()
 const route = useRoute()
 
-const { dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
+const { currency, dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
 const { success, error } = useNotify()
 const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
 const showFormErrors = useApiFormErrors()
 const goBack = useBackNavigation('/orders')
 const { isStaff } = storeToRefs(useUserStore())
+// Customers get the customer app's soft cards; staff keep the standard ones.
+const cardUi = computed(() => (isStaff.value ? undefined : CUSTOMER_CARD_UI))
 const ordersStore = useOrdersStore()
 const branchStore = useBranchStore()
 
@@ -436,6 +499,16 @@ const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.inclu
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
 const nextStatuses = computed(() => (order.value ? staffNextStatuses(order.value) : []))
+// What the customer still has to transfer: a top-up after a short slip, else the total.
+const amountDue = computed(() => (order.value ? orderAmountDue(order.value) : 0))
+const payHeading = computed(() => (order.value?.status === 'payment_rejected'
+  ? (order.value.amount_due ? t('orders.detail.topUpHeading', { amount: currency(order.value.amount_due) }) : t('orders.detail.reuploadHeading'))
+  : t('orders.detail.payHeading')))
+const payDescription = computed(() => (order.value?.status === 'payment_rejected'
+  ? (order.value.amount_due ? t('orders.detail.topUpDescription', { amount: currency(order.value.amount_due) }) : t('orders.detail.reuploadDescription'))
+  : t('orders.detail.payDescription')))
+// Staff checking a slip get it beside the amount, under the action row.
+const staffChecksSlip = computed(() => isStaff.value && order.value?.status === 'pending_review')
 // Staff: an order that came in while the branch was closed or on a break.
 const placedOutsideHours = computed(() => !!order.value && !!branch.value
   && openStateAt(branch.value.opening_hours, order.value.created_at).state !== 'open')
@@ -471,7 +544,7 @@ onBeforeUnmount(() => clearInterval(poll))
 // second row; every other next step is a single click.
 const reasonStatuses = computed(() => nextStatuses.value.filter(statusRequiresNote))
 const forwardStatuses = computed(() => nextStatuses.value.filter(s => !statusRequiresNote(s)))
-const statusForm = reactive({ status: null as OrderStatus | null, note: '' })
+const statusForm = reactive({ status: null as OrderStatus | null, note: '', amount_due: undefined as number | undefined })
 const pendingReasonStatus = ref<OrderStatus | null>(null)
 const noteOpen = ref(false)
 const dispatchOpen = ref(false)
@@ -499,6 +572,7 @@ const closeNoteRow = () => {
   noteOpen.value = false
   dispatchOpen.value = false
   statusForm.note = ''
+  statusForm.amount_due = undefined
 }
 
 watch(nextStatuses, () => {
@@ -516,7 +590,13 @@ const applyStatus = async (status: OrderStatus, onFieldErrors?: (err: unknown) =
   updating.value = true
   statusForm.status = status
   try {
-    order.value = await ordersStore.updateStatus(order.value.id, { status, note: statusForm.note.trim(), ...(shipment ? { shipment } : {}) })
+    const amountDue = status === 'payment_rejected' && statusForm.amount_due ? statusForm.amount_due : null
+    order.value = await ordersStore.updateStatus(order.value.id, {
+      status,
+      note: statusForm.note.trim(),
+      ...(status === 'payment_rejected' ? { amount_due: amountDue } : {}),
+      ...(shipment ? { shipment } : {}),
+    })
     success(t('orders.staff.updated', { status: orderStatusLabel(order.value.status) }))
   } catch (err) {
     if (getApiErrorStatus(err) === 409) {
@@ -556,7 +636,7 @@ const onConfirmWithReason = (values: Record<string, unknown>, context: Submissio
   return applyStatus(pendingReasonStatus.value, err => showFormErrors(err, context.setErrors, values))
 }
 
-// ── Customer: new slip after a rejection ──────────────────────────────
+// ── Customer: pay later, or a new slip after a rejection ──────────────────────────────
 const newSlip = ref<File | null>(null)
 const newSlipError = ref('')
 const reuploading = ref(false)
@@ -565,9 +645,10 @@ const onReupload = async () => {
   if (!order.value || !newSlip.value) return
   reuploading.value = true
   try {
+    const firstSlip = order.value.status === 'awaiting_payment'
     order.value = await ordersStore.uploadSlip(order.value.id, newSlip.value)
     newSlip.value = null
-    success(t('orders.detail.reuploaded'))
+    success(t(firstSlip ? 'orders.detail.slipSent' : 'orders.detail.reuploaded'))
   } catch (err) {
     if (getApiErrorFields(err)?.slip) newSlipError.value = t('checkout.slip.errors.type')
     else notifyApiError(err)

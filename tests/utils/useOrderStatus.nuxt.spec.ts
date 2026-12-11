@@ -3,7 +3,9 @@ import {
   staffNextStatuses,
   statusRequiresNote,
   customerCanCancel,
-  customerCanReuploadSlip,
+  customerCanSendSlip,
+  customerCanReorder,
+  orderAmountDue,
   orderTrackerSteps,
   orderStatusColor,
 } from '~/composables/utils/useOrderStatus'
@@ -32,8 +34,31 @@ describe('useOrderStatus', () => {
   it('limits customer actions to early statuses', () => {
     expect(customerCanCancel('pending_review')).toBe(true)
     expect(customerCanCancel('confirmed')).toBe(false)
-    expect(customerCanReuploadSlip('payment_rejected')).toBe(true)
-    expect(customerCanReuploadSlip('pending_review')).toBe(false)
+    expect(customerCanCancel('awaiting_payment')).toBe(true)
+    expect(customerCanSendSlip('payment_rejected')).toBe(true)
+    expect(customerCanSendSlip('awaiting_payment')).toBe(true)
+    expect(customerCanSendSlip('pending_review')).toBe(false)
+  })
+
+  it('offers order again only once an order is finished', () => {
+    expect(customerCanReorder('completed')).toBe(true)
+    expect(customerCanReorder('cancelled')).toBe(true)
+    expect(customerCanReorder('payment_rejected')).toBe(false)
+    expect(customerCanReorder('awaiting_payment')).toBe(false)
+  })
+
+  it('asks for just the missing amount after a short slip', () => {
+    expect(orderAmountDue({ total: 1500, amount_due: 200 })).toBe(200)
+    expect(orderAmountDue({ total: 1500, amount_due: null })).toBe(1500)
+  })
+
+  it('lets staff confirm or cancel an unpaid order', () => {
+    expect(staffNextStatuses({ status: 'awaiting_payment', fulfillment: 'pickup' })).toEqual(['confirmed', 'cancelled'])
+  })
+
+  it('starts the tracker at payment for an order placed without a slip', () => {
+    expect(orderTrackerSteps('pickup', true)[0]).toBe('awaiting_payment')
+    expect(orderTrackerSteps('pickup')[0]).toBe('pending_review')
   })
 
   it('draws the delivery or pickup step in the tracker', () => {

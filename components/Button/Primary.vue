@@ -10,10 +10,11 @@
     :ui="buttonUi"
     :class="[
       'min-w-24 justify-center px-5',
-      // Customer app: a pill; the solid main action in deep indigo.
+      // Customer app: a pill; the solid main action brand blue, lifting
+      // slightly lighter to the right, with a light shadow.
       props.pill ? 'rounded-full' : 'rounded-lg',
       props.pill && buttonVariant === 'solid' && buttonColor === 'primary'
-        ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) shadow-lg shadow-(--color-brand-blue)/25 hover:brightness-110'
+        ? 'bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) shadow-md shadow-(--color-brand-blue)/15 hover:brightness-110'
         : '',
       // A disabled customer pill reads as off: flat gray, no gradient or
       // shadow (fading the indigo alone still looks pressable).
@@ -77,6 +78,12 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // A quiet action that repeats down a list (the shop's Add): white fill,
+  // light colour ring, coloured text (app.config's `soft` button).
+  soft: {
+    type: Boolean,
+    default: false,
+  },
   // Shorthand for the app's standard "Cancel" button: a primary outline pill,
   // regardless of `color`/`outline` — paired with a filled confirm button
   // (see ConfirmDeleteModal), the filled one always reads as the action.
@@ -125,6 +132,7 @@ const buttonVariant = computed(() => {
   if (props.cancel) return 'outline'
   if (props.flat) return 'ghost'
   if (props.outline) return 'outline'
+  if (props.soft) return 'soft'
   return 'solid'
 })
 

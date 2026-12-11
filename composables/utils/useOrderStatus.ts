@@ -2,13 +2,15 @@
 // rules (the mock API in mocks/handlers.ts enforces exactly these). Labels:
 // global.status.order.*, colours below.
 //
+//   awaiting_payment (placed without a slip) ──► pending_review (slip sent)
 //   pending_review ──► confirmed ──► preparing ──► ready_for_pickup ──► completed
 //        │   ▲                              └──► out_for_delivery ──► completed
 //        ▼   │ (customer attaches a new slip)
 //   payment_rejected
-//   pending_review | payment_rejected | confirmed ──► cancelled
+//   awaiting_payment | pending_review | payment_rejected | confirmed ──► cancelled
 
 export const ORDER_STATUSES: OrderStatus[] = [
+  'awaiting_payment',
   'pending_review',
   'payment_rejected',
   'confirmed',
@@ -23,6 +25,8 @@ export const TERMINAL_ORDER_STATUSES: OrderStatus[] = ['completed', 'cancelled']
 
 // Moves Staff may make from each status (PATCH /orders/:id/status).
 const STAFF_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  // Paid some other way (staff saw the transfer): confirm without a slip.
+  awaiting_payment: ['confirmed', 'cancelled'],
   pending_review: ['confirmed', 'payment_rejected', 'cancelled'],
   payment_rejected: ['cancelled'],
   confirmed: ['preparing', 'cancelled'],
@@ -42,8 +46,14 @@ export const staffNextStatuses = (order: Pick<Order, 'status' | 'fulfillment'>):
 export const statusRequiresNote = (status: OrderStatus) => status === 'payment_rejected' || status === 'cancelled'
 
 // Customer actions on their own order.
-export const customerCanCancel = (status: OrderStatus) => status === 'pending_review' || status === 'payment_rejected'
-export const customerCanReuploadSlip = (status: OrderStatus) => status === 'payment_rejected'
+export const customerCanCancel = (status: OrderStatus) => ['awaiting_payment', 'pending_review', 'payment_rejected'].includes(status)
+// The customer still owes a slip: not paid yet, or the last one was rejected.
+export const customerCanSendSlip = (status: OrderStatus) => status === 'awaiting_payment' || status === 'payment_rejected'
+// What the next slip should show: the missing amount after a short
+// transfer, otherwise the whole order.
+export const orderAmountDue = (order: Pick<Order, 'amount_due' | 'total'>) => order.amount_due ?? order.total
+// A finished order can be bought again; an open one is still being dealt with.
+export const customerCanReorder = (status: OrderStatus) => TERMINAL_ORDER_STATUSES.includes(status)
 
 // Staff may fix an order's details (PUT /orders/:id) until it is finished.
 export const staffCanEditOrder = (status: OrderStatus) => !TERMINAL_ORDER_STATUSES.includes(status)
@@ -52,8 +62,10 @@ export const staffCanEditOrder = (status: OrderStatus) => !TERMINAL_ORDER_STATUS
 export const orderHasReceipt = (status: OrderStatus) =>
   ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(status)
 
-// The happy-path steps the tracker draws, in order.
-export const orderTrackerSteps = (fulfillment: FulfillmentMethod): OrderStatus[] => [
+// The happy-path steps the tracker draws, in order. An order placed without
+// a slip starts one step earlier, at paying.
+export const orderTrackerSteps = (fulfillment: FulfillmentMethod, startsUnpaid = false): OrderStatus[] => [
+  ...(startsUnpaid ? ['awaiting_payment' as const] : []),
   'pending_review',
   'confirmed',
   'preparing',
@@ -62,6 +74,8 @@ export const orderTrackerSteps = (fulfillment: FulfillmentMethod): OrderStatus[]
 ]
 
 const ORDER_STATUS_COLOR: Record<OrderStatus, BadgeColor> = {
+  // The customer's move: orange, apart from the staff's amber "checking".
+  awaiting_payment: 'secondary',
   pending_review: 'warning',
   payment_rejected: 'error',
   confirmed: 'info',

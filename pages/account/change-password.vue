@@ -1,10 +1,9 @@
 <template>
-  <div class="p-5">
-    <div class="mb-4">
-      <h2 class="text-xl font-medium">{{ t('global.auth.changePasswordTitle') }}</h2>
-    </div>
+  <div class="mx-auto max-w-xl">
+    <!-- Centred at the profile page's width; back goes to the profile. -->
+    <PageHeader :title="t('global.auth.changePasswordTitle')" @back="navigateTo('/account')" />
 
-    <UCard class="max-w-md" :ui="GLASS_PANEL_UI">
+    <UCard :ui="isStaff ? GLASS_PANEL_UI : CUSTOMER_CARD_UI">
       <Form class="flex flex-col gap-3" @submit="submit">
         <InputPassword
           v-model="state.currentPassword"
@@ -31,6 +30,7 @@
         <ButtonPrimary
           type="submit"
           class="mt-2"
+          :pill="!isStaff"
           :loading="loading"
           :label="t('global.auth.updatePassword')"
         />
@@ -41,9 +41,11 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { GLASS_PANEL_UI } from '~/constants/ui'
+import { CUSTOMER_CARD_UI, GLASS_PANEL_UI } from '~/constants/ui'
 
 const { t } = useI18n()
+// Customers get the customer app's soft card and pill button; staff keep the glass panel.
+const { isStaff } = storeToRefs(useUserStore())
 
 useHead({ title: t('global.auth.changePasswordTitle') })
 

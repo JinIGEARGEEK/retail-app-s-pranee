@@ -40,14 +40,16 @@ describe('mock API', () => {
     const all = data<Order[]>(await call('GET', '/orders', null, STAFF, { per_page: '200' }))
     const statuses: OrderStatus[] = ['pending_review', 'payment_rejected', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed', 'cancelled']
     for (const status of statuses.slice(0, 6)) expect(all.filter(o => o.status === status), status).toHaveLength(4)
+    // Three placed without a slip, still waiting for the transfer.
+    expect(all.filter(o => o.status === 'awaiting_payment')).toHaveLength(3)
     // 60 days of history: finished orders only.
     expect(all.filter(o => o.status === 'completed').length).toBeGreaterThan(40)
     expect(all.filter(o => o.status === 'cancelled').length).toBeGreaterThanOrEqual(4)
     const mine = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { per_page: '200' }))
-    expect(new Set(mine.map(o => o.status))).toEqual(new Set(statuses))
+    expect(new Set(mine.map(o => o.status))).toEqual(new Set([...statuses, 'awaiting_payment']))
     // Every history starts with the customer placing it, in time order, in the past.
     for (const o of all) {
-      expect(o.status_history[0]!.status).toBe('pending_review')
+      expect(o.status_history[0]!.status).toBe(o.status === 'awaiting_payment' ? 'awaiting_payment' : 'pending_review')
       expect(o.status_history.at(-1)!.status).toBe(o.status)
       const times = o.status_history.map(h => String(h.created_at))
       expect([...times].sort()).toEqual(times)
@@ -78,8 +80,16 @@ describe('mock API', () => {
     expect(order.slip?.url).toMatch(/^data:/)
   })
 
-  it('rejects an order without a slip, a delivery without an address, and out-of-stock items', async () => {
-    expect(fields(await call('POST', '/orders', orderForm({}, null))).slip).toEqual(['required'])
+  it('takes an order without a slip as waiting for payment, holding its stock', async () => {
+    const order = data<Order>(await call('POST', '/orders', orderForm({}, null)))
+    expect(order.status).toBe('awaiting_payment')
+    expect(order.slip).toBeNull()
+    const paid = data<Order>(await call('POST', `/orders/${order.id}/slip`, (() => { const f = new FormData(); f.append('slip', slipFile()); return f })()))
+    expect(paid.status).toBe('pending_review')
+    expect(paid.earlier_slips).toEqual([])
+  })
+
+  it('rejects a delivery without an address and out-of-stock items', async () => {
     expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery' }))).delivery_address).toEqual(['required'])
     // Product 6 is out of stock at branch 1 in the seed.
     expect(fields(await call('POST', '/orders', orderForm({ items: JSON.stringify([{ product_id: 6, quantity: 1 }]) }))).items).toEqual(['out_of_stock'])
@@ -101,9 +111,15 @@ describe('mock API', () => {
     expect((await move('completed')).status).toBe(409)
     expect(fields(await move('payment_rejected')).note).toEqual(['required'])
 
-    expect((await move('payment_rejected', 'Amount does not match')).status).toBe(200)
-    const reuploaded = await call('POST', `/orders/${order.id}/slip`, (() => { const f = new FormData(); f.append('slip', slipFile()); return f })())
-    expect(data<Order>(reuploaded).status).toBe('pending_review')
+    const reject = (amount_due: unknown) => call('PATCH', `/orders/${order.id}/status`, { status: 'payment_rejected', note: 'Short', amount_due }, STAFF)
+    expect(fields(await reject(order.total)).amount_due).toEqual(['not_less_than_total'])
+    expect(fields(await reject(-5)).amount_due).toEqual(['invalid'])
+    const rejected = await reject(40)
+    expect(rejected.status).toBe(200)
+    expect(data<Order>(rejected).amount_due).toBe(40)
+    const reuploaded = data<Order>(await call('POST', `/orders/${order.id}/slip`, (() => { const f = new FormData(); f.append('slip', slipFile()); return f })()))
+    expect(reuploaded.status).toBe('pending_review')
+    expect(reuploaded.earlier_slips).toHaveLength(1)
 
     for (const status of ['confirmed', 'preparing', 'ready_for_pickup', 'completed'] as OrderStatus[]) {
       expect((await move(status)).status).toBe(200)

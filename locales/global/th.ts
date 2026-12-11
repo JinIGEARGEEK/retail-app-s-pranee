@@ -101,6 +101,7 @@ export default {
     opensOn: 'ปิดอยู่ · เปิด{day} {time} น.',
   },
   apiFieldError: {
+    not_less_than_total: 'ต้องน้อยกว่ายอดคำสั่งซื้อ',
     above_price: 'ต้องไม่สูงกว่าราคาทั่วไป',
     too_short: 'ข้อมูลสั้นเกินไป',
     past_date: 'กรุณาเลือกวันที่ตั้งแต่วันนี้เป็นต้นไป',
@@ -151,6 +152,7 @@ export default {
   },
   status: {
     order: {
+      awaiting_payment: 'รอชำระเงิน',
       pending_review: 'รอตรวจสอบการชำระเงิน',
       payment_rejected: 'การชำระเงินไม่ผ่าน',
       confirmed: 'ยืนยันคำสั่งซื้อแล้ว',

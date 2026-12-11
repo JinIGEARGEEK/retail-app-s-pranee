@@ -45,6 +45,7 @@ const props = defineProps<{ order: Order }>()
 const { dateTimeFormat } = useFormatter()
 
 const STEP_ICONS: Partial<Record<OrderStatus, string>> = {
+  awaiting_payment: 'material-symbols:qr-code-2',
   pending_review: 'material-symbols:receipt-long-outline',
   confirmed: 'material-symbols:verified-outline',
   preparing: 'material-symbols:inventory-2-outline',
@@ -56,16 +57,19 @@ const STEP_ICONS: Partial<Record<OrderStatus, string>> = {
 type StepState = 'done' | 'current' | 'todo' | 'error'
 
 const steps = computed(() => {
-  const flow = orderTrackerSteps(props.order.fulfillment)
-  // The furthest happy-path step reached; a rejected payment sits on step 0.
+  // Placed without a slip: a "pay" step comes first.
+  const flow = orderTrackerSteps(props.order.fulfillment, props.order.status_history.some(e => e.status === 'awaiting_payment'))
+  // The furthest happy-path step reached; a rejected payment sits on the
+  // "checking payment" step.
+  const checkIndex = flow.indexOf('pending_review')
   const reachedIndex = props.order.status === 'payment_rejected'
-    ? 0
+    ? checkIndex
     : Math.max(0, ...props.order.status_history.map(e => flow.indexOf(e.status)))
   const lastAt = (status: OrderStatus) => [...props.order.status_history].reverse().find(e => e.status === status)?.created_at ?? null
 
   return flow.map((status, index): { status: OrderStatus, state: StepState, at: Date | null } => {
     let state: StepState = 'todo'
-    if (props.order.status === 'payment_rejected' && index === 0) state = 'error'
+    if (props.order.status === 'payment_rejected' && index === checkIndex) state = 'error'
     else if (index < reachedIndex || (index === reachedIndex && status === 'completed')) state = 'done'
     else if (index === reachedIndex) state = props.order.status === 'cancelled' ? 'done' : 'current'
     return { status, state, at: state === 'todo' ? null : lastAt(status) }

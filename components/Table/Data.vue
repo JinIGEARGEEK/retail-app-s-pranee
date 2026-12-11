@@ -2,7 +2,10 @@
   <div>
     <div
       tabindex="-1"
-      class="overflow-clip rounded-lg border border-(--color-light-gray-2) bg-white outline-none"
+      class="outline-none"
+      :class="prop.soft
+        ? 'rounded-3xl md:overflow-clip md:bg-white/90 md:shadow-soft md:ring-1 md:ring-white md:backdrop-blur'
+        : 'overflow-clip rounded-lg border border-(--color-light-gray-2) bg-white'"
       @keydown="onTableKeydown"
     >
     <!-- Optional strip inside the card, above the rows (e.g. status tabs), so
@@ -11,7 +14,9 @@
       <slot name="toolbar" />
     </div>
     <!-- Mobile View -->
-    <div class="p-3 md:hidden">
+    <!-- `soft` (customer app): on phones no outer card; each row is its own
+    floating card on the page's warm canvas. -->
+    <div class="md:hidden" :class="prop.soft ? '' : 'p-3'">
       <div v-if="!prop.loading">
         <div v-if="isShowSelect">
           <div class="pb-2">
@@ -31,8 +36,13 @@
         <div
           v-for="(row, rowIndex) in paginatedRows"
           :key="`row-${rowIndex}`"
-          class="flex items-start gap-2 border-b last:border-none border-(--color-light-gray-2) first:pt-0 py-2.5 last:pb-0"
-          :class="{ 'cursor-pointer': rowClickable }"
+          class="flex items-start gap-2"
+          :class="[
+            prop.soft
+              ? 'mb-2.5 rounded-3xl bg-white/90 p-4 shadow-soft ring-1 ring-white backdrop-blur last:mb-0'
+              : 'border-b last:border-none border-(--color-light-gray-2) first:pt-0 py-2.5 last:pb-0',
+            { 'cursor-pointer': rowClickable },
+          ]"
           @click="onRowClick($event, row)"
         >
           <UCheckbox
@@ -43,7 +53,7 @@
             @update:model-value="toggleRowSelection(row)"
           />
           <!-- `#mobile-row` replaces the label/value card with the page's own
-          layout (e.g. the customer's order cards); the row keeps its tap. -->
+          layout (e.g. order cards); the row keeps its tap and its ⋮ menu. -->
           <slot name="mobile-row" :row="row">
           <dl class="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-1.5">
             <div
@@ -65,6 +75,7 @@
               </dd>
             </div>
           </dl>
+          </slot>
           <!-- The row's actions: one ⋮ button, the menu names them. -->
           <UDropdownMenu
             v-if="actionColumn && rowMenu(actionColumn, row).length"
@@ -81,9 +92,8 @@
               :data-cy="`row-actions-${row.id}-mobile`"
             />
           </UDropdownMenu>
-          </slot>
         </div>
-        <div v-if="paginatedRows.length === 0">
+        <div v-if="paginatedRows.length === 0" :class="{ 'rounded-3xl bg-white/90 p-3 shadow-soft ring-1 ring-white': prop.soft }">
           <slot name="empty">
             <!-- Both layouts are always in the DOM (CSS toggles which shows),
             so the mobile copy gets suffixed data-cy hooks — like
@@ -98,7 +108,7 @@
         </div>
       </div>
       <div v-else class="flex flex-col gap-2">
-        <USkeleton v-for="i in SKELETON_ROWS" :key="`mobile-skeleton-${i}`" class="h-14 w-full rounded-lg" />
+        <USkeleton v-for="i in SKELETON_ROWS" :key="`mobile-skeleton-${i}`" class="w-full" :class="prop.soft ? 'h-24 rounded-3xl bg-white/70' : 'h-14 rounded-lg'" />
       </div>
     </div>
 
@@ -273,6 +283,12 @@ const prop = defineProps({
     default: () => [],
   },
   loading: {
+    type: Boolean,
+    default: false,
+  },
+  // Customer app look: a rounder borderless card with a soft shadow, and
+  // on phones one floating card per row instead of a divided list.
+  soft: {
     type: Boolean,
     default: false,
   },

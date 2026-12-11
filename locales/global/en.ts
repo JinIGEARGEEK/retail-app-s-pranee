@@ -105,6 +105,7 @@ const lang = {
     opensOn: 'Closed · opens {day} {time}',
   },
   apiFieldError: {
+    not_less_than_total: 'Must be less than the order total',
     above_price: 'Must not be higher than the general price',
     too_short: 'This is too short.',
     past_date: 'Pick today or a later date.',
@@ -155,6 +156,7 @@ const lang = {
   },
   status: {
     order: {
+      awaiting_payment: 'Waiting for payment',
       pending_review: 'Checking payment',
       payment_rejected: 'Payment not accepted',
       confirmed: 'Confirmed',

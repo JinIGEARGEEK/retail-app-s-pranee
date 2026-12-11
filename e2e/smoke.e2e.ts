@@ -101,14 +101,48 @@ test('the branch bar switches branch and asks before emptying the cart', async (
   await expect(page.getByTestId('header-cart')).toHaveAccessibleName(/0/)
 })
 
-test('checkout requires a slip', async ({ page }) => {
+test('order now, pay later; a short slip asks for just the missing amount', async ({ page }) => {
   await login(page, CUSTOMER_EMAIL)
   await page.getByTestId('branch-select-1').click()
   await page.getByTestId('product-add-1').click()
   await page.getByTestId('cart-checkout').click()
+  await expect(page.getByTestId('checkout-pay-later')).toBeVisible()
   await page.getByTestId('checkout-submit').click()
-  await expect(page.getByTestId('slip-error')).toHaveText('Please attach the transfer slip')
-  await expect(page).toHaveURL(/\/checkout/)
+  await expect(page.getByTestId('order-placed')).toContainText('Order placed: waiting for payment')
+  await page.getByTestId('order-placed-track').click()
+  await expect(page.getByTestId('order-status-awaiting_payment')).toBeVisible()
+  await expect(page.getByTestId('order-reorder')).toHaveCount(0)
+  await page.getByTestId('reupload-panel').getByTestId('slip-input').setInputFiles(SLIP_PNG)
+  await page.getByTestId('reupload-submit').click()
+  await expect(page.getByTestId('order-status-pending_review')).toBeVisible()
+  const orderUrl = page.url()
+
+  // Staff see the slip beside the amount and reject it as 40 baht short.
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto(orderUrl)
+  await expect(page.getByTestId('staff-slip-check').getByTestId('slip-thumbnail')).toBeVisible()
+  await expect(page.getByTestId('staff-slip-expected')).toHaveText('฿145.00')
+  await page.getByTestId('staff-status-payment_rejected').click()
+  await page.getByLabel('Reason (shown to the customer)').fill('40 baht short')
+  await page.locator('input[data-cy="staff-status-amount-due"]').fill('40')
+  await page.getByTestId('staff-status-save').click()
+  await expect(page.getByTestId('order-status-payment_rejected')).toBeVisible()
+
+  // The customer tops up just that; staff then check 40 against the new slip.
+  await logout(page)
+  await login(page, CUSTOMER_EMAIL)
+  await page.goto(orderUrl)
+  await expect(page.getByTestId('reupload-panel')).toContainText('Transfer ฿40.00 more')
+  await page.getByTestId('reupload-panel').getByTestId('slip-input').setInputFiles(SLIP_PNG)
+  await page.getByTestId('reupload-submit').click()
+  await expect(page.getByTestId('order-status-pending_review')).toBeVisible()
+
+  await logout(page)
+  await login(page, STAFF_EMAIL)
+  await page.goto(orderUrl)
+  await expect(page.getByTestId('staff-slip-expected')).toHaveText('฿40.00')
+  await expect(page.getByTestId('slip-thumbnail-earlier')).toHaveCount(1)
 })
 
 test('a new customer can register', async ({ page }) => {
@@ -303,7 +337,7 @@ test('staff keep team notes, ship by carrier; the customer sees tracking but not
   await expect(page.getByText('back gate')).toHaveCount(0)
 })
 
-test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt; the customer can order again', async ({ page }) => {
+test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt; the customer can order again once it is done', async ({ page }) => {
   const input = (cy: string) => page.locator(`input[data-cy="${cy}"]`)
   await login(page, CUSTOMER_EMAIL)
   await page.getByTestId('branch-select-1').click()
@@ -329,6 +363,8 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await expect(page.getByTestId('order-delivery-fee')).toContainText('฿150.00')
   await expect(page.getByTestId('order-tax-invoice')).toContainText('ACME Construction')
   await expect(page.getByTestId('order-receipt')).toHaveCount(0)
+  // Order again waits until the order is finished.
+  await expect(page.getByTestId('order-reorder')).toHaveCount(0)
   const orderUrl = page.url()
   const orderNumber = (await page.getByRole('heading', { level: 2 }).textContent())!.trim()
 
@@ -338,6 +374,12 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByRole('link', { name: orderNumber }).first().click()
   await page.getByTestId('staff-status-confirmed').click()
   await expect(page.getByTestId('order-status-confirmed')).toBeVisible()
+  // Deliver it, so the customer can order it again.
+  await page.getByTestId('staff-status-preparing').click()
+  await page.getByTestId('staff-status-out_for_delivery').click()
+  await page.getByTestId('dispatch-save').click()
+  await page.getByTestId('staff-status-completed').click()
+  await expect(page.getByTestId('order-status-completed')).toBeVisible()
 
   await logout(page)
   await login(page, CUSTOMER_EMAIL)
