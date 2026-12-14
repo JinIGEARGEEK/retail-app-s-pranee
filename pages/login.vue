@@ -28,6 +28,15 @@
         {{ loading ? t('global.loading') : t('global.auth.signIn') }}
       </button>
 
+      <template v-if="lineEnabled">
+        <div class="flex items-center gap-3 text-xs text-white/70">
+          <span class="h-px flex-1 bg-white/25" />
+          {{ t('global.auth.line.or') }}
+          <span class="h-px flex-1 bg-white/25" />
+        </div>
+        <AuthLineButton :label="t('global.auth.line.continue')" :redirect="redirectTarget" />
+      </template>
+
       <p class="text-center text-xs text-white/80">
         {{ t('global.auth.noAccount') }}
         <NuxtLink to="/register" class="font-medium text-white underline" data-cy="login-register-link">{{ t('global.auth.register') }}</NuxtLink>
@@ -67,16 +76,14 @@ const { setAccessToken } = useAuth()
 const { success, error } = useNotify()
 const userStore = useUserStore()
 const isDemo = useRuntimeConfig().public.MOCK_API
+const { enabled: lineEnabled } = useLineLogin()
 const { post } = useMutateApi<AuthResponse, { email: string, password: string }>('/auth/login')
 
 // Session-expiry redirects (plugins/axios.ts) and the auth guard land here
 // with `?redirect=` so the user goes back to what they were doing. Only a
 // same-origin relative path is accepted (no open redirect).
 const route = useRoute()
-const redirectTarget = computed(() => {
-  const target = route.query.redirect
-  return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') ? target : '/'
-})
+const redirectTarget = computed(() => safeRedirect(route.query.redirect))
 
 const state = reactive({
   email: '',

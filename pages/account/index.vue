@@ -32,6 +32,8 @@
       </dl>
     </UCard>
 
+    <AccountLineCard v-if="!userStore.isStaff" />
+
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
       <ul class="divide-y divide-(--color-light-gray-2)">
         <li v-if="!userStore.isStaff">
@@ -65,7 +67,10 @@
         <li>
           <NuxtLink to="/account/change-password" class="account-row" data-cy="account-change-password">
             <UIcon name="material-symbols:lock-reset" class="size-5 text-(--color-primary)" />
-            <span class="flex-1">{{ t('account.changePassword') }}</span>
+            <span class="flex-1">
+              {{ userStore.has_password ? t('account.changePassword') : t('account.setPassword') }}
+              <span v-if="!userStore.has_password" class="block text-xs text-(--color-gray)">{{ t('account.setPasswordHint') }}</span>
+            </span>
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
           </NuxtLink>
         </li>

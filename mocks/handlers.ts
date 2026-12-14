@@ -2,6 +2,7 @@
 // biz_spec/api-system-spec.md: ApiResponse envelope, `{ error: { code,
 // message, fields } }` errors, 401/403/404/422 where a real backend would.
 import { db, save } from './db'
+import { demoLineProfileForCode } from './lineDemo'
 import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
@@ -58,9 +59,27 @@ const fail = (status: number, code: string, message: string, fields?: Record<str
 const validation = (fields: Record<string, string[]>) => fail(422, 'VALIDATION_ERROR', 'Some fields are not valid', fields)
 
 const toUser = (u: MockUser): User => {
-  const { password: _password, ...rest } = u
-  return { ...rest, latest_login: null, created_at: new Date(u.created_at), updated_at: null }
+  const { password, line_user_id: _lineUserId, line, ...rest } = u
+  return { ...rest, line: line ?? null, has_password: !!password, latest_login: null, created_at: new Date(u.created_at), updated_at: null }
 }
+
+// LINE Login (demo): the code comes from the simulated consent page. A real
+// backend exchanges it with LINE for the user's id and profile instead.
+// The signup token carries the profile, standing in for a signed JWT.
+const LINE_TOKEN_PREFIX = 'mock-line-signup:'
+const lineTokenFor = (profile: { line_user_id: string, display_name: string, picture_url: string | null, email: string | null }) =>
+  LINE_TOKEN_PREFIX + btoa(encodeURIComponent(JSON.stringify(profile)))
+const profileFromLineToken = (token: string) => {
+  if (!token.startsWith(LINE_TOKEN_PREFIX)) return undefined
+  try {
+    return JSON.parse(decodeURIComponent(atob(token.slice(LINE_TOKEN_PREFIX.length)))) as { line_user_id: string, display_name: string, picture_url: string | null }
+  } catch {
+    return undefined
+  }
+}
+const lineAccountOf = (p: { display_name: string, picture_url: string | null }): LineAccount =>
+  ({ display_name: p.display_name, picture_url: p.picture_url, linked_at: new Date().toISOString() })
+const userByLineId = (lineUserId: string) => db().users.find(u => u.line_user_id === lineUserId)
 
 const currentUser = (req: MockRequest): MockUser | undefined => {
   const id = Number(req.token?.replace(/^mock-token-/, ''))
@@ -1104,7 +1123,7 @@ const routes: [string, RegExp, Handler][] = [
   })],
   ['POST', /^\/auth\/login$/, (req) => {
     const email = field(req.body, 'email').trim().toLowerCase()
-    const user = db().users.find(u => u.email.toLowerCase() === email && u.password === field(req.body, 'password'))
+    const user = db().users.find(u => u.email.toLowerCase() === email && !!u.password && u.password === field(req.body, 'password'))
     if (!user) return fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password')
     if (!user.is_active) return fail(403, 'ACCOUNT_DISABLED', 'This account has been turned off')
     return ok({ access_token: `mock-token-${user.id}`, user: toUser(user) })
@@ -1125,10 +1144,64 @@ const routes: [string, RegExp, Handler][] = [
     save()
     return ok({ access_token: `mock-token-${user.id}`, user: toUser(user) }, 201)
   }],
+  ['POST', /^\/auth\/line$/, (req) => {
+    const profile = demoLineProfileForCode(field(req.body, 'code'))
+    if (!profile) return fail(401, 'LINE_AUTH_FAILED', 'LINE sign-in failed')
+    const user = userByLineId(profile.line_user_id)
+    if (user) {
+      if (!user.is_active) return fail(403, 'ACCOUNT_DISABLED', 'This account has been turned off')
+      return ok({ status: 'signed_in', access_token: `mock-token-${user.id}`, user: toUser(user) })
+    }
+    const { key: _key, ...rest } = profile
+    return ok({
+      status: 'needs_registration',
+      line_token: lineTokenFor(rest),
+      profile: { display_name: profile.display_name, picture_url: profile.picture_url, email: profile.email },
+    })
+  }],
+  ['POST', /^\/auth\/line\/register$/, (req) => {
+    const profile = profileFromLineToken(field(req.body, 'line_token'))
+    if (!profile) return fail(401, 'LINE_TOKEN_EXPIRED', 'Sign in with LINE again')
+    const values = Object.fromEntries(['first_name', 'last_name', 'tel', 'email'].map(k => [k, field(req.body, k).trim()]))
+    const errors: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(values)) if (!v) errors[k] = ['required']
+    if (values.email && db().users.some(u => u.email.toLowerCase() === values.email!.toLowerCase())) errors.email = ['duplicate']
+    if (Object.keys(errors).length) return validation(errors)
+    // Registered meanwhile (another tab): just sign that account in.
+    const existing = userByLineId(profile.line_user_id)
+    if (existing) return ok({ access_token: `mock-token-${existing.id}`, user: toUser(existing) })
+    const user: MockUser = {
+      id: Math.max(...db().users.map(u => u.id)) + 1,
+      first_name: values.first_name!, last_name: values.last_name!, tel: values.tel!.replace(/\D/g, ''), email: values.email!, password: '',
+      role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: new Date().toISOString(),
+      line_user_id: profile.line_user_id, line: lineAccountOf(profile),
+    }
+    db().users.push(user)
+    save()
+    return ok({ access_token: `mock-token-${user.id}`, user: toUser(user) }, 201)
+  }],
+  ['POST', /^\/auth\/line\/link$/, authed((req, _m, user) => {
+    const profile = demoLineProfileForCode(field(req.body, 'code'))
+    if (!profile) return fail(401, 'LINE_AUTH_FAILED', 'LINE sign-in failed')
+    const owner = userByLineId(profile.line_user_id)
+    if (owner && owner.id !== user.id) return fail(409, 'LINE_ALREADY_LINKED', 'This LINE account is linked to another account')
+    user.line_user_id = profile.line_user_id
+    user.line = lineAccountOf(profile)
+    save()
+    return ok(toUser(user))
+  })],
+  ['DELETE', /^\/auth\/line\/link$/, authed((_req, _m, user) => {
+    if (!user.password) return fail(409, 'PASSWORD_REQUIRED', 'Set a password before unlinking LINE')
+    user.line_user_id = null
+    user.line = null
+    save()
+    return ok(toUser(user))
+  })],
   ['GET', /^\/auth\/me$/, authed((_req, _m, user) => ok(toUser(user)))],
   ['POST', /^\/auth\/logout$/, () => ({ status: 204, body: '' })],
   ['POST', /^\/auth\/change-password$/, authed((req, _m, user) => {
-    if (field(req.body, 'current_password') !== user.password) return fail(422, 'VALIDATION_ERROR', 'Current password is incorrect', { current_password: ['invalid'] })
+    // A LINE-only account has no password yet: this sets the first one.
+    if (user.password && field(req.body, 'current_password') !== user.password) return fail(422, 'VALIDATION_ERROR', 'Current password is incorrect', { current_password: ['invalid'] })
     const next = field(req.body, 'new_password')
     if (next.length < 8) return validation({ new_password: ['too_short'] })
     user.password = next

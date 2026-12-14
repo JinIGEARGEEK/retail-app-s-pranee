@@ -5,11 +5,20 @@ const PUBLIC_URL = [
   '/register',
 ]
 
+// LINE Login's return trip: signs in (signed out) or links (signed in), so
+// it is open either way. The demo consent page likewise.
+const LINE_URL = [
+  '/auth/line/callback',
+  '/auth/line/demo',
+]
+
 const CHANGE_PASSWORD_URL = '/change-password'
 
 export default defineNuxtRouteMiddleware((to) => {
   const { isAuthenticated } = useAuth()
   const userStore = useUserStore()
+
+  if (LINE_URL.includes(to.path)) return
 
   const authenticated = isAuthenticated()
   const isPublicPage = PUBLIC_URL.includes(to.path)

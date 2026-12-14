@@ -7,5 +7,16 @@ export default {
   noBranch: 'ยังไม่ได้เลือก',
   myOrders: 'คำสั่งซื้อของฉัน',
   changePassword: 'เปลี่ยนรหัสผ่าน',
+  setPassword: 'ตั้งรหัสผ่าน',
+  setPasswordHint: 'ตั้งรหัสผ่านไว้เพื่อเข้าสู่ระบบด้วยอีเมลได้ด้วย',
+  line: {
+    title: 'LINE',
+    linked: 'เชื่อมกับ {name} แล้ว',
+    notLinked: 'เชื่อม LINE เพื่อเข้าสู่ระบบได้เร็วขึ้นและรับแจ้งสถานะคำสั่งซื้อทาง LINE',
+    link: 'เชื่อม LINE',
+    unlink: 'เลิกเชื่อม',
+    unlinkTitle: 'เลิกเชื่อมบัญชี LINE?',
+    unlinkDescription: 'คุณจะเข้าสู่ระบบด้วย LINE ไม่ได้ และจะไม่ได้รับแจ้งสถานะคำสั่งซื้อทาง LINE',
+  },
   logout: 'ออกจากระบบ',
 }

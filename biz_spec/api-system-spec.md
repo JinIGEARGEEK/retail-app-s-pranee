@@ -3,7 +3,7 @@
 The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`) implements exactly this contract, so it doubles as an executable reference.
 
 ## Conventions
-- Base `${API_URL}/api/v1`; `Authorization: Bearer <token>` on every call except login/register.
+- Base `${API_URL}/api/v1`; `Authorization: Bearer <token>` on every call except login/register and `/auth/line`, `/auth/line/register`.
 - Success: `ApiResponse<T>` = `{ data, page, per_page, total, total_page, next, prev }`. Lists accept `page`, `per_page` (≤ 200).
 - Errors: `{ error: { code, message, fields? } }`. 401 = not signed in, 403 = wrong role, 404 = not found **or not yours**, 409 = invalid state change, 422 = validation (`fields: { name: [code] }`, codes: `required`, `invalid`, `duplicate`, `not_found`, `not_an_option`, `too_short`, `past_date`, `out_of_stock`, `invalid_file`).
 - Dates: ISO 8601 timestamps; `preferred_date` is date-only `YYYY-MM-DD`. Money: baht, 2 decimals, VAT-inclusive.
@@ -19,7 +19,13 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 
 A disabled account's existing tokens stop working (401) as soon as it is disabled.
 | POST | `/auth/logout` | → 204 |
-| POST | `/auth/change-password` | `{ current_password, new_password, confirm_password }` → `User & { access_token }`; clears `must_change_password` |
+| POST | `/auth/change-password` | `{ current_password, new_password, confirm_password }` → `User & { access_token }`; clears `must_change_password`. When `user.has_password` is false (LINE-only account) `current_password` is ignored: this sets the first password |
+| POST | `/auth/line` | `{ code, redirect_uri }` (LINE Login authorization code) → `LineAuthResponse`: `{ status: 'signed_in', access_token, user }` when that LINE account is linked, else `{ status: 'needs_registration', line_token, profile: { display_name, picture_url, email } }` (`line_token` valid 30 min); 401 `LINE_AUTH_FAILED` (bad or used code); 403 `ACCOUNT_DISABLED` |
+| POST | `/auth/line/register` | `LineRegisterPayload { line_token, first_name, last_name, tel, email }` → 201 `AuthResponse` (role Customer, `has_password: false`, LINE linked); 401 `LINE_TOKEN_EXPIRED`; 422 `email: duplicate` (that person signs in with email and links LINE from their profile) |
+| POST | `/auth/line/link` | Signed in. `{ code, redirect_uri }` → `User` with `line` set; 409 `LINE_ALREADY_LINKED` when that LINE account belongs to another account; 401 `LINE_AUTH_FAILED` |
+| DELETE | `/auth/line/link` | Signed in → `User` with `line: null`; 409 `PASSWORD_REQUIRED` when `has_password` is false (they could no longer sign in) |
+
+`User.line` = `{ display_name, picture_url, linked_at } | null`. The backend keeps the LINE user id (never sent to the client) and uses it for LINE OA messages. LINE Login uses the channel in `LINE_CHANNEL_ID` with scope `profile openid email` and `bot_prompt=aggressive` (offers to add the shop's LINE OA as a friend); the redirect URI is `<app origin>/auth/line/callback`.
 
 ## Staff accounts (Admin only)
 | Method | Path | Notes |

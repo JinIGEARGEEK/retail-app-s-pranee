@@ -159,6 +159,30 @@ test('a new customer can register', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
 })
 
+test('a new customer signs up with LINE, then signs back in with LINE', async ({ page }) => {
+  await page.goto('/register')
+  await page.getByTestId('register-line').click()
+  // Demo mode: the simulated consent page stands in for LINE.
+  await page.getByTestId('line-demo-manee').click()
+  await page.getByTestId('line-demo-allow').click()
+  await expect(page.getByTestId('register-line-profile')).toBeVisible()
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('manee@example.com')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
+  await page.getByLabel('First name').fill('Manee')
+  await page.getByLabel('Last name').fill('Meena')
+  await page.getByLabel('Phone number').fill('0891112222')
+  await page.getByTestId('register-submit').click()
+  await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
+
+  await page.goto('/account')
+  await expect(page.getByTestId('account-line-status')).toContainText('Manee')
+  await page.getByTestId('account-logout').click()
+  await page.getByTestId('line-login').click()
+  await page.getByTestId('line-demo-manee').click()
+  await page.getByTestId('line-demo-allow').click()
+  await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
+})
+
 test('staff adds an item with stock, and the customer can buy only what is in stock', async ({ page }) => {
   const input = (cy: string) => page.locator(`input[data-cy="${cy}"]`)
   const visible = (cy: string) => page.getByTestId(cy).filter({ visible: true })

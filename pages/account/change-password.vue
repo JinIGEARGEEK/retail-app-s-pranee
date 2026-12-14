@@ -1,11 +1,13 @@
 <template>
   <div class="mx-auto max-w-xl">
     <!-- Centred at the profile page's width; back goes to the profile. -->
-    <PageHeader :title="t('global.auth.changePasswordTitle')" @back="navigateTo('/account')" />
+    <PageHeader :title="pageTitle" @back="navigateTo('/account')" />
 
     <UCard :ui="isStaff ? GLASS_PANEL_UI : CUSTOMER_CARD_UI">
       <Form class="flex flex-col gap-3" @submit="submit">
+        <!-- A LINE-only account sets its first password: nothing to confirm. -->
         <InputPassword
+          v-if="hasPassword"
           v-model="state.currentPassword"
           :label="t('global.auth.currentPasswordLabel')"
           :placeholder="t('global.auth.currentPasswordPlaceholder')"
@@ -45,9 +47,11 @@ import { CUSTOMER_CARD_UI, GLASS_PANEL_UI } from '~/constants/ui'
 
 const { t } = useI18n()
 // Customers get the customer app's soft card and pill button; staff keep the glass panel.
-const { isStaff } = storeToRefs(useUserStore())
+const { isStaff, has_password: hasPassword } = storeToRefs(useUserStore())
 
-useHead({ title: t('global.auth.changePasswordTitle') })
+// Fixed on arrival: setting the first password flips has_password mid-page.
+const pageTitle = hasPassword.value ? t('global.auth.changePasswordTitle') : t('account.setPassword')
+useHead({ title: pageTitle })
 
 const { state, loading, submit } = useChangePasswordForm(() => {
   state.currentPassword = ''

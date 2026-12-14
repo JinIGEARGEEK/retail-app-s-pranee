@@ -7,5 +7,16 @@ export default {
   noBranch: 'Not chosen yet',
   myOrders: 'My orders',
   changePassword: 'Change password',
+  setPassword: 'Set password',
+  setPasswordHint: 'Set a password to sign in with email too',
+  line: {
+    title: 'LINE',
+    linked: 'Linked to {name}',
+    notLinked: 'Link LINE to sign in faster and get order updates on LINE',
+    link: 'Link LINE',
+    unlink: 'Unlink',
+    unlinkTitle: 'Unlink your LINE account?',
+    unlinkDescription: 'You will no longer sign in with LINE or get order updates on LINE',
+  },
   logout: 'Log out',
 }

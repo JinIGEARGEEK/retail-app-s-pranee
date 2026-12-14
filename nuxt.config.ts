@@ -14,6 +14,9 @@ export default defineNuxtConfig({
       // typed config object entirely, so Sentry.init() previously always
       // ran with `dsn: undefined` (silently disabling error reporting) no
       // matter what the deploy environment actually set.
+      // LINE Login channel id (LINE Developers console). Without it, and
+      // outside demo mode, the LINE buttons are hidden.
+      LINE_CHANNEL_ID: process.env.LINE_CHANNEL_ID || '',
       SENTRY_DSN: process.env.SENTRY_DSN || '',
       APP_ENV: process.env.APP_ENV || 'development',
     },

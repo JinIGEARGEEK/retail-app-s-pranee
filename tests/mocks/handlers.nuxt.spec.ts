@@ -71,6 +71,68 @@ describe('mock API', () => {
     expect(fields(dup).email).toEqual(['duplicate'])
   })
 
+  describe('LINE Login', () => {
+    const lineAuth = (code: string) => call('POST', '/auth/line', { code, redirect_uri: 'http://localhost/auth/line/callback' }, null)
+    const details = { first_name: 'Manee', last_name: 'Meena', tel: '0891112222', email: 'manee@example.com' }
+
+    it('rejects a code LINE did not issue', async () => {
+      const result = await lineAuth('not-a-code')
+      expect(result.status).toBe(401)
+      expect((result.body as { error: { code: string } }).error.code).toBe('LINE_AUTH_FAILED')
+    })
+
+    it('asks a new LINE user to register, then signs them in with LINE next time', async () => {
+      const first = data<LineAuthResponse>(await lineAuth('demo:manee'))
+      expect(first.status).toBe('needs_registration')
+      if (first.status !== 'needs_registration') return
+      expect(first.profile).toMatchObject({ display_name: 'Manee 🌼', email: 'manee@example.com' })
+
+      const created = await call('POST', '/auth/line/register', { ...details, line_token: first.line_token }, null)
+      expect(created.status).toBe(201)
+      const user = data<AuthResponse>(created).user
+      expect(user).toMatchObject({ role: 'Customer', has_password: false, line: { display_name: 'Manee 🌼' } })
+      // The LINE user id stays on the server.
+      expect(JSON.stringify(user)).not.toContain('U-demo-manee')
+
+      const again = data<LineAuthResponse>(await lineAuth('demo:manee'))
+      expect(again).toMatchObject({ status: 'signed_in', user: { id: user.id } })
+      // No password, so no email sign-in (not even an empty one).
+      expect((await call('POST', '/auth/login', { email: details.email, password: '' }, null)).status).toBe(401)
+    })
+
+    it('refuses LINE signup with a bad token or an email that has an account', async () => {
+      expect((await call('POST', '/auth/line/register', { ...details, line_token: 'forged' }, null)).status).toBe(401)
+      const first = data<LineAuthResponse>(await lineAuth('demo:chai'))
+      if (first.status !== 'needs_registration') throw new Error('expected needs_registration')
+      const dup = await call('POST', '/auth/line/register', { ...details, email: 'customer@spranee.demo', line_token: first.line_token }, null)
+      expect(dup.status).toBe(422)
+      expect(fields(dup).email).toEqual(['duplicate'])
+    })
+
+    it('links and unlinks LINE on an existing account, one account per LINE user', async () => {
+      const link = (token: string) => call('POST', '/auth/line/link', { code: 'demo:chai', redirect_uri: 'x' }, token)
+      const linked = data<User>(await link(CUSTOMER))
+      expect(linked.line?.display_name).toBe('ช่างชัย รับเหมา')
+      expect(data<LineAuthResponse>(await lineAuth('demo:chai'))).toMatchObject({ status: 'signed_in', user: { id: 1 } })
+      expect((await link(STAFF)).status).toBe(409)
+
+      expect(data<User>(await call('DELETE', '/auth/line/link')).line).toBeNull()
+      expect(data<LineAuthResponse>(await lineAuth('demo:chai')).status).toBe('needs_registration')
+    })
+
+    it('keeps a LINE-only account linked until it sets a password', async () => {
+      const first = data<LineAuthResponse>(await lineAuth('demo:manee'))
+      if (first.status !== 'needs_registration') throw new Error('expected needs_registration')
+      const token = data<AuthResponse>(await call('POST', '/auth/line/register', { ...details, line_token: first.line_token }, null)).access_token
+      expect((await call('DELETE', '/auth/line/link', null, token)).status).toBe(409)
+
+      const set = await call('POST', '/auth/change-password', { current_password: '', new_password: 'newpass123', confirm_password: 'newpass123' }, token)
+      expect(data<User>(set).has_password).toBe(true)
+      expect((await call('DELETE', '/auth/line/link', null, token)).status).toBe(200)
+      expect((await call('POST', '/auth/login', { email: details.email, password: 'newpass123' }, null)).status).toBe(200)
+    })
+  })
+
   it('prices an order from the catalog, not the client, and starts it under review', async () => {
     const result = await call('POST', '/orders', orderForm())
     expect(result.status).toBe(201)

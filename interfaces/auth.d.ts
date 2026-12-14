@@ -20,6 +20,11 @@ interface User {
   is_active: boolean
   must_change_password: boolean
   price_tier: PriceTier
+  // The LINE account linked for LINE Login and LINE OA messages (null = none).
+  line: LineAccount | null
+  // False for an account made with LINE only: it signs in with LINE until it
+  // sets a password (change-password then needs no current password).
+  has_password: boolean
   latest_login: Date | null
   created_at: Date | null
   updated_at: Date | null
@@ -28,6 +33,35 @@ interface User {
 interface AuthResponse {
   access_token: string
   user: User
+}
+
+interface LineAccount {
+  display_name: string
+  picture_url: string | null
+  linked_at: string
+}
+
+// What LINE told us about someone signing in with it for the first time.
+interface LineProfile {
+  display_name: string
+  picture_url: string | null
+  // Only when the user allowed the email scope.
+  email: string | null
+}
+
+// POST /auth/line: a linked LINE account signs straight in; an unknown one
+// gets a short-lived `line_token` to finish registering with.
+type LineAuthResponse =
+  | ({ status: 'signed_in' } & AuthResponse)
+  | { status: 'needs_registration', line_token: string, profile: LineProfile }
+
+// POST /auth/line/register: the account details; the password is LINE.
+interface LineRegisterPayload {
+  line_token: string
+  first_name: string
+  last_name: string
+  tel: string
+  email: string
 }
 
 interface RegisterPayload {
