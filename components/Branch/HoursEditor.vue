@@ -68,13 +68,13 @@
               class="flex w-fit items-center gap-1.5 rounded-lg bg-(--color-warning-bg) py-1 pr-1 pl-2.5 ring ring-(--color-brand-yellow)/50"
               :data-cy="`hours-break-${d.day}-${bi}`"
             >
-              <UIcon name="material-symbols:pause-circle-outline" class="size-4 text-(--color-dark-gray)" aria-hidden="true" />
-              <span class="w-12 text-xs">{{ t('branches.manage.form.hours.break') }} {{ d.breaks.length > 1 ? bi + 1 : '' }}</span>
+              <UIcon name="material-symbols:pause-circle-outline" class="hidden size-4 text-(--color-dark-gray) sm:block" aria-hidden="true" />
+              <span class="w-10 shrink-0 text-xs sm:w-12">{{ t('branches.manage.form.hours.break') }} {{ d.breaks.length > 1 ? bi + 1 : '' }}</span>
               <UInput
                 :model-value="br.start"
                 type="time"
                 size="sm"
-                class="w-26"
+                class="w-24 sm:w-26"
                 :aria-label="`${dayLong(d.day)}: ${t('branches.manage.form.hours.breakStart')} ${bi + 1}`"
                 :color="isBreakError(index) ? 'error' : undefined"
                 :highlight="isBreakError(index)"
@@ -86,7 +86,7 @@
                 :model-value="br.end"
                 type="time"
                 size="sm"
-                class="w-26"
+                class="w-24 sm:w-26"
                 :aria-label="`${dayLong(d.day)}: ${t('branches.manage.form.hours.breakEnd')} ${bi + 1}`"
                 :color="isBreakError(index) ? 'error' : undefined"
                 :highlight="isBreakError(index)"

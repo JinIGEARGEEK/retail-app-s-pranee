@@ -227,7 +227,7 @@
         </UCard>
       </div>
 
-      <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--layout-header-height)+5rem)] lg:self-start">
+      <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--sticky-top)+4.75rem)] lg:self-start">
         <!-- Photo -->
         <UCard>
           <template #header>

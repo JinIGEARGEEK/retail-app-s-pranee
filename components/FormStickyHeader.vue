@@ -3,7 +3,7 @@
   back, title, and (desktop) Cancel/Save. Phones get the same two buttons
   in a fixed bottom bar instead (thumb reach), rendered here too. -->
   <div
-    class="sticky top-(--layout-header-height) z-10 -mx-4 -mt-5 mb-4 flex items-center gap-3 border-b px-4 py-3 transition-[background-color,border-color,box-shadow] duration-150 md:-mx-5 md:px-5"
+    class="sticky top-(--sticky-top) z-10 -mx-4 -mt-5 mb-4 flex items-center gap-3 border-b px-4 py-3 transition-[background-color,border-color,box-shadow] duration-150 md:-mx-5 md:px-5"
     :class="stuck
       ? 'border-(--color-light-gray-2) bg-white shadow-[0_6px_16px_-6px_rgb(21_22_74/0.18)]'
       : 'border-transparent bg-(--color-content-bg)'"
