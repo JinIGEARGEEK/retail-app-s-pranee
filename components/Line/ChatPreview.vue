@@ -34,7 +34,7 @@
         <div ref="scroller" class="flex-1 overflow-y-auto px-2 py-3" data-cy="line-chat-messages">
           <p class="mx-auto mb-3 w-fit rounded-full bg-black/15 px-3 py-0.5 text-[11px] text-white">{{ dayLabel }}</p>
           <div v-for="(v, i) in views" :key="i" class="mb-4 flex items-start gap-1.5">
-            <img src="/favicon.svg" alt="" class="size-7 shrink-0 rounded-full ring-1 ring-white/60">
+            <img src="/apple-touch-icon.png" alt="" class="size-7 shrink-0 rounded-full ring-1 ring-white/60">
             <div class="min-w-0 flex-1">
               <p class="mb-1 text-[10px] text-white">{{ t('line.brand', {}, { locale: LINE_LOCALE }) }}</p>
               <div class="flex items-end gap-1">

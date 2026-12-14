@@ -33,11 +33,15 @@
         :class="collapsed ? 'justify-center px-0' : 'px-4'"
         :aria-label="collapsed ? t('layout.appName') : undefined"
       >
-        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm shadow-black/20">
-          <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
+        <!-- Brand logo on a white plate (its colours need a light ground):
+        the horizontal logo when open, the mark alone when collapsed. -->
+        <span v-if="collapsed" class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-sm shadow-black/20">
+          <img src="/images/brand/logo-mark.png" alt="" class="h-auto w-full">
         </span>
-        <span class="flex min-w-0 flex-col items-start gap-0.5" :class="{ 'sr-only': collapsed }">
-          <span class="truncate text-base leading-tight font-semibold whitespace-nowrap">{{ t('layout.appName') }}</span>
+        <span v-else class="flex h-10 shrink-0 items-center rounded-lg bg-white px-2 shadow-sm shadow-black/20">
+          <img src="/images/brand/logo-horizontal.png" :alt="t('layout.appName')" class="h-7 w-auto">
+        </span>
+        <span class="flex min-w-0 flex-col items-start" :class="{ 'sr-only': collapsed }">
           <span class="rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
         </span>
       </NuxtLink>
@@ -140,10 +144,7 @@
     >
       <div class="mx-auto flex h-(--layout-header-height) items-center gap-3 px-4 md:gap-6 md:px-5" :class="contentWidth">
         <NuxtLink :to="homePath" class="flex shrink-0 items-center gap-2" :class="{ 'md:hidden': isStaff }" data-cy="nav-home">
-          <span class="flex size-8 items-center justify-center rounded-lg bg-linear-to-br from-(--color-brand-blue) to-(--color-brand-ink) shadow-md shadow-(--color-brand-blue)/30">
-            <UIcon name="material-symbols:storefront" class="size-4.5 text-(--color-brand-orange)" />
-          </span>
-          <span class="text-lg font-medium text-(--color-brand-blue)">{{ t('layout.appName') }}</span>
+          <img src="/images/brand/logo-horizontal.png" :alt="t('layout.appName')" class="h-9 w-auto">
         </NuxtLink>
 
         <nav v-if="!isStaff" class="hidden items-center gap-1 md:flex" :aria-label="t('layout.navigationMenu')">

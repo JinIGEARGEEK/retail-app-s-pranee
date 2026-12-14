@@ -14,7 +14,14 @@
       <div class="pointer-events-none absolute inset-x-6 top-0 h-px rounded-full bg-linear-to-r from-transparent via-white to-transparent shadow-[0_0_10px_1px_rgba(190,225,255,0.9)]" />
       <div class="pointer-events-none absolute inset-y-6 left-0 w-px rounded-full bg-linear-to-b from-transparent via-white to-transparent shadow-[0_0_10px_1px_rgba(190,225,255,0.9)]" />
 
-      <div class="relative z-10 flex items-center justify-center gap-2.5 text-center text-xl font-medium text-white" :class="subtitle ? 'mb-2' : 'mb-8'">
+      <!-- `logo`: the brand logo on a white plate replaces the icon and title
+      (the title stays for screen readers). -->
+      <h1 v-if="logo" class="relative z-10 flex justify-center" :class="subtitle ? 'mb-4' : 'mb-8'">
+        <span class="rounded-xl bg-white px-4 py-3 shadow-[0_4px_20px_rgba(2,8,31,0.35)]">
+          <img src="/images/brand/logo-horizontal.png" :alt="title" class="h-12 w-auto">
+        </span>
+      </h1>
+      <div v-else class="relative z-10 flex items-center justify-center gap-2.5 text-center text-xl font-medium text-white" :class="subtitle ? 'mb-2' : 'mb-8'">
         <UIcon :name="icon" class="size-7" />
         {{ title }}
       </div>
@@ -40,6 +47,10 @@ defineProps({
   icon: {
     type: String,
     default: 'material-symbols:storefront-outline',
+  },
+  logo: {
+    type: Boolean,
+    default: false,
   },
   cardClass: {
     type: String,

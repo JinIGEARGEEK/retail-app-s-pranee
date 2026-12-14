@@ -1,5 +1,5 @@
 <template>
-  <AuthCard :title="t('layout.appName')" icon="material-symbols:storefront-outline">
+  <AuthCard :title="t('layout.appName')" logo>
     <Form class="relative z-10 flex flex-col gap-3" @submit="onSubmit">
       <InputText
         v-model="state.email"

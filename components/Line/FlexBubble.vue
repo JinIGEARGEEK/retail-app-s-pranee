@@ -3,7 +3,7 @@
   timeline, button — same order, same colours. -->
   <div class="max-w-[320px] overflow-hidden rounded-[16px] bg-white text-[#111] shadow-sm" data-cy="line-flex-bubble">
     <div class="flex items-center gap-2.5 px-3 py-2.5" :style="{ backgroundColor: LINE_BRAND }">
-      <img src="/favicon.svg" alt="" class="size-8 rounded-md ring-1 ring-white/30">
+      <img src="/apple-touch-icon.png" alt="" class="size-8 rounded-md ring-1 ring-white/30">
       <div class="min-w-0 leading-tight">
         <p class="truncate text-[14px] font-bold text-white">{{ t('line.brand', {}, { locale: LINE_LOCALE }) }}</p>
         <p class="truncate text-[10px] text-white/80">{{ t('line.brandSub', {}, { locale: LINE_LOCALE }) }}</p>
