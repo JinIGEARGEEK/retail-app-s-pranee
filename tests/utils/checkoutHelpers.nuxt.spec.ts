@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { crc16, promptPayPayload } from '~/composables/utils/promptpay'
-import { deliveryFeeFor, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { deliveryFeeFor, deliveryFeeRange, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate, openStateAt, openingDay } from '~/composables/utils/useOpeningHours'
 import { planReorder } from '~/composables/utils/useReorder'
 import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
@@ -28,18 +28,34 @@ describe('PromptPay payload', () => {
 })
 
 describe('delivery fee', () => {
-  const delivery: BranchDelivery = { enabled: true, fee: 150, free_over: 3000 }
-  it('charges the flat fee for delivery, nothing for pickup, and waives it from the threshold', () => {
-    expect(deliveryFeeFor(delivery, 1000, 'delivery')).toBe(150)
-    expect(deliveryFeeFor(delivery, 1000, 'pickup')).toBe(0)
-    expect(deliveryFeeFor(delivery, 3000, 'delivery')).toBe(0)
-    expect(deliveryFeeFor({ ...delivery, enabled: false }, 1000, 'delivery')).toBe(0)
+  const delivery: BranchDelivery = {
+    enabled: true,
+    zones: [{ id: 1, name: 'Near', fee: 0 }, { id: 2, name: 'Mid', fee: 150 }, { id: 4, name: 'Far', fee: 250 }],
+    free_over: 3000,
+  }
+  it('charges the picked area\'s fee, nothing for pickup, and waives it from the threshold', () => {
+    expect(deliveryFeeFor(delivery, 1000, 'delivery', 2)).toBe(150)
+    expect(deliveryFeeFor(delivery, 1000, 'delivery', 4)).toBe(250)
+    expect(deliveryFeeFor(delivery, 1000, 'delivery', 1)).toBe(0)
+    expect(deliveryFeeFor(delivery, 1000, 'pickup', 2)).toBe(0)
+    expect(deliveryFeeFor(delivery, 3000, 'delivery', 4)).toBe(0)
+    expect(deliveryFeeFor({ ...delivery, enabled: false }, 1000, 'delivery', 2)).toBe(0)
+    // No area picked (or one that's gone): nothing charged yet.
+    expect(deliveryFeeFor(delivery, 1000, 'delivery', null)).toBe(0)
+    expect(deliveryFeeFor(delivery, 1000, 'delivery', 9)).toBe(0)
   })
 
   it('says how much more for free delivery', () => {
-    expect(untilFreeDelivery(delivery, 2500)).toBe(500)
-    expect(untilFreeDelivery(delivery, 3200)).toBeNull()
-    expect(untilFreeDelivery({ ...delivery, free_over: null }, 100)).toBeNull()
+    expect(untilFreeDelivery(delivery, 2500, 150)).toBe(500)
+    expect(untilFreeDelivery(delivery, 3200, 150)).toBeNull()
+    expect(untilFreeDelivery(delivery, 100, 0)).toBeNull()
+    expect(untilFreeDelivery({ ...delivery, free_over: null }, 100, 150)).toBeNull()
+  })
+
+  it('gives the fee range across areas, none when delivery is off or has no areas', () => {
+    expect(deliveryFeeRange(delivery)).toEqual({ min: 0, max: 250 })
+    expect(deliveryFeeRange({ ...delivery, enabled: false })).toBeNull()
+    expect(deliveryFeeRange({ ...delivery, zones: [] })).toBeNull()
   })
 })
 

@@ -387,6 +387,7 @@
                 </div>
                 <div v-if="order.delivery_address">
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.address') }}</dt>
+                  <dd v-if="order.delivery_zone" class="font-medium" data-cy="order-delivery-zone">{{ order.delivery_zone }}</dd>
                   <dd class="whitespace-pre-line">{{ order.delivery_address }}</dd>
                 </div>
                 <div>

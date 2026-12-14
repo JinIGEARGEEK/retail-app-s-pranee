@@ -12,6 +12,20 @@
           <UIcon name="material-symbols:info-outline" class="size-4 shrink-0" aria-hidden="true" />
           {{ t('customers.edit.emailHint') }}
         </p>
+        <!-- General customer or contractor. Decides which price list the
+        shop and new orders use; contractor prices are set per item. -->
+        <div class="mt-5 border-t border-(--color-light-gray-2) pt-4" data-cy="customer-edit-tier">
+          <URadioGroup
+            v-model="tier"
+            :items="tierOptions"
+            variant="card"
+            orientation="horizontal"
+            indicator="start"
+            :legend="t('customers.edit.tier')"
+            :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', legend: 'mb-2 text-sm', item: 'w-full rounded-lg py-2.5 has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-(--color-primary) has-data-[state=checked]:bg-(--color-primary-bg)' }"
+          />
+          <p class="mt-2 text-xs text-(--color-gray)">{{ t('customers.edit.tierNote') }}</p>
+        </div>
       </Form>
     </template>
     <template #footer>
@@ -30,7 +44,8 @@ import LeaveConfirmModal from '~/components/LeaveConfirmModal.vue'
 
 // Staff → correct a customer's name, phone or sign-in email (e.g. they
 // called in with a new number). Past orders keep the contact they were
-// placed with; edit those on the order itself.
+// placed with; edit those on the order itself. Also sets the customer
+// type (general / contractor), which picks their price list.
 const props = defineProps<{ customer: CustomerDetail }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [customer: CustomerDetail] }>()
@@ -48,18 +63,25 @@ const fromCustomer = (c: CustomerDetail): CustomerProfilePayload => ({
   email: c.email,
 })
 const form = reactive(fromCustomer(props.customer))
-let snapshot = JSON.stringify(form)
+const tier = ref<PriceTier>(props.customer.price_tier)
+const tierOptions = computed(() => [
+  { value: 'general', label: t('customers.edit.tierGeneral'), description: t('customers.edit.tierGeneralHint') },
+  { value: 'contractor', label: t('customers.edit.tierContractor'), description: t('customers.edit.tierContractorHint') },
+])
+const current = () => JSON.stringify({ ...form, tier: tier.value })
+let snapshot = current()
 const saving = ref(false)
 const emailChanged = computed(() => form.email.trim().toLowerCase() !== props.customer.email.toLowerCase())
 
 watch(open, (value) => {
   if (!value) return
   Object.assign(form, fromCustomer(props.customer))
-  snapshot = JSON.stringify(form)
+  tier.value = props.customer.price_tier
+  snapshot = current()
 })
 
 const guardedClose = async (value: boolean) => {
-  if (value || saving.value || JSON.stringify(form) === snapshot) {
+  if (value || saving.value || current() === snapshot) {
     open.value = value
     return
   }
@@ -71,12 +93,13 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
   if (saving.value) return
   saving.value = true
   try {
-    const saved = await customersStore.updateProfile(props.customer.id, {
+    let saved = await customersStore.updateProfile(props.customer.id, {
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
       tel: form.tel.replace(/\D/g, ''),
       email: form.email.trim(),
     })
+    if (tier.value !== saved.price_tier) saved = await customersStore.setPriceTier(saved.id, tier.value)
     emit('saved', saved)
     open.value = false
     success(t('customers.edit.saved', { name: saved.first_name }))

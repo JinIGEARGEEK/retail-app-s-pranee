@@ -204,7 +204,10 @@
                 </div>
                 <div>
                   <dt class="text-(--color-gray)">{{ t('branches.home.labels.delivery') }}</dt>
-                  <dd class="mt-0.5 text-(--color-dark-gray)" :data-cy="`branch-delivery-${focused.id}`">{{ deliveryText(focused) }}</dd>
+                  <dd class="mt-0.5 text-(--color-dark-gray)" :data-cy="`branch-delivery-${focused.id}`">
+                    {{ deliveryText(focused) }}
+                    <BranchDeliveryZones v-if="focused.delivery.enabled && focused.delivery.zones.length > 1" :zones="focused.delivery.zones" class="mt-1.5" />
+                  </dd>
                 </div>
                 <div>
                   <dt class="text-(--color-gray)">{{ t('branches.home.labels.tel') }}</dt>

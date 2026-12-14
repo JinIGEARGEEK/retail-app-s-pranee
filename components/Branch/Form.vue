@@ -156,16 +156,67 @@
             <USwitch v-model="form.delivery.enabled" :aria-label="t('branches.manage.form.fields.deliveryEnabled')" data-cy="branch-delivery-enabled" />
           </div>
           <div v-if="form.delivery.enabled" class="mt-4 flex flex-col gap-4">
-            <InputText
-              v-model="form.delivery.fee"
-              :label="t('branches.manage.form.fields.deliveryFee')"
-              name="delivery.fee"
-              rules="required|stock_quantity"
-              inputmode="numeric"
-              thousands
-              size="lg"
-              data-cy="branch-delivery-fee"
-            />
+            <!-- Delivery areas: where the branch delivers, each at its own fee.
+            The customer picks one at checkout. -->
+            <fieldset data-cy="branch-delivery-zones">
+              <legend class="text-sm">{{ t('branches.manage.form.zones.heading') }}</legend>
+              <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('branches.manage.form.zones.hint') }}</p>
+              <ul class="mt-3 flex flex-col gap-2">
+                <li
+                  v-for="(zone, index) in form.delivery.zones"
+                  :key="zone.id"
+                  class="grid grid-cols-[1fr_2.25rem] items-start gap-x-2 gap-y-2.5 rounded-lg bg-(--color-light-gray-1) p-2.5"
+                  :data-cy="`branch-zone-${index}`"
+                >
+                  <InputText
+                    v-model="zone.name"
+                    class="col-span-2"
+                    :label="t('branches.manage.form.zones.name')"
+                    :placeholder="t('branches.manage.form.zones.namePlaceholder')"
+                    :name="`delivery.zones.${index}.name`"
+                    rules="required|max:60"
+                    size="lg"
+                    :data-cy="`branch-zone-name-${index}`"
+                  />
+                  <InputText
+                    v-model="zone.fee"
+                    :label="t('branches.manage.form.zones.fee')"
+                    :placeholder="t('branches.manage.form.zones.feePlaceholder')"
+                    :name="`delivery.zones.${index}.fee`"
+                    rules="required|stock_quantity"
+                    inputmode="numeric"
+                    thousands
+                    size="lg"
+                    :data-cy="`branch-zone-fee-${index}`"
+                  >
+                    <template #trailing>
+                      <span class="text-sm text-(--color-gray)">{{ t('branches.manage.form.zones.baht') }}</span>
+                    </template>
+                  </InputText>
+                  <UButton
+                    icon="material-symbols:delete-outline"
+                    color="error"
+                    variant="outline"
+                    square
+                    class="mt-6 size-9 justify-center rounded-lg"
+                    :disabled="form.delivery.zones.length === 1"
+                    :aria-label="t('branches.manage.form.zones.remove', { name: zone.name || t('branches.manage.form.zones.unnamed') })"
+                    :data-cy="`branch-zone-remove-${index}`"
+                    @click="removeZone(index)"
+                  />
+                </li>
+              </ul>
+              <UButton
+                v-if="form.delivery.zones.length < MAX_DELIVERY_ZONES"
+                class="mt-3 rounded-lg"
+                color="primary"
+                variant="soft"
+                icon="material-symbols:add"
+                :label="t('branches.manage.form.zones.add')"
+                data-cy="branch-zone-add"
+                @click="addZone"
+              />
+            </fieldset>
             <div>
               <InputText
                 v-model="form.delivery.free_over"
@@ -193,6 +244,7 @@
 import { useI18n } from 'vue-i18n'
 // Aliased: inside a file named Form.vue, <Form> would mean this component.
 import { Form as VeeForm } from 'vee-validate'
+import { MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import type { SubmissionContext } from 'vee-validate'
 
 // Create/edit a branch: what customers see when choosing it, and the
@@ -214,7 +266,7 @@ const form = reactive({
   is_active: props.branch?.is_active ?? true,
   delivery: {
     enabled: (props.branch?.delivery ?? defaultDelivery()).enabled,
-    fee: (props.branch?.delivery ?? defaultDelivery()).fee as number | string,
+    zones: (props.branch?.delivery.zones ?? []).map(z => ({ id: z.id, name: z.name, fee: z.fee as number | string })),
     free_over: (props.branch?.delivery?.free_over ?? '') as number | string,
   },
   payment: {
@@ -224,6 +276,21 @@ const form = reactive({
     promptpay_id: props.branch?.payment.promptpay_id ?? '',
   },
 })
+// ── Delivery areas ──
+// Ids are the branch's own (kept on edit so open carts keep their pick);
+// a new area takes the next one.
+const addZone = () => {
+  const id = Math.max(0, ...form.delivery.zones.map(z => z.id)) + 1
+  form.delivery.zones.push({ id, name: '', fee: '' })
+}
+const removeZone = (index: number) => {
+  form.delivery.zones.splice(index, 1)
+}
+// Turning delivery on starts with one empty area to fill in.
+watch(() => form.delivery.enabled, (on) => {
+  if (on && !form.delivery.zones.length) addZone()
+})
+
 const saving = ref(false)
 const activeError = ref('')
 const hoursServerErrors = ref<Record<number, string>>({})
@@ -256,7 +323,9 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     is_active: form.is_active,
     delivery: {
       enabled: form.delivery.enabled,
-      fee: Number(String(form.delivery.fee).replace(/,/g, '')) || 0,
+      zones: form.delivery.enabled
+        ? form.delivery.zones.map(z => ({ id: z.id, name: z.name.trim(), fee: Number(String(z.fee).replace(/,/g, '')) || 0 }))
+        : props.branch?.delivery.zones ?? [],
       free_over: String(form.delivery.free_over).trim() ? Number(String(form.delivery.free_over).replace(/,/g, '')) : null,
     },
     payment: {

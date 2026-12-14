@@ -78,6 +78,20 @@
             />
 
             <div class="mt-4 grid gap-4">
+              <!-- Delivery goes to one of the branch's areas, at its fee. -->
+              <div v-if="form.fulfillment === 'delivery'">
+                <InputSelect
+                  v-model="form.delivery_zone_id"
+                  :label="t('checkout.fields.deliveryZone')"
+                  :placeholder="t('checkout.fields.deliveryZonePlaceholder')"
+                  :options="zoneOptions"
+                  name="delivery_zone_id"
+                  rules="required"
+                  size="lg"
+                  data-cy="checkout-zone"
+                />
+                <p class="mt-1 text-xs text-(--color-gray)">{{ t('checkout.fields.deliveryZoneHint') }}</p>
+              </div>
               <InputTextarea
                 v-if="form.fulfillment === 'delivery'"
                 v-model="form.delivery_address"
@@ -169,7 +183,8 @@
               </p>
               <div v-if="form.fulfillment === 'delivery'" class="flex justify-between gap-3" data-cy="checkout-delivery-fee">
                 <dt>{{ t('checkout.price.delivery') }}</dt>
-                <dd :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
+                <dd v-if="!zone" class="text-(--color-gray)">{{ t('checkout.price.pickZone') }}</dd>
+                <dd v-else :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
               </div>
               <p v-if="form.fulfillment === 'delivery' && toFree" class="rounded-lg bg-(--color-primary-bg) px-3 py-2 text-xs text-(--color-primary)" data-cy="checkout-until-free">
                 {{ t('checkout.price.untilFree', { amount: currency(toFree) }) }}
@@ -230,7 +245,7 @@
 import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { deliveryFeeFor, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { deliveryFeeFor, deliveryFeeRange, deliveryZoneOf, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
@@ -258,6 +273,7 @@ const form = reactive({
   contact_tel: userStore.tel,
   fulfillment: 'pickup' as FulfillmentMethod,
   delivery_address: '',
+  delivery_zone_id: null as number | null,
   preferred_date: '',
   note: '',
   wantTaxInvoice: false,
@@ -268,19 +284,30 @@ const slipError = ref('')
 
 const { dayShort } = useOpeningHours()
 const delivery = computed(() => branch.value?.delivery ?? null)
-const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment))
-const toFree = computed(() => untilFreeDelivery(delivery.value, cartStore.total))
+const zone = computed(() => deliveryZoneOf(delivery.value, form.delivery_zone_id))
+const zoneOptions = computed(() => (delivery.value?.zones ?? []).map(z => ({
+  value: z.id,
+  label: `${z.name} · ${z.fee === 0 ? t('checkout.price.free') : currency(z.fee)}`,
+})))
+// One area only: nothing to choose.
+watch(() => delivery.value?.zones, (zones) => {
+  if (zones?.length === 1 && !form.delivery_zone_id) form.delivery_zone_id = zones[0]!.id
+}, { immediate: true })
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
+const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, zone.value.fee) : null))
 const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
 
 const deliveryHint = computed(() => {
   const d = delivery.value
-  if (!d?.enabled) return t('checkout.fulfillment.deliveryUnavailable')
-  if (d.fee === 0) return t('checkout.fulfillment.deliveryFree')
-  return t('checkout.fulfillment.deliveryFee', { fee: currency(d.fee) })
+  const range = deliveryFeeRange(d)
+  if (!range) return t('checkout.fulfillment.deliveryUnavailable')
+  if (range.max === 0) return t('checkout.fulfillment.deliveryFree')
+  if (range.min === range.max) return t('checkout.fulfillment.deliveryFee', { fee: currency(range.min) })
+  return t('checkout.fulfillment.deliveryFeeRange', { min: currency(range.min), max: currency(range.max) })
 })
 const fulfillmentOptions = computed(() => [
   { value: 'pickup', label: t('checkout.fulfillment.pickup'), description: t('checkout.fulfillment.pickupHint') },
-  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: deliveryHint.value, disabled: !delivery.value?.enabled },
+  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: deliveryHint.value, disabled: !deliveryFeeRange(delivery.value) },
 ])
 
 // The branch's closed days can't be picked for pickup/delivery.
@@ -326,6 +353,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       contact_tel: form.contact_tel.replace(/\D/g, ''),
       fulfillment: form.fulfillment,
       delivery_address: form.fulfillment === 'delivery' ? form.delivery_address.trim() : null,
+      delivery_zone_id: form.fulfillment === 'delivery' ? form.delivery_zone_id : null,
       preferred_date: form.preferred_date || null,
       note: form.note.trim(),
       items: cartStore.lines.map(line => ({ product_id: line.product.id, quantity: line.quantity })),

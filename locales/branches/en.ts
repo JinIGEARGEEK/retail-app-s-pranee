@@ -13,6 +13,10 @@ export default {
     free: 'Free delivery',
     fee: 'Delivery {fee}',
     feeFreeOver: 'Delivery {fee} · free from {over}',
+    feeRange: 'Delivery {min}-{max} by area',
+    feeRangeFreeOver: 'Delivery {min}-{max} by area · free from {over}',
+    zones: 'Delivery areas',
+    zoneFree: 'Free',
   },
   home: {
     desktop: {
@@ -108,6 +112,18 @@ export default {
         },
         fixErrors: 'Check the opening hours',
       },
+      zones: {
+        heading: 'Delivery areas',
+        hint: 'Name each area (a sub-district or village) and what delivery there costs. Customers pick their area at checkout.',
+        name: 'Area name',
+        namePlaceholder: 'e.g. Ban Phue',
+        fee: 'Fee',
+        feePlaceholder: '0',
+        baht: '฿',
+        add: 'Add area',
+        remove: 'Remove area {name}',
+        unnamed: 'without a name',
+      },
       fields: {
         name: 'Branch name',
         namePlaceholder: 'e.g. Ban Phlap branch',
@@ -125,7 +141,6 @@ export default {
         activeHint: 'Turn off to hide the branch from customers. Past orders and stock are kept.',
         deliveryEnabled: 'Offers delivery',
         deliveryEnabledHint: 'Off: customers can only pick up here.',
-        deliveryFee: 'Delivery fee (฿)',
         freeOver: 'Free delivery from (฿)',
         freeOverPlaceholder: 'Leave empty: always charge',
         freeOverHint: 'Orders at or above this amount ship free.',

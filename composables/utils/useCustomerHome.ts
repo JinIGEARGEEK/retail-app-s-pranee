@@ -1,3 +1,4 @@
+import { deliveryFeeRange } from '~/composables/utils/useDeliveryFee'
 import { useI18n } from 'vue-i18n'
 import { isoWeekday } from './useOpeningHours'
 import { orderTrackerSteps, TERMINAL_ORDER_STATUSES } from './useOrderStatus'
@@ -34,11 +35,18 @@ export const useCustomerHome = () => {
 
   const deliveryText = (branch: Branch) => {
     const d = branch.delivery
-    if (!d?.enabled) return t('branches.delivery.none')
-    if (d.fee === 0) return t('branches.delivery.free')
-    return d.free_over != null
-      ? t('branches.delivery.feeFreeOver', { fee: currency(d.fee), over: currency(d.free_over) })
-      : t('branches.delivery.fee', { fee: currency(d.fee) })
+    const range = deliveryFeeRange(d)
+    if (!range) return t('branches.delivery.none')
+    if (range.max === 0) return t('branches.delivery.free')
+    const over = d.free_over != null ? currency(d.free_over) : null
+    if (range.min === range.max) {
+      return over
+        ? t('branches.delivery.feeFreeOver', { fee: currency(range.min), over })
+        : t('branches.delivery.fee', { fee: currency(range.min) })
+    }
+    const min = currency(range.min)
+    const max = currency(range.max)
+    return over ? t('branches.delivery.feeRangeFreeOver', { min, max, over }) : t('branches.delivery.feeRange', { min, max })
   }
 
   const todayOf = (branch: Branch) => branch.opening_hours?.find(d => d.day === isoWeekday(new Date()))
