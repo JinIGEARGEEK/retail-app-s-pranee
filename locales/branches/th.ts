@@ -13,6 +13,10 @@ export default {
     free: 'จัดส่งฟรี',
     fee: 'ค่าส่ง {fee}',
     feeFreeOver: 'ค่าส่ง {fee} · ส่งฟรีเมื่อซื้อครบ {over}',
+    feeRange: 'ค่าส่ง {min}-{max} ตามพื้นที่',
+    feeRangeFreeOver: 'ค่าส่ง {min}-{max} ตามพื้นที่ · ส่งฟรีเมื่อซื้อครบ {over}',
+    zones: 'พื้นที่จัดส่ง',
+    zoneFree: 'ฟรี',
   },
   home: {
     desktop: {
@@ -108,6 +112,18 @@ export default {
         },
         fixErrors: 'ตรวจสอบเวลาทำการที่ไม่ถูกต้อง',
       },
+      zones: {
+        heading: 'พื้นที่จัดส่ง',
+        hint: 'ตั้งชื่อพื้นที่ (เช่น ตำบล หรือหมู่บ้าน) และค่าส่งของแต่ละที่ ลูกค้าเลือกพื้นที่ตอนสั่งซื้อ',
+        name: 'ชื่อพื้นที่',
+        namePlaceholder: 'เช่น ต.บ้านผือ',
+        fee: 'ค่าส่ง',
+        feePlaceholder: '0',
+        baht: 'บาท',
+        add: 'เพิ่มพื้นที่',
+        remove: 'ลบพื้นที่ {name}',
+        unnamed: 'ที่ยังไม่ตั้งชื่อ',
+      },
       fields: {
         name: 'ชื่อสาขา',
         namePlaceholder: 'เช่น สาขาบ้านพลับ',
@@ -125,7 +141,6 @@ export default {
         activeHint: 'ปิดเพื่อซ่อนสาขาจากลูกค้า คำสั่งซื้อเดิมและสต็อกยังอยู่ครบ',
         deliveryEnabled: 'มีบริการจัดส่ง',
         deliveryEnabledHint: 'ปิด: ลูกค้ารับสินค้าที่ร้านได้อย่างเดียว',
-        deliveryFee: 'ค่าจัดส่ง (บาท)',
         freeOver: 'ส่งฟรีเมื่อซื้อครบ (บาท)',
         freeOverPlaceholder: 'เว้นว่าง: คิดค่าส่งทุกออเดอร์',
         freeOverHint: 'ยอดสินค้าตั้งแต่จำนวนนี้ขึ้นไปส่งฟรี',

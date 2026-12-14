@@ -53,7 +53,7 @@ Nuxt 4 SPA. The backend contract is `api-system-spec.md`; until it exists, the a
 Rules live in `composables/utils/useOrderStatus.ts` (UI) and must match the backend (`mocks/handlers.ts` enforces them in demo mode).
 
 ## 5. Open questions
-- Delivery fee and delivery area? (Currently no fee; the store contacts the customer.)
+- ~~Delivery fee and delivery area?~~ Decided 2026-12-14: each branch lists its delivery areas (name + fee); the customer picks one at checkout and pays that area's fee, free from the branch's `free_over`.
 - Minimum order / bulk pricing for contractors?
 - Real product catalog, images, per-branch prices and stock source (POS/ERP sync?).
 - Customer notifications channel (LINE OA, SMS)?

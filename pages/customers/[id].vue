@@ -196,27 +196,6 @@
             <template #header>
               <p class="font-medium">{{ t('customers.detail.account.heading') }}</p>
             </template>
-            <!-- Which price list they buy at; saves straight away. -->
-            <fieldset class="mb-4">
-              <legend class="mb-1 text-sm">{{ t('customers.detail.tier.label') }}</legend>
-              <p class="mb-2 text-xs text-(--color-gray)">{{ t('customers.detail.tier.hint') }}</p>
-              <div class="grid grid-cols-2 gap-1 rounded-lg bg-(--color-light-gray-1) p-1" role="radiogroup" :aria-label="t('customers.detail.tier.label')">
-                <button
-                  v-for="tier in (['general', 'contractor'] as const)"
-                  :key="tier"
-                  type="button"
-                  role="radio"
-                  :aria-checked="customer.price_tier === tier"
-                  :disabled="savingTier"
-                  class="cursor-pointer rounded-lg px-3 py-2 text-sm transition-colors disabled:cursor-wait"
-                  :class="customer.price_tier === tier ? 'bg-white text-(--color-primary) shadow-sm' : 'text-(--color-dark-gray) hover:text-(--color-black)'"
-                  :data-cy="`customer-tier-${tier}`"
-                  @click="setTier(tier)"
-                >
-                  {{ t(`global.priceTier.${tier}`) }}
-                </button>
-              </div>
-            </fieldset>
             <UButton
               v-if="customer.is_active"
               block
@@ -330,21 +309,6 @@ const load = async () => {
   }
 }
 onMounted(load)
-
-// ── Admin: price tier ──
-const savingTier = ref(false)
-const setTier = async (tier: PriceTier) => {
-  if (!customer.value || savingTier.value || customer.value.price_tier === tier) return
-  savingTier.value = true
-  try {
-    customer.value = await customersStore.setPriceTier(customer.value.id, tier)
-    success(t('customers.detail.tier.saved', { name: customer.value.first_name, tier: t(`global.priceTier.${tier}`) }))
-  } catch (err) {
-    notifyApiError(err)
-  } finally {
-    savingTier.value = false
-  }
-}
 
 // ── Admin: disable / enable ──
 // ── Staff: edit name / phone / email ──

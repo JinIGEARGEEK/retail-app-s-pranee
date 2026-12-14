@@ -415,18 +415,35 @@ describe('mock API', () => {
   })
 
   describe('delivery, hours and tax invoice', () => {
-    it('charges the branch delivery fee, free from its threshold', async () => {
-      const small = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere' })))
-      expect(small).toMatchObject({ subtotal: 290, delivery_fee: 150, total: 440 })
-      const big = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', items: JSON.stringify([{ product_id: 18, quantity: 3 }]) })))
-      expect(big).toMatchObject({ subtotal: 3870, delivery_fee: 0, total: 3870 })
+    it('charges the fee of the picked delivery area, free from the branch threshold', async () => {
+      const deliver = (zone: string, extra: Record<string, string> = {}) => call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: zone, ...extra }))
+      // Branch 1: ต.บ้านพลับ ฿50, ต.บ้านผือ ฿100, ต.หนองแวง ฿150, ต.จำปาโมง ฿200; free from ฿3,000.
+      const small = data<Order>(await deliver('3'))
+      expect(small).toMatchObject({ subtotal: 290, delivery_fee: 150, total: 440, delivery_zone: 'ต.หนองแวง' })
+      expect(data<Order>(await deliver('1')).delivery_fee).toBe(50)
+      const big = data<Order>(await deliver('4', { items: JSON.stringify([{ product_id: 18, quantity: 3 }]) }))
+      expect(big).toMatchObject({ subtotal: 3870, delivery_fee: 0, total: 3870, delivery_zone: 'ต.จำปาโมง' })
+      expect(fields(await deliver('')).delivery_zone_id).toEqual(['required'])
+      expect(fields(await deliver('99')).delivery_zone_id).toEqual(['not_an_option'])
       const pickup = data<Order>(await call('POST', '/orders', orderForm()))
-      expect(pickup.delivery_fee).toBe(0)
+      expect(pickup).toMatchObject({ delivery_fee: 0, delivery_zone: null })
+    })
+
+    it('needs at least one named delivery area with a fee while delivery is on', async () => {
+      const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
+      const save = (delivery: unknown) => call('PUT', '/branches/1', { ...branch, delivery }, STAFF)
+      expect(fields(await save({ enabled: true, zones: [], free_over: null }))['delivery.zones']).toEqual(['required'])
+      const bad = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 50 }, { id: 2, name: 'a', fee: -1 }, { id: 3, name: '', fee: 10 }], free_over: null }))
+      expect(bad['delivery.zones.1.name']).toEqual(['duplicate'])
+      expect(bad['delivery.zones.1.fee']).toEqual(['invalid'])
+      expect(bad['delivery.zones.2.name']).toEqual(['required'])
+      const saved = data<Branch>(await save({ enabled: true, zones: [{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }], free_over: null }))
+      expect(saved.delivery.zones).toEqual([{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }])
     })
 
     it('refuses delivery where the branch doesn\'t deliver', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
-      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, fee: 0, free_over: null } }, STAFF)
+      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], free_over: null } }, STAFF)
       expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x' }))).fulfillment).toEqual(['delivery_unavailable'])
     })
 
@@ -783,9 +800,13 @@ describe('mock API', () => {
       expect(data<ManagedProduct>(await call('POST', '/products', form(''), STAFF)).contractor_price).toBeNull()
     })
 
-    it('lets only an admin move a customer between price lists', async () => {
+    it('lets staff move their customers between price lists', async () => {
       const BRANCH_STAFF = 'mock-token-3'
-      expect((await call('PATCH', '/customers/1', { price_tier: 'contractor' }, BRANCH_STAFF)).status).toBe(403)
+      expect((await call('PATCH', '/customers/1', { price_tier: 'contractor' }, CUSTOMER)).status).toBe(403)
+      // Customer 18 has never ordered, so no branch staff can see them.
+      expect((await call('PATCH', '/customers/18', { price_tier: 'contractor' }, BRANCH_STAFF)).status).toBe(404)
+      expect(data<CustomerDetail>(await call('PATCH', '/customers/1', { price_tier: 'contractor' }, BRANCH_STAFF)).price_tier).toBe('contractor')
+      await call('PATCH', '/customers/1', { price_tier: 'general' }, STAFF)
       expect(fields(await call('PATCH', '/customers/1', { price_tier: 'vip' }, STAFF)).price_tier).toEqual(['not_an_option'])
       expect(data<CustomerDetail>(await call('PATCH', '/customers/1', { price_tier: 'contractor' }, STAFF))).toMatchObject({ price_tier: 'contractor', is_active: true })
       expect((await shop(CUSTOMER)).find(p => p.id === 1)!.price).toBeLessThan(145)

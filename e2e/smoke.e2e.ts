@@ -24,6 +24,8 @@ test('customer orders with a slip, staff confirms, customer sees the new status'
   await expect(page).toHaveURL(/\/checkout/)
   await expect(page.getByTestId('checkout-amount')).toHaveText('฿405.00')
   await page.getByText('Delivery', { exact: true }).click()
+  await page.getByTestId('checkout-zone').first().click()
+  await page.getByRole('option', { name: /ต\.บ้านผือ/ }).click()
   await page.getByLabel('Delivery address').fill('1 Moo 1, Ban Phue, Udon Thani')
   await page.getByLabel('Note to the store (optional)').fill('Call before delivery')
   await page.getByTestId('slip-input').setInputFiles(SLIP_PNG)
@@ -346,6 +348,10 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('cart-checkout').click()
 
   await page.getByText('Delivery', { exact: true }).click()
+  // The fee follows the area picked (branch 1: ต.หนองแวง is ฿150).
+  await expect(page.getByTestId('checkout-delivery-fee')).toContainText('Pick your area')
+  await page.getByTestId('checkout-zone').first().click()
+  await page.getByRole('option', { name: /ต\.หนองแวง/ }).click()
   await expect(page.getByTestId('checkout-delivery-fee')).toContainText('฿150.00')
   await expect(page.getByTestId('checkout-until-free')).toBeVisible()
   await expect(page.getByTestId('checkout-total')).toHaveText('฿440.00')
@@ -593,7 +599,9 @@ test('an admin sets contractor prices and tiers; a contractor sees and pays the 
 
   // Move the demo customer to the contractor price list.
   await page.goto('/customers/1')
-  await page.getByTestId('customer-tier-contractor').click()
+  await page.getByTestId('customer-edit').click()
+  await page.getByTestId('customer-edit-tier').getByRole('radio', { name: /^Contractor/ }).check()
+  await page.getByTestId('customer-edit-save').click()
   await expect(page.getByTestId('customer-tier-badge')).toBeVisible()
 
   await logout(page)

@@ -28,9 +28,19 @@ interface BranchDayHours {
 
 // Whether a branch delivers, and what it charges: a flat fee, waived when
 // the items come to `free_over` or more (null = never free).
+// A place the branch delivers to (a ตำบล, a village, a zone) and what
+// delivery there costs. `id` is unique within the branch.
+interface DeliveryZone {
+  id: number
+  name: string
+  fee: number
+}
+
+// Delivery: on/off, the areas it reaches (at least one when on) and the
+// order size from which it is free everywhere.
 interface BranchDelivery {
   enabled: boolean
-  fee: number
+  zones: DeliveryZone[]
   free_over: number | null
 }
 
@@ -191,6 +201,9 @@ interface Order {
   contact_tel: string
   fulfillment: FulfillmentMethod
   delivery_address: string | null
+  // The delivery area picked at checkout (its name when ordered; the fee
+  // is in delivery_fee). Null for pickup and imported orders.
+  delivery_zone: string | null
   // 'YYYY-MM-DD' date-only (useDateOnly) — the day the customer wants to
   // pick up / receive the goods.
   preferred_date: string | null
@@ -247,6 +260,8 @@ interface OrderCreatePayload {
   contact_tel: string
   fulfillment: FulfillmentMethod
   delivery_address: string | null
+  // One of the branch's delivery.zones (required for delivery).
+  delivery_zone_id: number | null
   preferred_date: string | null
   note: string
   items: { product_id: number, quantity: number }[]

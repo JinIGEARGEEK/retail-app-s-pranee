@@ -71,5 +71,6 @@ export const makeOrder = (overrides: Partial<Order> = {}): Order => ({
   updated_at: new Date('2026-12-03T03:00:00Z'),
   earlier_slips: [],
   amount_due: null,
+  delivery_zone: null,
   ...overrides,
 })

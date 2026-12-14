@@ -4,7 +4,7 @@
 import { db, save } from './db'
 import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
-import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
+import { deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { CUSTOMER_SEGMENTS, customerSegment } from '~/composables/utils/useCustomerSegment'
 import { shipmentProblems } from '~/composables/utils/useShipment'
@@ -267,8 +267,13 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
       promptpay_id: text(pay.promptpay_id) || null,
     },
     delivery: {
-      enabled: delivery.enabled !== false && delivery.enabled !== 'false',
-      fee: Number(delivery.fee ?? 0),
+      // Off unless asked for: delivery needs its areas set up first.
+      enabled: delivery.enabled === true || delivery.enabled === 'true',
+      zones: (Array.isArray(delivery.zones) ? delivery.zones : []).map((z: Record<string, unknown>) => ({
+        id: Number(z?.id),
+        name: text(z?.name),
+        fee: z?.fee == null || z.fee === '' ? Number.NaN : Number(z.fee),
+      })) as DeliveryZone[],
       free_over: delivery.free_over == null || delivery.free_over === '' ? null : Number(delivery.free_over),
     },
   }
@@ -292,7 +297,23 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   for (const key of ['bank_name', 'account_name', 'account_number'] as const) {
     if (!values.payment[key]) errors[`payment.${key}`] = ['required']
   }
-  if (!Number.isFinite(values.delivery.fee) || values.delivery.fee < 0) errors['delivery.fee'] = ['invalid']
+  // Delivery areas: at least one while delivery is on, each named once
+  // with a fee of 0 or more (whole baht or satang).
+  const zones = values.delivery.zones
+  if (values.delivery.enabled && !zones.length) errors['delivery.zones'] = ['required']
+  else if (zones.length > MAX_DELIVERY_ZONES) errors['delivery.zones'] = ['too_many']
+  const seenNames = new Set<string>()
+  const seenIds = new Set<number>()
+  zones.forEach((z, i) => {
+    if (!Number.isInteger(z.id) || z.id < 1 || seenIds.has(z.id)) errors['delivery.zones'] = ['invalid']
+    seenIds.add(z.id)
+    const key = z.name.toLowerCase()
+    if (!z.name) errors[`delivery.zones.${i}.name`] = ['required']
+    else if (z.name.length > 60) errors[`delivery.zones.${i}.name`] = ['too_long']
+    else if (seenNames.has(key)) errors[`delivery.zones.${i}.name`] = ['duplicate']
+    seenNames.add(key)
+    if (!Number.isFinite(z.fee) || z.fee < 0 || Math.round(z.fee * 100) !== z.fee * 100) errors[`delivery.zones.${i}.fee`] = ['invalid']
+  })
   if (values.delivery.free_over != null && (!Number.isFinite(values.delivery.free_over) || values.delivery.free_over <= 0)) errors['delivery.free_over'] = ['invalid']
   // Customers need somewhere to order from.
   if (existing?.is_active && !values.is_active && !others.some(b => b.is_active)) errors.is_active = ['last_active']
@@ -1039,6 +1060,7 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
     contact_tel: importText(raw, 'contact_tel').replace(/\D/g, '') || customer!.tel,
     fulfillment,
     delivery_address: fulfillment === 'delivery' ? address : null,
+    delivery_zone: null,
     preferred_date: null,
     note,
     items,
@@ -1242,6 +1264,10 @@ const routes: [string, RegExp, Handler][] = [
     if (preferredDate && preferredDate < todayDateOnly()) errors.preferred_date = ['past_date']
     else if (preferredDate && !isOpenOnDate(branch.opening_hours, preferredDate)) errors.preferred_date = ['branch_closed']
     if (fulfillment === 'delivery' && !branch.delivery?.enabled) errors.fulfillment = ['delivery_unavailable']
+    // Delivery goes to one of the branch's areas, at that area's fee.
+    const zoneId = Number(field(req.body, 'delivery_zone_id')) || null
+    const zone = deliveryZoneOf(branch.delivery, zoneId)
+    if (fulfillment === 'delivery' && branch.delivery?.enabled && !zone) errors.delivery_zone_id = [zoneId ? 'not_an_option' : 'required']
     const taxInvoice = parseTaxInvoice(req.body instanceof FormData ? req.body.get('tax_invoice') : (req.body as Record<string, unknown> | null)?.tax_invoice)
     Object.assign(errors, taxInvoice.errors)
     // The slip is optional: without one the order waits for payment (and
@@ -1269,7 +1295,7 @@ const routes: [string, RegExp, Handler][] = [
 
     const now = new Date().toISOString()
     const subtotal = Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100
-    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment)
+    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId)
     const order: MockOrder = {
       id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
       number: nextOrderNumber(),
@@ -1281,6 +1307,7 @@ const routes: [string, RegExp, Handler][] = [
       contact_tel: field(req.body, 'contact_tel').replace(/\D/g, ''),
       fulfillment,
       delivery_address: fulfillment === 'delivery' ? field(req.body, 'delivery_address').trim() : null,
+      delivery_zone: fulfillment === 'delivery' ? zone?.name ?? null : null,
       preferred_date: preferredDate,
       note: field(req.body, 'note').trim(),
       items,
@@ -1729,12 +1756,13 @@ const routes: [string, RegExp, Handler][] = [
     return ok(toCustomerDetail(customer, user))
   })],
   ['PATCH', /^\/customers\/(\d+)$/, authed((req, m, user) => {
-    const denied = adminOnly(user)
-    if (denied) return denied
-    const customer = db().users.find(u => u.id === Number(m[1]) && u.role === 'Customer')
-    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
-    // Either or both: enable/disable the account, switch its price tier.
+    // Either or both: enable/disable the account (Admin), switch its price
+    // tier (Staff for customers in their scope, Admin for all).
     const body = (req.body ?? {}) as { is_active?: unknown, price_tier?: unknown }
+    const denied = body.is_active !== undefined ? adminOnly(user) : staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
     const errors: Record<string, string[]> = {}
     if (body.is_active !== undefined && typeof body.is_active !== 'boolean') errors.is_active = ['invalid']
     if (body.price_tier !== undefined && !['general', 'contractor'].includes(String(body.price_tier))) errors.price_tier = ['not_an_option']
