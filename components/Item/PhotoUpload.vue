@@ -32,7 +32,7 @@
           type="button"
           class="inline-flex w-fit cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-sm text-(--color-danger-text) transition-colors hover:bg-(--color-danger-toast-bg)"
           data-cy="item-photo-remove"
-          @click="removeOpen = true"
+          @click="askRemove()"
         >
           <UIcon name="material-symbols:delete-outline" class="size-4" />
           {{ t('items.form.photo.remove') }}
@@ -88,10 +88,10 @@ const onPick = (event: Event) => {
   removed.value = false
 }
 
-const removeOpen = ref(false)
-const confirmRemove = () => {
-  file.value = null
-  removed.value = true
-  removeOpen.value = false
-}
+const { open: removeOpen, request: askRemove, confirm: confirmRemove } = useConfirmRemove({
+  remove: () => {
+    file.value = null
+    removed.value = true
+  },
+})
 </script>

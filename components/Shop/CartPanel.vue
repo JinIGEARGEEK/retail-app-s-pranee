@@ -62,7 +62,7 @@
         />
       </div>
     </template>
-    <ConfirmDeleteModal v-model:open="removeOpen" :name="removeTarget?.name" @confirm="confirmRemove" />
+    <ConfirmDeleteModal v-model:open="removeOpen" :name="removeName" @confirm="confirmRemove" />
   </div>
 </template>
 
@@ -78,15 +78,8 @@ const { currency } = useFormatter()
 const cartStore = useCartStore()
 
 // Removing an item from the cart asks first.
-const removeTarget = ref<{ id: number, name: string } | null>(null)
-const removeOpen = ref(false)
-const askRemove = (product: { id: number, name: string }) => {
-  removeTarget.value = { id: product.id, name: product.name }
-  removeOpen.value = true
-}
-const confirmRemove = () => {
-  if (removeTarget.value) cartStore.remove(removeTarget.value.id)
-  removeOpen.value = false
-  removeTarget.value = null
-}
+const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ id: number, name: string }>({
+  remove: ({ id }) => cartStore.remove(id),
+  name: ({ name }) => name,
+})
 </script>
