@@ -35,7 +35,7 @@ export default {
     orders: 'Paid orders',
     average: 'Average order',
     awaiting: 'Waiting for slip check',
-    awaitingHint: '{amount} · check now',
+    awaitingHint: 'Worth {amount}',
   },
   compare: {
     up: '{pct}% vs previous {days} days',

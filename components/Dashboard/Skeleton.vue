@@ -22,7 +22,7 @@
       <USkeleton class="mb-4 h-5 w-40 rounded-md" />
       <USkeleton class="h-56 w-full rounded-lg" />
     </div>
-    <div class="grid items-start gap-4 lg:grid-cols-2">
+    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <div v-for="n in 2" :key="n" class="flex flex-col gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border)">
         <USkeleton class="h-5 w-40 rounded-md" />
         <USkeleton v-for="m in 4" :key="m" class="h-4 w-full rounded-md" />

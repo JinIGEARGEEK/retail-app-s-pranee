@@ -135,7 +135,7 @@
         <DashboardSalesChart :days="report.by_day" :previous="report.previous_by_day" :as-table="asTable" />
       </UCard>
 
-      <div class="grid items-start gap-4 lg:grid-cols-2">
+      <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <!-- Sales mix: three two-part splits, each read beside its figures -->
           <UCard>
             <template #header>
@@ -176,7 +176,7 @@
               />
             </div>
           </UCard>
-        <div class="flex flex-col gap-4">
+        <div class="flex min-w-0 flex-col gap-4">
           <!-- Branches: ranked bars, one hue -->
           <UCard v-if="report.by_branch.length > 1">
             <template #header>
@@ -271,7 +271,7 @@
           />
         </div>
 
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <UCard>
             <template #header>
               <p class="font-medium">{{ t('dashboard.customers.top.title') }}</p>
@@ -280,7 +280,7 @@
             <CustomerTopCustomers :rows="customers.top_customers" />
           </UCard>
 
-          <div class="flex flex-col gap-4">
+          <div class="flex min-w-0 flex-col gap-4">
             <UCard>
               <template #header>
                 <p class="font-medium">{{ t('customers.segments.title') }}</p>

@@ -35,7 +35,7 @@ export default {
     orders: 'คำสั่งซื้อที่ชำระแล้ว',
     average: 'ยอดเฉลี่ยต่อออเดอร์',
     awaiting: 'รอตรวจสลิป',
-    awaitingHint: '{amount} · ตรวจตอนนี้',
+    awaitingHint: 'มูลค่า {amount}',
   },
   compare: {
     up: '{pct}% เทียบ {days} วันก่อนหน้า',

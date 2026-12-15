@@ -113,7 +113,7 @@
           />
         </div>
 
-        <div v-if="loading" class="grid grid-cols-[20rem_minmax(0,1fr)] gap-4 px-6 pb-6">
+        <div v-if="loading" class="grid grid-cols-[22rem_minmax(0,1fr)] gap-4 px-6 pb-6">
           <div class="flex flex-col gap-2">
             <USkeleton v-for="n in 2" :key="n" class="h-16 rounded-2xl" />
           </div>
@@ -132,7 +132,7 @@
 
         <p v-else-if="!sortedBranches.length" class="px-6 pb-6 text-sm text-(--color-gray)" data-cy="branch-no-match">{{ t('branches.home.noMatch') }}</p>
 
-        <div v-else class="grid min-h-80 grid-cols-[20rem_minmax(0,1fr)] border-t border-(--color-light-gray-1)">
+        <div v-else class="grid min-h-80 grid-cols-[22rem_minmax(0,1fr)] border-t border-(--color-light-gray-1)">
           <!-- List -->
           <ul class="flex flex-col gap-1.5 border-r border-(--color-light-gray-1) bg-(--color-light-gray-1)/40 p-3" role="list">
             <li
@@ -152,14 +152,16 @@
               >
                 <span class="flex max-w-full items-center gap-2">
                   <span class="truncate font-medium" :class="branch.id === focused?.id ? 'text-(--color-brand-ink)' : ''">{{ branch.name }}</span>
+                </span>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--color-dark-gray)" :data-cy="`branch-open-${branch.id}`">
+                  <span class="flex items-center gap-1.5">
+                    <span class="size-2 shrink-0 rounded-full" :class="OPEN_DOT[openStateAt(branch.opening_hours).state]" aria-hidden="true" />
+                    {{ openStateText(branch.opening_hours) }}
+                  </span>
                   <span
                     v-if="branch.id === branchStore.selectedId"
                     class="shrink-0 rounded-full bg-(--color-brand-yellow) px-2 py-px text-xs text-(--color-brand-ink)"
                   >{{ t('branches.home.groups.mine') }}</span>
-                </span>
-                <span class="flex items-center gap-1.5 text-xs text-(--color-dark-gray)" :data-cy="`branch-open-${branch.id}`">
-                  <span class="size-2 shrink-0 rounded-full" :class="OPEN_DOT[openStateAt(branch.opening_hours).state]" aria-hidden="true" />
-                  {{ openStateText(branch.opening_hours) }}
                 </span>
               </button>
               <UButton
@@ -191,11 +193,11 @@
               </span>
             </div>
 
-            <div class="mt-5 grid grid-cols-2 gap-4">
-              <dl class="flex flex-col gap-3 text-sm">
+            <div class="mt-5 grid grid-cols-2 gap-6">
+              <div class="flex min-w-0 flex-col gap-3 text-sm">
                 <div>
-                  <dt class="text-(--color-gray)">{{ t('branches.home.labels.today') }}</dt>
-                  <dd class="mt-0.5">
+                  <p class="text-(--color-gray)">{{ t('branches.home.labels.today') }}</p>
+                  <div class="mt-0.5">
                     <template v-if="todayOf(focused)?.is_open">
                       <span class="text-(--color-brand-ink) tabular-nums">{{ todayOf(focused)!.open }}-{{ todayOf(focused)!.close }}</span>
                       <span
@@ -205,8 +207,18 @@
                       >{{ t('global.openingHours.breakShort', { times: `${b.start}-${b.end}` }) }}</span>
                     </template>
                     <span v-else class="text-(--color-gray)">{{ t('global.openingHours.closed') }}</span>
-                  </dd>
+                  </div>
                 </div>
+                <div v-if="focused.opening_hours?.length">
+                  <p class="text-(--color-gray)">{{ t('branches.home.labels.week') }}</p>
+                  <BranchHoursList
+                    :hours="focused.opening_hours"
+                    class="mt-1 rounded-2xl bg-(--color-light-gray-1) px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <dl class="flex min-w-0 flex-col gap-3 text-sm">
                 <div>
                   <dt class="text-(--color-gray)">{{ t('branches.home.labels.delivery') }}</dt>
                   <dd class="mt-0.5 text-(--color-dark-gray)" :data-cy="`branch-delivery-${focused.id}`">
@@ -219,14 +231,6 @@
                   <dd class="mt-0.5 text-(--color-dark-gray) tabular-nums">{{ focused.tel }}</dd>
                 </div>
               </dl>
-
-              <div v-if="focused.opening_hours?.length" class="min-w-0">
-                <p class="text-sm text-(--color-gray)">{{ t('branches.home.labels.week') }}</p>
-                <BranchHoursList
-                  :hours="focused.opening_hours"
-                  class="mt-1 rounded-2xl bg-(--color-light-gray-1) px-3 py-2"
-                />
-              </div>
             </div>
 
             <div class="mt-auto flex items-center gap-2 pt-6">
