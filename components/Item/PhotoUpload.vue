@@ -32,7 +32,7 @@
           type="button"
           class="inline-flex w-fit cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-sm text-(--color-danger-text) transition-colors hover:bg-(--color-danger-toast-bg)"
           data-cy="item-photo-remove"
-          @click="remove"
+          @click="removeOpen = true"
         >
           <UIcon name="material-symbols:delete-outline" class="size-4" />
           {{ t('items.form.photo.remove') }}
@@ -42,6 +42,7 @@
         <p v-if="error" class="text-xs text-(--color-danger-text)" data-cy="item-photo-error">{{ error }}</p>
       </div>
     </div>
+    <ConfirmDeleteModal v-model:open="removeOpen" :body="t('items.form.photo.removeConfirm')" @confirm="confirmRemove" />
   </div>
 </template>
 
@@ -87,8 +88,10 @@ const onPick = (event: Event) => {
   removed.value = false
 }
 
-const remove = () => {
+const removeOpen = ref(false)
+const confirmRemove = () => {
   file.value = null
   removed.value = true
+  removeOpen.value = false
 }
 </script>

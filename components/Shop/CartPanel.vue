@@ -36,7 +36,7 @@
             size="xs"
             class="self-start rounded-full"
             :aria-label="t('cart.remove', { name: line.product.name })"
-            @click="cartStore.remove(line.product.id)"
+            @click="askRemove(line.product)"
           />
         </li>
       </ul>
@@ -62,6 +62,7 @@
         />
       </div>
     </template>
+    <ConfirmDeleteModal v-model:open="removeOpen" :name="removeTarget?.name" @confirm="confirmRemove" />
   </div>
 </template>
 
@@ -75,4 +76,17 @@ const emit = defineEmits<{ checkout: [] }>()
 const { t } = useI18n()
 const { currency } = useFormatter()
 const cartStore = useCartStore()
+
+// Removing an item from the cart asks first.
+const removeTarget = ref<{ id: number, name: string } | null>(null)
+const removeOpen = ref(false)
+const askRemove = (product: { id: number, name: string }) => {
+  removeTarget.value = { id: product.id, name: product.name }
+  removeOpen.value = true
+}
+const confirmRemove = () => {
+  if (removeTarget.value) cartStore.remove(removeTarget.value.id)
+  removeOpen.value = false
+  removeTarget.value = null
+}
 </script>

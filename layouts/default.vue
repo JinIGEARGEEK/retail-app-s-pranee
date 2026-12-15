@@ -41,9 +41,6 @@
         <span v-else class="flex h-10 shrink-0 items-center rounded-lg bg-white px-2 shadow-sm shadow-black/20">
           <img src="/images/brand/logo-horizontal.png" :alt="t('layout.appName')" class="h-7 w-auto">
         </span>
-        <span class="flex min-w-0 flex-col items-start" :class="{ 'sr-only': collapsed }">
-          <span class="rounded bg-(--color-brand-yellow) px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
-        </span>
       </NuxtLink>
 
       <nav class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-2.5 py-4" :class="collapsed ? 'gap-2' : 'gap-4'" :aria-label="t('layout.navigationMenu')">
@@ -75,11 +72,8 @@
               <span v-if="!collapsed" class="min-w-0 flex-1 truncate whitespace-nowrap">{{ item.label }}</span>
               <span
                 v-if="item.badge"
-                class="flex items-center justify-center rounded-full leading-none font-semibold tabular-nums"
-                :class="[
-                  item.badgeTone === 'warn' ? 'bg-(--color-brand-yellow) text-(--color-brand-ink)' : 'bg-(--color-brand-orange) text-white',
-                  collapsed ? 'absolute -top-1 right-0.5 h-4 min-w-4 px-1 text-[10px] ring-2 ring-(--color-brand-blue)' : 'mr-1 h-5 min-w-5 px-1.5 text-[11px]',
-                ]"
+                class="flex items-center justify-center rounded-full bg-(--color-brand-orange) leading-none font-semibold text-white tabular-nums"
+                :class="collapsed ? 'absolute -top-1 right-0.5 h-4 min-w-4 px-1 text-[10px] ring-2 ring-(--color-brand-blue)' : 'h-5 min-w-5 px-1.5 text-xs'"
                 :aria-label="item.badgeLabel"
                 :data-cy="`nav-${item.key}-badge`"
               >{{ item.badge > 99 ? '99+' : item.badge }}</span>
@@ -118,8 +112,9 @@
               <UAvatar :text="userInitials" size="sm" class="shrink-0 bg-(--color-brand-yellow) font-medium text-(--color-brand-ink)" />
               <span v-if="!collapsed" class="min-w-0">
                 <span class="block truncate text-[13px] leading-tight">{{ userDisplayName }}</span>
-                <span class="block truncate text-[11px] text-white/60">{{ email }}</span>
+                <span class="mt-0.5 inline-block rounded-full bg-(--color-brand-yellow) px-2 py-0.5 text-xs leading-none font-medium whitespace-nowrap text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
               </span>
+              <span v-else class="sr-only" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
             </NuxtLink>
           </UTooltip>
           <UTooltip :text="t('layout.logout')" :content="{ side: collapsed ? 'right' : 'top', sideOffset: 10 }">

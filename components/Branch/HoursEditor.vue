@@ -98,7 +98,7 @@
                 class="flex w-7 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-md text-(--color-gray) transition-colors hover:bg-white hover:text-(--color-danger-text)"
                 :aria-label="`${dayLong(d.day)}: ${t('branches.manage.form.hours.removeBreak')} ${bi + 1}`"
                 :data-cy="`hours-break-remove-${d.day}-${bi}`"
-                @click="removeBreak(index, bi)"
+                @click="askRemoveBreak(index, bi)"
               >
                 <UIcon name="material-symbols:close" class="size-4" />
               </button>
@@ -124,6 +124,7 @@
         {{ t('branches.manage.form.hours.copyToAll', { day: dayLong(days[0]?.day ?? 1) }) }}
       </button>
     </div>
+    <ConfirmDeleteModal v-model:open="breakOpen" :name="breakName" @confirm="confirmRemoveBreak" />
   </div>
 </template>
 
@@ -175,6 +176,20 @@ const patchBreak = (index: number, breakIndex: number, changes: Partial<BranchBr
 const removeBreak = (index: number, breakIndex: number) => {
   const d = days.value[index]
   if (d) patch(index, { breaks: d.breaks.filter((_, i) => i !== breakIndex) })
+}
+
+// Removing a break asks first.
+const breakTarget = ref<{ index: number, breakIndex: number } | null>(null)
+const breakOpen = ref(false)
+const breakName = computed(() => (breakTarget.value ? `${dayLong(days.value[breakTarget.value.index]?.day ?? 1)}: ${t('branches.manage.form.hours.break')} ${breakTarget.value.breakIndex + 1}` : ''))
+const askRemoveBreak = (index: number, breakIndex: number) => {
+  breakTarget.value = { index, breakIndex }
+  breakOpen.value = true
+}
+const confirmRemoveBreak = () => {
+  if (breakTarget.value) removeBreak(breakTarget.value.index, breakTarget.value.breakIndex)
+  breakOpen.value = false
+  breakTarget.value = null
 }
 
 // First break defaults to lunch; later ones to a 15-minute pause an hour
