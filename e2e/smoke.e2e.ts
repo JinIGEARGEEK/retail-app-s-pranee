@@ -610,6 +610,7 @@ test('staff create an order for a customer, then change its items', async ({ pag
   await page.locator('input[data-cy="item-picker-search"]').fill('PVC')
   await page.getByTestId('item-add-10').click()
   await expect(page.getByTestId('item-line-10')).toBeVisible()
+  await expect(page.getByTestId('item-image-10').locator('img')).toBeVisible()
   await expect(page.getByTestId('create-subtotal')).not.toHaveText(/^฿?0(\.00)?$/)
   // A manual line: typed in by hand, priced by staff.
   await page.getByTestId('item-add-manual').click()

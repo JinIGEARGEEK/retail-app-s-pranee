@@ -4,6 +4,9 @@
     manual ones (everything editable). -->
     <ul v-if="lines.length" class="divide-y divide-(--color-light-gray-2) rounded-lg border border-(--color-light-gray-2)" data-cy="item-picker-lines">
       <li v-for="(line, i) in lines" :key="i" class="flex flex-wrap items-end gap-x-3 gap-y-2 px-3 py-2.5" :data-cy="line.product_id ? `item-line-${line.product_id}` : `item-line-manual-${i}`">
+        <div class="size-12 shrink-0 self-center overflow-hidden rounded-lg bg-(--color-light-gray-1)" :data-cy="line.product_id ? `item-image-${line.product_id}` : undefined">
+          <ShopProductImage v-if="line.product_id" :src="imageOf(line.product_id)" :alt="line.name" />
+        </div>
         <div class="min-w-0 flex-1 basis-48">
           <template v-if="line.product_id">
             <p class="truncate text-sm">{{ line.name }}</p>
@@ -53,6 +56,9 @@
     <p v-if="loading" class="text-center text-sm text-(--color-gray)">{{ t('orders.itemPicker.loading') }}</p>
     <ul v-else class="max-h-56 divide-y divide-(--color-light-gray-2) overflow-y-auto rounded-lg border border-(--color-light-gray-2)" data-cy="item-picker-results">
       <li v-for="p in matches" :key="p.id" class="flex items-center gap-3 px-3 py-2">
+        <div class="size-12 shrink-0 overflow-hidden rounded-lg bg-(--color-light-gray-1)">
+          <ShopProductImage :src="p.image_url" :alt="p.name" />
+        </div>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm">{{ p.name }}</p>
           <p class="text-xs text-(--color-gray)">{{ p.sku }} · {{ currency(p.price) }} / {{ p.unit }} · {{ p.stock > 0 ? t('orders.itemPicker.inStock', { count: p.stock }) : t('orders.itemPicker.outOfStock') }}</p>
@@ -108,6 +114,7 @@ const matches = computed(() => {
   return products.value.filter(p => !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)).slice(0, 50)
 })
 
+const imageOf = (id: number) => products.value.find(x => x.id === id)?.image_url ?? ''
 const heldOf = (id: number) => props.held?.[id] ?? 0
 const quantityOf = (id: number) => lines.value.find(l => l.product_id === id)?.quantity ?? 0
 // Most that can be ordered of a product; unknown until the catalog loads.
