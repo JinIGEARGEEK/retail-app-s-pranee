@@ -118,6 +118,24 @@
                 {{ contractorHint }}
               </p>
             </div>
+            <div>
+              <InputText
+                v-model="form.weight_kg"
+                :label="t('items.form.fields.weight')"
+                :placeholder="t('items.form.fields.weightPlaceholder')"
+                name="weight_kg"
+                :rules="isBlank(form.weight_kg) ? '' : 'positive_amount'"
+                thousands
+                :decimals="3"
+                size="lg"
+                data-cy="item-weight"
+              >
+                <template #trailing>
+                  <span class="text-sm text-(--color-gray)">{{ t('items.form.fields.weightUnit') }}{{ form.unit ? ` / ${form.unit}` : '' }}</span>
+                </template>
+              </InputText>
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.weightHint') }}</p>
+            </div>
           </div>
         </UCard>
 
@@ -294,6 +312,7 @@ const form = reactive({
   description: props.product?.description ?? '',
   price: (props.product?.price ?? '') as number | string,
   contractor_price: (props.product?.contractor_price ?? '') as number | string,
+  weight_kg: (props.product?.weight_kg || '') as number | string,
   // Per branch: opening quantity (create only) and the alert level.
   stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, { quantity: s.quantity, low_stock_at: s.low_stock_at }])) as Record<number, { quantity: number | string, low_stock_at: number | string }>,
   is_active: props.product?.is_active ?? true,
@@ -370,6 +389,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     unit: form.unit.trim(),
     price: toNumber(form.price),
     contractor_price: String(form.contractor_price ?? '').trim() === '' ? null : toNumber(form.contractor_price),
+    weight_kg: isBlank(form.weight_kg) ? 0 : toNumber(form.weight_kg),
     is_active: form.is_active,
     // Alert level per branch; the opening quantity on create only (an edit
     // never changes stock — that goes through the stock panel).

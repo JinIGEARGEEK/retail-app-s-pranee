@@ -186,8 +186,14 @@
                 <dd v-if="!zone" class="text-(--color-gray)">{{ t('checkout.price.pickZone') }}</dd>
                 <dd v-else :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
               </div>
+              <p v-if="form.fulfillment === 'delivery' && isPerKg(delivery) && weightKg > 0" class="flex justify-between gap-3 text-xs text-(--color-gray)" data-cy="checkout-weight">
+                {{ t('checkout.price.weight', { kg: weightKg.toLocaleString('en-US', { maximumFractionDigits: 3 }) }) }}
+              </p>
+              <p v-if="form.fulfillment === 'delivery' && unweighed" class="text-xs text-(--color-gray)" data-cy="checkout-unweighed">
+                {{ t('checkout.price.noWeight') }}
+              </p>
               <p v-if="form.fulfillment === 'delivery' && toFree" class="rounded-lg bg-(--color-primary-bg) px-3 py-2 text-xs text-(--color-primary)" data-cy="checkout-until-free">
-                {{ t('checkout.price.untilFree', { amount: currency(toFree) }) }}
+                {{ promoFreeKg != null ? t('checkout.price.untilFreeKg', { amount: currency(toFree), kg: promoFreeKg }) : t('checkout.price.untilFree', { amount: currency(toFree) }) }}
               </p>
               <div class="mt-2 flex items-baseline justify-between gap-3 border-t border-(--color-light-gray-2) pt-3">
                 <dt class="font-medium">{{ t('checkout.price.total') }}</dt>
@@ -245,7 +251,7 @@
 import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { deliveryFeeFor, deliveryFeeRange, deliveryZoneOf, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { activePromotion, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKg, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
@@ -287,18 +293,23 @@ const delivery = computed(() => branch.value?.delivery ?? null)
 const zone = computed(() => deliveryZoneOf(delivery.value, form.delivery_zone_id))
 const zoneOptions = computed(() => (delivery.value?.zones ?? []).map(z => ({
   value: z.id,
-  label: `${z.name} · ${z.fee === 0 ? t('checkout.price.free') : currency(z.fee)}`,
+  label: isPerKg(delivery.value) ? z.name : `${z.name} · ${z.fee === 0 ? t('checkout.price.free') : currency(z.fee)}`,
 })))
 // One area only: nothing to choose.
 watch(() => delivery.value?.zones, (zones) => {
   if (zones?.length === 1 && !form.delivery_zone_id) form.delivery_zone_id = zones[0]!.id
 }, { immediate: true })
-const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
-const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, zone.value.fee) : null))
+const weightKg = computed(() => cartStore.weightKg)
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id, weightKg.value))
+const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value) : null))
+// By weight, an item without a weight is not counted: say so.
+const unweighed = computed(() => isPerKg(delivery.value) && cartStore.lines.some(l => !l.product.weight_kg))
+const promoFreeKg = computed(() => activePromotion(delivery.value)?.free_kg ?? null)
 const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
 
 const deliveryHint = computed(() => {
   const d = delivery.value
+  if (isPerKg(d) && deliveryOffered(d)) return t('checkout.fulfillment.deliveryPerKg', { rate: currency(d!.rate_per_kg!) })
   const range = deliveryFeeRange(d)
   if (!range) return t('checkout.fulfillment.deliveryUnavailable')
   if (range.max === 0) return t('checkout.fulfillment.deliveryFree')
@@ -307,7 +318,7 @@ const deliveryHint = computed(() => {
 })
 const fulfillmentOptions = computed(() => [
   { value: 'pickup', label: t('checkout.fulfillment.pickup'), description: t('checkout.fulfillment.pickupHint') },
-  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: deliveryHint.value, disabled: !deliveryFeeRange(delivery.value) },
+  { value: 'delivery', label: t('checkout.fulfillment.delivery'), description: deliveryHint.value, disabled: !deliveryOffered(delivery.value) },
 ])
 
 // The branch's closed days can't be picked for pickup/delivery.

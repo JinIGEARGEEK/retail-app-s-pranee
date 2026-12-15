@@ -60,7 +60,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 15
+const VERSION = 17
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -87,17 +87,37 @@ const bplHours = (): BranchDayHours[] => WEEK_DAYS.map(day => openingDay(day, da
   ? { is_open: false }
   : { open: '07:30', close: '17:30', breaks: [{ start: '10:00', end: '10:15' }, { start: '12:00', end: '13:00' }] }))
 
-// Delivery: สาขาบ้านพลับ ฿150, free from ฿3,000; หนองนกเขียน ฿100 flat.
-// Each branch delivers to a few ตำบล around it, the fee rising with distance.
+// Delivery: สาขาบ้านพลับ has its own truck, ฿20 per kg, with a promotion for
+// the current month (spend ฿10,000: the first 30 kg ship free). หนองนกเขียน
+// still charges a flat fee by area. Each branch delivers to a few ตำบล
+// around it.
+const monthKey = (offset: number) => {
+  const now = new Date()
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const BPL_ZONES: DeliveryZone[] = [
+  { id: 1, name: 'ต.บ้านพลับ', fee: 50 },
+  { id: 2, name: 'ต.บ้านผือ', fee: 100 },
+  { id: 3, name: 'ต.หนองแวง', fee: 150 },
+  { id: 4, name: 'ต.จำปาโมง', fee: 200 },
+]
 const BPL_DELIVERY: BranchDelivery = {
   enabled: true,
-  zones: [
-    { id: 1, name: 'ต.บ้านพลับ', fee: 50 },
-    { id: 2, name: 'ต.บ้านผือ', fee: 100 },
-    { id: 3, name: 'ต.หนองแวง', fee: 150 },
-    { id: 4, name: 'ต.จำปาโมง', fee: 200 },
-  ],
-  free_over: 3000,
+  zones: BPL_ZONES,
+  rate_per_kg: 20,
+  promotion: {
+    name: 'โปรโมชั่นประจำเดือน',
+    min_subtotal: 10000,
+    free_kg: 30,
+    starts_on: monthKey(0),
+    // Day before the first of next month = the month's last day.
+    ends_on: (() => {
+      const [y, m] = monthKey(1).split('-').map(Number)
+      const last = new Date(y!, m! - 1, 0)
+      return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
+    })(),
+  },
 }
 const NNK_DELIVERY: BranchDelivery = {
   enabled: true,
@@ -106,9 +126,24 @@ const NNK_DELIVERY: BranchDelivery = {
     { id: 2, name: 'ต.เขือน้ำ', fee: 100 },
     { id: 3, name: 'ต.คำบง', fee: 150 },
   ],
-  free_over: null,
+  rate_per_kg: null,
+  promotion: null,
 }
 const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
+// The demo orders below (open ones and 120 days of history) were priced
+// before weight pricing: flat fee by area, free from ฿3,000 at สาขาบ้านพลับ.
+const legacyDeliveryOf = (branchId: number): BranchDelivery => ({
+  enabled: true,
+  zones: deliveryOf(branchId).zones,
+  rate_per_kg: null,
+  promotion: branchId === 1 ? { name: '', min_subtotal: 3000, free_kg: null, starts_on: null, ends_on: null } : null,
+})
+// Kilograms per unit sold, for the seed catalog.
+const WEIGHT_KG: Record<number, number> = {
+  1: 50, 2: 40, 3: 1500, 4: 1.8, 5: 5, 6: 8.9, 7: 1, 8: 5.5, 9: 5, 10: 0.9, 11: 0.02, 12: 0.35, 13: 4, 14: 0.06, 15: 0.5, 16: 0.5, 17: 0.3, 18: 1.8,
+}
+const weightOf = (items: { product_id: number, quantity: number }[]) =>
+  Math.round(items.reduce((t, i) => t + (WEIGHT_KG[i.product_id] ?? 0) * i.quantity, 0) * 1000) / 1000
 // The area an address falls in (by its ตำบล), else the branch's first one.
 const zoneFor = (branchId: number, address: string) => {
   const zones = deliveryOf(branchId).zones
@@ -123,7 +158,7 @@ const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
 }
 
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price' | 'weight_kg'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -158,7 +193,7 @@ const seed = (): MockDb => {
       ? null
       // Whole baht, except cheap items (bricks at ฿1.50) keep satang.
       : (p.price < 10 ? Math.round(p.price * (p.category_id <= 2 ? 0.93 : 0.95) * 100) / 100 : Math.floor(p.price * (p.category_id <= 2 ? 0.93 : 0.95)))
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, weight_kg: WEIGHT_KG[p.id] ?? 0, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -177,7 +212,7 @@ const seed = (): MockDb => {
   const order2Items = [item(8, 2), item(9, 1), item(14, 6)]
   const sum = (items: OrderItem[]) => items.reduce((s, i) => s + i.line_total, 0)
   const order2Zone = zoneFor(1, 'ต.บ้านผือ')
-  const order2Fee = deliveryFeeFor(BPL_DELIVERY, sum(order2Items), 'delivery', order2Zone.id)
+  const order2Fee = deliveryFeeFor(legacyDeliveryOf(1), sum(order2Items), 'delivery', order2Zone.id)
 
   // ── Demo orders: 4 in every status (32 in all, with the two above) ──
   // One of each status belongs to the demo customer, so their "My orders"
@@ -253,7 +288,7 @@ const seed = (): MockDb => {
       const items = baskets[n % baskets.length]!
       const subtotal = sum(items)
       const zone = zoneFor(branchId, person.address)
-      const deliveryFee = deliveryFeeFor(deliveryOf(branchId), subtotal, fulfillment, zone.id)
+      const deliveryFee = deliveryFeeFor(legacyDeliveryOf(branchId), subtotal, fulfillment, zone.id)
       const total = subtotal + deliveryFee
       const wantsTaxInvoice = k === 1
       const path = pathTo(plan.status, fulfillment, k)
@@ -290,6 +325,7 @@ const seed = (): MockDb => {
         note: k === 2 ? 'โทรหาก่อนเข้ารับ/ส่งของครับ' : '',
         items,
         subtotal,
+        weight_kg: weightOf(items),
         delivery_fee: deliveryFee,
         total,
         tax_invoice: wantsTaxInvoice ? { ...SAMPLE_TAX_INVOICE } : null,
@@ -360,7 +396,7 @@ const seed = (): MockDb => {
       const items = pick(baskets).map(i => item(i.product_id, i.quantity * scale))
       const subtotal = sum(items)
       const zone = zoneFor(branchId, person.address)
-      const deliveryFee = deliveryFeeFor(deliveryOf(branchId), subtotal, fulfillment, zone.id)
+      const deliveryFee = deliveryFeeFor(legacyDeliveryOf(branchId), subtotal, fulfillment, zone.id)
       const total = subtotal + deliveryFee
       const placed = new Date(date)
       placed.setHours(8 + Math.floor(random() * 8), Math.floor(random() * 60), 0, 0)
@@ -391,6 +427,7 @@ const seed = (): MockDb => {
         note: '',
         items,
         subtotal,
+        weight_kg: weightOf(items),
         delivery_fee: deliveryFee,
         total,
         tax_invoice: random() < 0.15 ? { ...SAMPLE_TAX_INVOICE } : null,
@@ -433,11 +470,18 @@ const seed = (): MockDb => {
         id: 1, code: 'BPL', name: 'สาขาบ้านพลับ', address: 'ที่อยู่ตัวอย่าง (สาขาบ้านพลับ)', tel: '042-000-000', opening_hours: bplHours(), map_url: null, is_active: true,
         delivery: BPL_DELIVERY,
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาบ้านพลับ (ตัวอย่าง)', account_number: '000-0-00000-1', promptpay_id: '0-0000-00000-00-1' },
+        payment_accounts: [
+          { id: 1, bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาบ้านพลับ (ตัวอย่าง)', account_number: '000-0-00000-1', promptpay_id: '0-0000-00000-00-1', is_active: true },
+          { id: 2, bank_name: 'ธนาคารตัวอย่าง 2 (Demo Bank 2)', account_name: 'ส.ปราณี การค้า (ตัวอย่าง)', account_number: '000-0-00000-9', promptpay_id: null, is_active: false },
+        ],
       },
       {
         id: 2, code: 'NNK', name: 'สาขาหนองนกเขียน', address: 'ที่อยู่ตัวอย่าง (สาขาหนองนกเขียน)', tel: '042-000-001', opening_hours: defaultOpeningHours(), map_url: null, is_active: true,
         delivery: NNK_DELIVERY,
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาหนองนกเขียน (ตัวอย่าง)', account_number: '000-0-00000-2', promptpay_id: null },
+        payment_accounts: [
+          { id: 1, bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาหนองนกเขียน (ตัวอย่าง)', account_number: '000-0-00000-2', promptpay_id: null, is_active: true },
+        ],
       },
     ],
     categories: [
@@ -454,7 +498,7 @@ const seed = (): MockDb => {
       {
         id: 1, number: 'SP-DEMO-0001', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'pickup', delivery_address: null, delivery_zone: null, preferred_date: null, note: '',
-        items: order1Items, subtotal: sum(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
+        items: order1Items, subtotal: sum(order1Items), weight_kg: weightOf(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
         slip: { url: placeholderSlip(sum(order1Items)), file_name: 'slip.png', uploaded_at: daysAgo(6, 9) },
         earlier_slips: [],
         amount_due: null,
@@ -472,7 +516,7 @@ const seed = (): MockDb => {
       {
         id: 2, number: 'SP-DEMO-0002', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)', delivery_zone: order2Zone.name, preferred_date: null, note: 'โทรก่อนส่ง',
-        items: order2Items, subtotal: sum(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
+        items: order2Items, subtotal: sum(order2Items), weight_kg: weightOf(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
         slip: { url: placeholderSlip(sum(order2Items) + order2Fee), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
         earlier_slips: [],
         amount_due: null,

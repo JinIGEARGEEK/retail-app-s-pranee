@@ -31,6 +31,7 @@ export default {
     deliveryFee: 'ค่าส่ง {fee}',
     deliveryFeeRange: 'ค่าส่ง {min}-{max} ตามพื้นที่',
     deliveryFree: 'ส่งฟรี',
+    deliveryPerKg: 'ค่าส่ง {rate} ต่อกก.',
     deliveryUnavailable: 'สาขานี้ไม่มีบริการจัดส่ง',
   },
   hours: {
@@ -84,6 +85,9 @@ export default {
     free: 'ฟรี',
     pickZone: 'เลือกพื้นที่ก่อน',
     untilFree: 'ซื้อเพิ่มอีก {amount} ส่งฟรี',
+    untilFreeKg: 'ซื้อเพิ่มอีก {amount} ส่งฟรี {kg} กก.แรก',
+    weight: 'น้ำหนักรวม {kg} กก.',
+    noWeight: 'สินค้าบางรายการยังไม่ระบุน้ำหนัก ร้านจะแจ้งค่าส่งที่แน่นอนอีกครั้ง',
     contractorSavings: 'ราคาผู้รับเหมา ประหยัดไป {amount}',
     total: 'ยอดรวม',
   },

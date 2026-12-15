@@ -37,6 +37,8 @@ export const useCartStore = defineStore('cart', {
     // (500 bricks + 10 bags is 2 items, not 510).
     lineCount: (state): number => state.lines.length,
     total: (state): number => roundSatang(state.lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0)),
+    // Total weight in kg (delivery is charged by it); items without a weight count 0.
+    weightKg: (state): number => Math.round(state.lines.reduce((sum, line) => sum + (line.product.weight_kg ?? 0) * line.quantity, 0) * 1000) / 1000,
     // Contractor accounts: how much less than general prices this cart costs.
     savings: (state): number => roundSatang(state.lines.reduce((sum, line) =>
       sum + Math.max(0, (line.product.general_price ?? line.product.price) - line.product.price) * line.quantity, 0)),

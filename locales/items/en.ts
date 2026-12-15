@@ -116,6 +116,10 @@ export default {
       contractorPricePlaceholder: 'Same as general',
       contractorPriceEmpty: 'Leave empty and contractors pay the general price.',
       contractorPriceHint: 'What contractor accounts pay. Not higher than the general price.',
+      weight: 'Weight per unit',
+      weightPlaceholder: '0',
+      weightUnit: 'kg',
+      weightHint: 'Used to charge delivery by weight. Leave empty to not count this item.',
       contractorSaving: '{amount} ({pct}%) below the general price',
       contractorSame: 'Same as the general price',
       stockHint: 'Each branch has its own stock and alert level. Orders take stock; cancelled orders give it back.',
@@ -132,6 +136,7 @@ export default {
       pick: 'Upload a photo',
       change: 'Change photo',
       remove: 'Remove photo',
+      removeConfirm: 'Remove this item photo?',
       alt: 'Item photo',
       hint: 'JPG, PNG or WEBP up to 5 MB. Square photos look best.',
       errors: {

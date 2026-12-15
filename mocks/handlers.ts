@@ -241,6 +241,10 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
     if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) errors.contractor_price = ['invalid']
     else if (Number.isFinite(price) && contractorPrice > price) errors.contractor_price = ['above_price']
   }
+  // Kilograms per unit; empty = not weighed (0).
+  const weightRaw = field(body, 'weight_kg').trim().replace(/,/g, '')
+  const weightKg = weightRaw ? Number(weightRaw) : 0
+  if (!Number.isFinite(weightKg) || weightKg < 0 || weightKg > 100000) errors.weight_kg = ['invalid']
   for (const row of stock) {
     const bad = (n: unknown) => n !== undefined && (!Number.isInteger(n) || (n as number) < 0)
     if (!db().branches.some(b => b.id === row.branch_id) || bad(row.quantity) || bad(row.low_stock_at)) errors.stock = ['invalid']
@@ -250,7 +254,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, weight_kg: Math.round((Number.isFinite(weightKg) ? weightKg : 0) * 1000) / 1000, is_active: isActive },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -260,11 +264,24 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 // Branch form (JSON body). Codes are short upper-case tags (BPL, NNK) and
 // unique, like names; payment fields nest under `payment.` in errors.
 const BRANCH_CODE = /^[A-Z0-9-]{2,10}$/
+const MAX_PAYMENT_ACCOUNTS = 10
 const parseBranchForm = (body: unknown, existing?: Branch) => {
   const raw = (body ?? {}) as Record<string, unknown>
   const pay = (raw.payment ?? {}) as Record<string, unknown>
   const delivery = (raw.delivery ?? {}) as Record<string, unknown>
   const text = (v: unknown) => (v == null ? '' : String(v).trim())
+  const toAccount = (a: Record<string, unknown>, fallbackId: number, active: boolean): BranchPaymentAccountEntry => ({
+    id: Number(a?.id) || fallbackId,
+    bank_name: text(a?.bank_name),
+    account_name: text(a?.account_name),
+    account_number: text(a?.account_number),
+    promptpay_id: text(a?.promptpay_id) || null,
+    is_active: active,
+  })
+  const listed = Array.isArray(raw.payment_accounts)
+  const accounts: BranchPaymentAccountEntry[] = listed
+    ? (raw.payment_accounts as Record<string, unknown>[]).map((a, i) => toAccount(a, i + 1, a?.is_active === true || a?.is_active === 'true'))
+    : [toAccount(pay, 1, true)]
   const values = {
     code: text(raw.code).toUpperCase(),
     name: text(raw.name),
@@ -279,12 +296,10 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     })) as BranchDayHours[],
     map_url: text(raw.map_url) || null,
     is_active: raw.is_active !== false && raw.is_active !== 'false',
-    payment: {
-      bank_name: text(pay.bank_name),
-      account_name: text(pay.account_name),
-      account_number: text(pay.account_number),
-      promptpay_id: text(pay.promptpay_id) || null,
-    },
+    // `payment` is what customers pay to: the active one of `payment_accounts`
+    // (a lone `payment` in the body is taken as the branch's only account).
+    payment: accounts.find(a => a.is_active) ?? accounts[0]!,
+    payment_accounts: accounts,
     delivery: {
       // Off unless asked for: delivery needs its areas set up first.
       enabled: delivery.enabled === true || delivery.enabled === 'true',
@@ -293,7 +308,19 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
         name: text(z?.name),
         fee: z?.fee == null || z.fee === '' ? Number.NaN : Number(z.fee),
       })) as DeliveryZone[],
-      free_over: delivery.free_over == null || delivery.free_over === '' ? null : Number(delivery.free_over),
+      rate_per_kg: delivery.rate_per_kg == null || delivery.rate_per_kg === '' ? null : Number(delivery.rate_per_kg),
+      promotion: delivery.promotion == null
+        ? null
+        : (() => {
+            const p = delivery.promotion as Record<string, unknown>
+            return {
+              name: text(p.name),
+              min_subtotal: p.min_subtotal == null || p.min_subtotal === '' ? Number.NaN : Number(p.min_subtotal),
+              free_kg: p.free_kg == null || p.free_kg === '' ? null : Number(p.free_kg),
+              starts_on: text(p.starts_on) || null,
+              ends_on: text(p.ends_on) || null,
+            }
+          })() as DeliveryPromotion,
     },
   }
   const errors: Record<string, string[]> = {}
@@ -313,8 +340,23 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   if (hours === 'shape') errors.opening_hours = ['invalid']
   else for (const [i, problem] of Object.entries(hours)) errors[`opening_hours.${i}`] = [problem]
   if (values.map_url && !/^https?:\/\//.test(values.map_url)) errors.map_url = ['invalid']
-  for (const key of ['bank_name', 'account_name', 'account_number'] as const) {
-    if (!values.payment[key]) errors[`payment.${key}`] = ['required']
+  // Transfer accounts: at least one, each complete, exactly one active.
+  if (!listed && !(raw.payment_accounts === undefined)) errors.payment_accounts = ['invalid']
+  if (listed) {
+    const list = values.payment_accounts
+    if (!list.length) errors.payment_accounts = ['required']
+    else if (list.length > MAX_PAYMENT_ACCOUNTS) errors.payment_accounts = ['too_many']
+    else if (list.filter(a => a.is_active).length !== 1) errors.payment_accounts = ['one_active']
+    else if (new Set(list.map(a => a.id)).size !== list.length || list.some(a => !Number.isInteger(a.id) || a.id < 1)) errors.payment_accounts = ['invalid']
+    list.forEach((a, i) => {
+      for (const key of ['bank_name', 'account_name', 'account_number'] as const) {
+        if (!a[key]) errors[`payment_accounts.${i}.${key}`] = ['required']
+      }
+    })
+  } else {
+    for (const key of ['bank_name', 'account_name', 'account_number'] as const) {
+      if (!values.payment[key]) errors[`payment.${key}`] = ['required']
+    }
   }
   // Delivery areas: at least one while delivery is on, each named once
   // with a fee of 0 or more (whole baht or satang).
@@ -333,7 +375,20 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     seenNames.add(key)
     if (!Number.isFinite(z.fee) || z.fee < 0 || Math.round(z.fee * 100) !== z.fee * 100) errors[`delivery.zones.${i}.fee`] = ['invalid']
   })
-  if (values.delivery.free_over != null && (!Number.isFinite(values.delivery.free_over) || values.delivery.free_over <= 0)) errors['delivery.free_over'] = ['invalid']
+  // Per-kg rate (whole baht or satang), when the branch prices by weight.
+  const rate = values.delivery.rate_per_kg
+  if (rate != null && (!Number.isFinite(rate) || rate < 0 || Math.round(rate * 100) !== rate * 100)) errors['delivery.rate_per_kg'] = ['invalid']
+  // The promotion: a spend to reach, kg free (empty = all free) and its days.
+  const promo = values.delivery.promotion
+  if (promo) {
+    const day = /^\d{4}-\d{2}-\d{2}$/
+    if (promo.name.length > 60) errors['delivery.promotion.name'] = ['too_long']
+    if (!Number.isFinite(promo.min_subtotal) || promo.min_subtotal < 0) errors['delivery.promotion.min_subtotal'] = ['invalid']
+    if (promo.free_kg != null && (!Number.isFinite(promo.free_kg) || promo.free_kg <= 0)) errors['delivery.promotion.free_kg'] = ['invalid']
+    if (promo.starts_on && !day.test(promo.starts_on)) errors['delivery.promotion.starts_on'] = ['invalid']
+    if (promo.ends_on && !day.test(promo.ends_on)) errors['delivery.promotion.ends_on'] = ['invalid']
+    else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors['delivery.promotion.ends_on'] = ['before_start']
+  }
   // Customers need somewhere to order from.
   if (existing?.is_active && !values.is_active && !others.some(b => b.is_active)) errors.is_active = ['last_active']
   return { errors, values }
@@ -937,7 +992,7 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
   const now = new Date().toISOString()
   const values = {
     sku, name, unit, description, category_id: categoryId!, price: money(price!),
-    contractor_price: contractorPrice === null ? null : money(contractorPrice), is_active: isActive,
+    contractor_price: contractorPrice === null ? null : money(contractorPrice), weight_kg: existing?.weight_kg ?? 0, is_active: isActive,
   }
   const by = staffName(user)
   if (existing) {
@@ -1084,6 +1139,7 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
     note,
     items,
     subtotal,
+    weight_kg: Math.round(items.reduce((t, i) => t + (db().products.find(p => p.id === i.product_id)?.weight_kg ?? 0) * i.quantity, 0) * 1000) / 1000,
     delivery_fee: money(fee),
     total: money(subtotal + fee),
     tax_invoice: null,
@@ -1211,7 +1267,7 @@ const routes: [string, RegExp, Handler][] = [
   })],
 
   // Staff see every branch; customers only those open for orders.
-  ['GET', /^\/branches$/, authed((_req, _m, user) => ok(isStaffRole(user.role) ? db().branches : db().branches.filter(b => b.is_active)))],
+  ['GET', /^\/branches$/, authed((_req, _m, user) => ok(isStaffRole(user.role) ? db().branches : db().branches.filter(b => b.is_active).map(b => ({ ...b, payment_accounts: b.payment_accounts.filter(a => a.is_active) }))))],
   ['GET', /^\/branches\/(\d+)$/, authed((_req, m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
@@ -1368,7 +1424,8 @@ const routes: [string, RegExp, Handler][] = [
 
     const now = new Date().toISOString()
     const subtotal = Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100
-    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId)
+    const weightKg = Math.round(items.reduce((t, i) => t + (catalog.find(p => p.id === i.product_id)?.weight_kg ?? 0) * i.quantity, 0) * 1000) / 1000
+    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId, weightKg)
     const order: MockOrder = {
       id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
       number: nextOrderNumber(),
@@ -1385,6 +1442,7 @@ const routes: [string, RegExp, Handler][] = [
       note: field(req.body, 'note').trim(),
       items,
       subtotal,
+      weight_kg: weightKg,
       delivery_fee: deliveryFee,
       total: Math.round((subtotal + deliveryFee) * 100) / 100,
       tax_invoice: taxInvoice.value,

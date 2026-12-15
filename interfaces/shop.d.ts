@@ -10,6 +10,13 @@ interface BranchPaymentAccount {
   promptpay_id: string | null
 }
 
+// A saved transfer account of a branch. A branch keeps several; exactly one
+// is active, and that one is what customers pay to (`Branch.payment`).
+interface BranchPaymentAccountEntry extends BranchPaymentAccount {
+  id: number
+  is_active: boolean
+}
+
 // A pause within a day's opening hours (lunch, prayer, restock …).
 interface BranchBreak {
   start: string
@@ -36,12 +43,27 @@ interface DeliveryZone {
   fee: number
 }
 
-// Delivery: on/off, the areas it reaches (at least one when on) and the
-// order size from which it is free everywhere.
+// A limited-time offer the owner changes whenever they like (e.g. this
+// month: spend ฿10,000, first 30 kg free). While it runs (inclusive
+// 'YYYY-MM-DD' days, null = open ended) and the items come to
+// `min_subtotal` or more, the first `free_kg` kg ship free and the rest at
+// the normal rate; `free_kg` null = everything ships free.
+interface DeliveryPromotion {
+  name: string
+  min_subtotal: number
+  free_kg: number | null
+  starts_on: string | null
+  ends_on: string | null
+}
+
+// Delivery: on/off, the areas it reaches (at least one when on), and how
+// it is priced: `rate_per_kg` (฿ per kg of goods, the branch's own truck)
+// or, when null, each area's flat fee. `promotion` waives part or all of it.
 interface BranchDelivery {
   enabled: boolean
   zones: DeliveryZone[]
-  free_over: number | null
+  rate_per_kg: number | null
+  promotion: DeliveryPromotion | null
 }
 
 interface Branch {
@@ -53,8 +75,11 @@ interface Branch {
   // Always 7 days, Monday first.
   opening_hours: BranchDayHours[]
   map_url: string | null
-  // Where customers transfer to before attaching the slip at checkout.
+  // Where customers transfer to before attaching the slip at checkout: the
+  // active one of `payment_accounts`.
   payment: BranchPaymentAccount
+  // Every account the branch has, exactly one active (Staff only).
+  payment_accounts: BranchPaymentAccountEntry[]
   delivery: BranchDelivery
   // Open for orders. Customers only see open branches; Staff see all, and a
   // closed branch keeps its orders and stock.
@@ -62,7 +87,8 @@ interface Branch {
 }
 
 // POST/PUT /branches body (Staff).
-type BranchSavePayload = Omit<Branch, 'id'>
+// Send `payment_accounts`; `payment` is derived from the active one.
+type BranchSavePayload = Omit<Branch, 'id' | 'payment'>
 
 // ── Catalog (per branch: price and stock can differ between branches) ──
 interface Category {
@@ -85,6 +111,8 @@ interface Product {
   // The general price — above `price` when a contractor gets a better one.
   general_price: number
   image_url: string | null
+  // Weight of one unit in kg (0 = not weighed): delivery is charged by it.
+  weight_kg: number
   // Units available to buy at this branch right now (on hand minus what
   // open orders have taken). in_stock === stock > 0.
   stock: number
@@ -109,6 +137,8 @@ interface ManagedProduct {
   price: number
   // Contractor accounts pay this instead; null = same as `price`.
   contractor_price: number | null
+  // Weight of one unit in kg (0 = not weighed).
+  weight_kg: number
   image_url: string | null
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
@@ -129,6 +159,7 @@ interface ProductSavePayload {
   unit: string
   price: number
   contractor_price: number | null
+  weight_kg: number
   is_active: boolean
   // Per branch: the low-stock alert level, plus the opening quantity when
   // creating. An edit sends no quantity: stock then changes only through
@@ -211,6 +242,8 @@ interface Order {
   items: OrderItem[]
   // Items (VAT-inclusive) + delivery fee = total, the amount to transfer.
   subtotal: number
+  // Total weight of the items in kg (what a per-kg delivery fee was based on).
+  weight_kg: number
   delivery_fee: number
   total: number
   // Set when the customer asked for a full tax invoice at checkout.

@@ -477,35 +477,75 @@ describe('mock API', () => {
   })
 
   describe('delivery, hours and tax invoice', () => {
-    it('charges the fee of the picked delivery area, free from the branch threshold', async () => {
-      const deliver = (zone: string, extra: Record<string, string> = {}) => call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: zone, ...extra }))
-      // Branch 1: ต.บ้านพลับ ฿50, ต.บ้านผือ ฿100, ต.หนองแวง ฿150, ต.จำปาโมง ฿200; free from ฿3,000.
-      const small = data<Order>(await deliver('3'))
-      expect(small).toMatchObject({ subtotal: 290, delivery_fee: 150, total: 440, delivery_zone: 'ต.หนองแวง' })
-      expect(data<Order>(await deliver('1')).delivery_fee).toBe(50)
-      const big = data<Order>(await deliver('4', { items: JSON.stringify([{ product_id: 18, quantity: 3 }]) }))
-      expect(big).toMatchObject({ subtotal: 3870, delivery_fee: 0, total: 3870, delivery_zone: 'ต.จำปาโมง' })
+    it('charges the fee of the picked delivery area at a branch priced by area', async () => {
+      const deliver = (zone: string, extra: Record<string, string> = {}) => call('POST', '/orders', orderForm({ branch_id: '2', fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: zone, ...extra }))
+      // Branch 2: ต.หนองนกเขียน free, ต.เขือน้ำ ฿100, ต.คำบง ฿150; no promotion.
+      expect(data<Order>(await deliver('3'))).toMatchObject({ subtotal: 290, delivery_fee: 150, total: 440, delivery_zone: 'ต.คำบง' })
+      expect(data<Order>(await deliver('2')).delivery_fee).toBe(100)
+      expect(data<Order>(await deliver('1')).delivery_fee).toBe(0)
       expect(fields(await deliver('')).delivery_zone_id).toEqual(['required'])
       expect(fields(await deliver('99')).delivery_zone_id).toEqual(['not_an_option'])
       const pickup = data<Order>(await call('POST', '/orders', orderForm()))
       expect(pickup).toMatchObject({ delivery_fee: 0, delivery_zone: null })
     })
 
+    it('charges by weight at a branch with its own truck, and applies the running promotion', async () => {
+      const deliver = (items: unknown[]) => call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: '2', items: JSON.stringify(items) }))
+      // Branch 1: ฿20 per kg. Cement is 50 kg a bag: 2 bags = 100 kg.
+      expect(data<Order>(await deliver([{ product_id: 1, quantity: 2 }]))).toMatchObject({ subtotal: 290, weight_kg: 100, delivery_fee: 2000, total: 2290 })
+      // Spend ฿10,000 (12 rolls of wire, 4 kg each = 48 kg): the first 30 kg are free, 18 kg charged.
+      expect(data<Order>(await deliver([{ product_id: 13, quantity: 12 }]))).toMatchObject({ subtotal: 10680, weight_kg: 48, delivery_fee: 360, total: 11040 })
+    })
+
+    it('lets staff change the rate and the promotion, and validates them', async () => {
+      const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
+      const save = (delivery: Partial<BranchDelivery>) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, ...delivery } }, STAFF)
+      const promo = { name: 'โปรเดือนหน้า', min_subtotal: 5000, free_kg: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
+      expect(fields(await save({ rate_per_kg: -1 }))['delivery.rate_per_kg']).toEqual(['invalid'])
+      const bad = fields(await save({ promotion: { ...promo, min_subtotal: Number.NaN, free_kg: 0, ends_on: '2026-12-31' } }))
+      expect(bad['delivery.promotion.min_subtotal']).toEqual(['invalid'])
+      expect(bad['delivery.promotion.free_kg']).toEqual(['invalid'])
+      expect(bad['delivery.promotion.ends_on']).toEqual(['before_start'])
+      const saved = data<Branch>(await save({ rate_per_kg: 25, promotion: promo }))
+      expect(saved.delivery).toMatchObject({ rate_per_kg: 25, promotion: promo })
+      // The promotion is for next month, so today's orders pay the plain rate.
+      const order = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x', delivery_zone_id: '1', items: JSON.stringify([{ product_id: 13, quantity: 12 }]) })))
+      expect(order.delivery_fee).toBe(1200)
+    })
+
     it('needs at least one named delivery area with a fee while delivery is on', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: unknown) => call('PUT', '/branches/1', { ...branch, delivery }, STAFF)
-      expect(fields(await save({ enabled: true, zones: [], free_over: null }))['delivery.zones']).toEqual(['required'])
-      const bad = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 50 }, { id: 2, name: 'a', fee: -1 }, { id: 3, name: '', fee: 10 }], free_over: null }))
+      const flat = { rate_per_kg: null, promotion: null }
+      expect(fields(await save({ enabled: true, zones: [], ...flat }))['delivery.zones']).toEqual(['required'])
+      const bad = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 50 }, { id: 2, name: 'a', fee: -1 }, { id: 3, name: '', fee: 10 }], ...flat }))
       expect(bad['delivery.zones.1.name']).toEqual(['duplicate'])
       expect(bad['delivery.zones.1.fee']).toEqual(['invalid'])
       expect(bad['delivery.zones.2.name']).toEqual(['required'])
-      const saved = data<Branch>(await save({ enabled: true, zones: [{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }], free_over: null }))
+      const saved = data<Branch>(await save({ enabled: true, zones: [{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }], ...flat }))
       expect(saved.delivery.zones).toEqual([{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }])
+    })
+
+    it('keeps several transfer accounts with exactly one active, and customers pay to that one', async () => {
+      const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
+      expect(branch.payment_accounts.filter(a => a.is_active)).toHaveLength(1)
+      const [first, second] = branch.payment_accounts as [BranchPaymentAccountEntry, BranchPaymentAccountEntry]
+      const save = (payment_accounts: unknown) => call('PUT', '/branches/1', { ...branch, payment_accounts }, STAFF)
+      expect(fields(await save([]))).toMatchObject({ payment_accounts: ['required'] })
+      expect(fields(await save([{ ...first, is_active: true }, { ...second, is_active: true }])).payment_accounts).toEqual(['one_active'])
+      expect(fields(await save([{ ...first, is_active: false }, { ...second, is_active: false }])).payment_accounts).toEqual(['one_active'])
+      expect(fields(await save([{ ...first, is_active: true }, { ...second, bank_name: '', is_active: false }]))['payment_accounts.1.bank_name']).toEqual(['required'])
+      // Switching the active account changes what customers see.
+      const saved = data<Branch>(await save([{ ...first, is_active: false }, { ...second, is_active: true }]))
+      expect(saved.payment.account_number).toBe(second.account_number)
+      const seen = data<Branch[]>(await call('GET', '/branches', null, CUSTOMER)).find(b => b.id === 1)!
+      expect(seen.payment.account_number).toBe(second.account_number)
+      expect(seen.payment_accounts).toHaveLength(1)
     })
 
     it('refuses delivery where the branch doesn\'t deliver', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
-      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], free_over: null } }, STAFF)
+      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], rate_per_kg: null, promotion: null } }, STAFF)
       expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x' }))).fulfillment).toEqual(['delivery_unavailable'])
     })
 

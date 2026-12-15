@@ -55,6 +55,7 @@ Rules live in `composables/utils/useOrderStatus.ts` (UI) and must match the back
 
 ## 5. Open questions
 - ~~Delivery fee and delivery area?~~ Decided 2026-12-14: each branch lists its delivery areas (name + fee); the customer picks one at checkout and pays that area's fee, free from the branch's `free_over`.
+- ~~Delivery by weight (own truck)?~~ Decided 2026-12-15 (system owner): the shop delivers with its own truck at ฿20 per kg, and the owner changes the promotion whenever they like (e.g. this month: spend ฿10,000, the first 30 kg ship free, the rest ฿20/kg). A branch prices delivery either by weight (`delivery.rate_per_kg`) or, when that is empty, by the picked area's flat fee. `free_over` is replaced by `delivery.promotion` (`min_subtotal`, `free_kg` or empty = all free, optional `starts_on` / `ends_on`). Items carry `weight_kg` (per unit) and orders `weight_kg` (the total the fee was based on). Open: items with no weight count as 0 kg, so the fee is understated until every item is weighed.
 - Minimum order / bulk pricing for contractors?
 - Real product catalog, images, per-branch prices and stock source (POS/ERP sync?).
 - Customer notifications channel (LINE OA, SMS)?

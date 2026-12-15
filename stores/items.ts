@@ -22,6 +22,7 @@ const productForm = (payload: ProductSavePayload, image: File | null, removeImag
   form.append('unit', payload.unit)
   form.append('price', String(payload.price))
   form.append('contractor_price', payload.contractor_price == null ? '' : String(payload.contractor_price))
+  form.append('weight_kg', String(payload.weight_kg ?? 0))
   form.append('is_active', payload.is_active ? 'true' : 'false')
   form.append('stock', JSON.stringify(payload.stock))
   if (image) form.append('image', image)

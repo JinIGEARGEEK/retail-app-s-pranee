@@ -167,7 +167,7 @@
               <dt class="text-(--color-gray)">{{ t('branches.home.labels.delivery') }}</dt>
               <dd class="text-(--color-dark-gray)" :data-cy="`branch-delivery-${detail.id}`">
                 {{ deliveryText(detail) }}
-                <BranchDeliveryZones v-if="detail.delivery.enabled && detail.delivery.zones.length > 1" :zones="detail.delivery.zones" class="mt-1.5" />
+                <BranchDeliveryZones v-if="detail.delivery.enabled && detail.delivery.zones.length > 1" :zones="detail.delivery.zones" :hide-fees="detail.delivery.rate_per_kg != null" class="mt-1.5" />
               </dd>
             </dl>
 

@@ -31,6 +31,7 @@ export default {
     deliveryFee: 'Delivery {fee}',
     deliveryFeeRange: 'Delivery {min}-{max} by area',
     deliveryFree: 'Free delivery',
+    deliveryPerKg: 'Delivery {rate} per kg',
     deliveryUnavailable: 'This branch doesn\'t deliver',
   },
   hours: {
@@ -85,6 +86,9 @@ export default {
     free: 'Free',
     pickZone: 'Pick your area',
     untilFree: 'Add {amount} more for free delivery',
+    untilFreeKg: 'Add {amount} more and the first {kg} kg ship free',
+    weight: 'Total weight {kg} kg',
+    noWeight: 'Some items have no weight set, so the store will confirm the exact delivery fee',
     contractorSavings: 'Contractor prices save you {amount}',
     total: 'Total',
   },

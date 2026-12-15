@@ -116,6 +116,10 @@ export default {
       contractorPricePlaceholder: 'เท่ากับราคาทั่วไป',
       contractorPriceEmpty: 'เว้นว่างไว้ ผู้รับเหมาจะจ่ายราคาทั่วไป',
       contractorPriceHint: 'ราคาที่บัญชีผู้รับเหมาจ่าย ต้องไม่สูงกว่าราคาทั่วไป',
+      weight: 'น้ำหนักต่อหน่วย',
+      weightPlaceholder: '0',
+      weightUnit: 'กก.',
+      weightHint: 'ใช้คิดค่าจัดส่งตามน้ำหนัก เว้นว่างถ้าไม่ต้องการนับน้ำหนักสินค้านี้',
       contractorSaving: 'ถูกกว่าราคาทั่วไป {amount} ({pct}%)',
       contractorSame: 'เท่ากับราคาทั่วไป',
       stockHint: 'แต่ละสาขามีสต็อกและจุดแจ้งเตือนของตัวเอง ระบบหักสต็อกเมื่อมีคำสั่งซื้อ และคืนให้เมื่อคำสั่งซื้อถูกยกเลิก',
@@ -132,6 +136,7 @@ export default {
       pick: 'อัปโหลดรูปสินค้า',
       change: 'เปลี่ยนรูป',
       remove: 'ลบรูป',
+      removeConfirm: 'ต้องการลบรูปสินค้านี้ใช่หรือไม่',
       alt: 'รูปสินค้า',
       hint: 'JPG, PNG หรือ WEBP ไม่เกิน 5 MB แนะนำภาพสี่เหลี่ยมจัตุรัส',
       errors: {

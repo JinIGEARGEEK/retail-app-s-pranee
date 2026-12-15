@@ -136,6 +136,9 @@ const lang = {
   apiFieldError: {
     not_less_than_total: 'Must be less than the order total',
     above_price: 'Must not be higher than the general price',
+    one_active: 'Exactly one account must be active',
+    too_many: 'Too many',
+    before_start: 'Must not be before the start date',
     too_short: 'This is too short.',
     past_date: 'Pick today or a later date.',
     out_of_stock: 'Some items are out of stock.',

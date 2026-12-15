@@ -1,4 +1,4 @@
-import { deliveryFeeRange } from '~/composables/utils/useDeliveryFee'
+import { activePromotion, deliveryFeeRange, deliveryOffered } from '~/composables/utils/useDeliveryFee'
 import { useI18n } from 'vue-i18n'
 import { isoWeekday } from './useOpeningHours'
 import { orderTrackerSteps, TERMINAL_ORDER_STATUSES } from './useOrderStatus'
@@ -35,10 +35,20 @@ export const useCustomerHome = () => {
 
   const deliveryText = (branch: Branch) => {
     const d = branch.delivery
-    const range = deliveryFeeRange(d)
-    if (!range) return t('branches.delivery.none')
+    if (!deliveryOffered(d)) return t('branches.delivery.none')
+    const promo = activePromotion(d)
+    const over = promo ? currency(promo.min_subtotal) : null
+    // Priced by weight: the rate, then what the running promotion gives.
+    if (d.rate_per_kg != null) {
+      const rate = t('branches.delivery.perKg', { rate: currency(d.rate_per_kg) })
+      if (!promo || !over) return rate
+      const offer = promo.free_kg != null
+        ? t('branches.delivery.promoKg', { over, kg: promo.free_kg })
+        : t('branches.delivery.promoAll', { over })
+      return `${rate} · ${offer}`
+    }
+    const range = deliveryFeeRange(d)!
     if (range.max === 0) return t('branches.delivery.free')
-    const over = d.free_over != null ? currency(d.free_over) : null
     if (range.min === range.max) {
       return over
         ? t('branches.delivery.feeFreeOver', { fee: currency(range.min), over })

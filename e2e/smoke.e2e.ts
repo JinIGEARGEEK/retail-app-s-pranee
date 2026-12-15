@@ -272,6 +272,7 @@ test('staff adds a branch with weekly hours; customers see it until it is closed
   await input('branch-tel').fill('042111222')
   await input('branch-address').fill('1 Udon Thani')
   // Monday: 07:30-17:30 with a lunch break, copied to every day; Sunday closed.
+  await page.getByRole('tab', { name: 'Opening hours' }).click()
   await page.getByTestId('hours-from-1').fill('07:30')
   await page.getByTestId('hours-to-1').fill('17:30')
   // Two breaks: lunch, then a suggested 15-minute one an hour later.
@@ -284,12 +285,15 @@ test('staff adds a branch with weekly hours; customers see it until it is closed
   await page.getByTestId('hours-break-from-6-1').fill('12:30')
   await expect(page.getByTestId('hours-error-6')).toBeVisible()
   await page.getByTestId('hours-break-remove-6-1').click()
+  await page.getByTestId('confirm-delete-confirm').click()
   await page.getByTestId('hours-break-remove-6-0').click()
+  await page.getByTestId('confirm-delete-confirm').click()
   await expect(page.getByTestId('hours-error-6')).toHaveCount(0)
 
-  await input('branch-bank').fill('Demo Bank')
-  await input('branch-account-number').fill('0000000003')
-  await input('branch-account-name').fill('S-Pranee Udon')
+  await page.getByRole('tab', { name: 'Payment' }).click()
+  await input('branch-bank-0').fill('Demo Bank')
+  await input('branch-account-number-0').fill('0000000003')
+  await input('branch-account-name-0').fill('S-Pranee Udon')
   await page.getByTestId('branch-save').click()
 
   await expect(page).toHaveURL(/\/branches$/)
@@ -372,14 +376,15 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('cart-checkout').click()
 
   await page.getByText('Delivery', { exact: true }).click()
-  // The fee follows the area picked (branch 1: ต.หนองแวง is ฿150).
+  // Branch 1 delivers by weight: 2 bags of cement are 100 kg at ฿20 per kg.
   await expect(page.getByTestId('checkout-delivery-fee')).toContainText('Pick your area')
   await page.getByTestId('checkout-zone').first().click()
   await page.getByRole('option', { name: /ต\.หนองแวง/ }).click()
-  await expect(page.getByTestId('checkout-delivery-fee')).toContainText('฿150.00')
+  await expect(page.getByTestId('checkout-delivery-fee')).toContainText('฿2,000.00')
+  await expect(page.getByTestId('checkout-weight')).toContainText('100 kg')
   await expect(page.getByTestId('checkout-until-free')).toBeVisible()
-  await expect(page.getByTestId('checkout-total')).toHaveText('฿440.00')
-  await expect(page.getByTestId('checkout-amount')).toHaveText('฿440.00')
+  await expect(page.getByTestId('checkout-total')).toHaveText('฿2,290.00')
+  await expect(page.getByTestId('checkout-amount')).toHaveText('฿2,290.00')
   await expect(page.getByTestId('promptpay-qr')).toBeVisible()
   await page.getByLabel('Delivery address').fill('1 Moo 1, Ban Phue, Udon Thani')
 
@@ -390,7 +395,8 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('slip-input').setInputFiles(SLIP_PNG)
   await page.getByTestId('checkout-submit').click()
   await page.getByTestId('order-placed-track').click()
-  await expect(page.getByTestId('order-delivery-fee')).toContainText('฿150.00')
+  await expect(page.getByTestId('order-delivery-fee')).toContainText('฿2,000.00')
+  await expect(page.getByTestId('order-weight')).toContainText('100 kg')
   await expect(page.getByTestId('order-tax-invoice')).toContainText('ACME Construction')
   await expect(page.getByTestId('order-receipt')).toHaveCount(0)
   // Order again waits until the order is finished.
@@ -417,8 +423,8 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('order-receipt').click()
   await expect(page.getByTestId('receipt-title')).toHaveText('Receipt / Tax invoice')
   await expect(page.getByTestId('receipt-buyer')).toHaveText('ACME Construction Co., Ltd.')
-  await expect(page.getByTestId('receipt-total')).toHaveText('440.00')
-  await expect(page.getByTestId('receipt-vat')).toHaveText('28.79')
+  await expect(page.getByTestId('receipt-total')).toHaveText('2,290.00')
+  await expect(page.getByTestId('receipt-vat')).toHaveText('149.81')
 
   // The bell has the update; order again refills the cart.
   await expect(page.getByTestId('header-bell-count')).toBeVisible()
