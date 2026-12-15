@@ -48,18 +48,6 @@
             data-cy="order-reorder"
             @click="onReorder"
           />
-          <ButtonPrimary
-            v-if="!isStaff && customerCanCancel(order.status)"
-            pill
-            outline
-            color="error"
-            small
-            icon="material-symbols:cancel-outline"
-            :label="t('orders.detail.cancel')"
-            :loading-auto="false"
-            data-cy="order-cancel"
-            @click="cancelOpen = true"
-          />
         </template>
       </PageHeader>
 
@@ -325,6 +313,7 @@
                 <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
               </dd>
             </div>
+            <PaymentCheckResult :order-id="order.id" :verification="order.slip.verification" @checked="(checked) => { order = checked }" />
           </dl>
         </section>
 
@@ -441,6 +430,19 @@
             </UCard>
           </div>
         </div>
+      </div>
+
+      <!-- Cancelling is rare and destructive: a quiet link at the end of the page, not a header button. -->
+      <div v-if="!isStaff && customerCanCancel(order.status)" class="flex items-center justify-between gap-3 border-t border-(--color-light-gray-2) pt-4">
+        <p class="text-sm text-(--color-gray)">{{ t('orders.detail.cancelHint') }}</p>
+        <UButton
+          color="error"
+          variant="link"
+          class="shrink-0"
+          :label="t('orders.detail.cancel')"
+          data-cy="order-cancel"
+          @click="() => { cancelOpen = true }"
+        />
       </div>
 
       <ConfirmDeleteModal

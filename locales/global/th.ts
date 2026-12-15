@@ -194,6 +194,21 @@ export default {
       completed: 'เสร็จสิ้น',
       cancelled: 'ยกเลิกแล้ว',
     },
+    payment: {
+      to_check: 'รอตรวจสลิป',
+      awaiting: 'รอโอนเงิน',
+      rejected: 'ไม่ผ่าน',
+      paid: 'รับเงินแล้ว',
+      cancelled: 'ยกเลิกแล้ว',
+    },
+    slipCheck: {
+      verified: 'ตรวจผ่าน',
+      amount_mismatch: 'ยอดไม่ตรง',
+      wrong_receiver: 'บัญชีไม่ตรง',
+      duplicate: 'สลิปซ้ำ',
+      not_genuine: 'ไม่พบสลิป',
+      unavailable: 'ตรวจไม่ได้',
+    },
   },
   // ราคาที่ลูกค้าแต่ละกลุ่มจ่าย
   priceTier: {

@@ -1023,3 +1023,61 @@ describe('mock API', () => {
     })
   })
 })
+
+// ── Payments: slip check (EasySlip stand-in) and the staff payments list ──
+describe('payments API', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetDemoData()
+  })
+
+  const placeOrder = async (slip: File) => data<Order>(await call('POST', '/orders', orderForm({}, slip)))
+  const slipNamed = (name: string, byte = 1) => new File([new Uint8Array([137, 80, 78, 71, byte])], name, { type: 'image/png' })
+
+  it('checks a slip the moment the customer sends it', async () => {
+    const order = await placeOrder(slipNamed('transfer.png'))
+    expect(order.slip?.verification?.status).toBe('verified')
+    expect(order.slip?.verification?.checked_by_name).toBeNull()
+    expect(order.slip?.verification?.amount).toBe(order.total)
+  })
+
+  it('flags a fake slip, a wrong account and a short amount', async () => {
+    expect((await placeOrder(slipNamed('fake.png', 2))).slip?.verification?.status).toBe('not_genuine')
+    expect((await placeOrder(slipNamed('wrong.png', 3))).slip?.verification?.status).toBe('wrong_receiver')
+    const short = await placeOrder(slipNamed('short.png', 4))
+    expect(short.slip?.verification?.status).toBe('amount_mismatch')
+    expect(short.slip?.verification?.amount).toBe(short.total - 100)
+  })
+
+  it('flags the same image sent for a second order as a duplicate', async () => {
+    const first = await placeOrder(slipNamed('same.png', 9))
+    const second = await placeOrder(slipNamed('same.png', 9))
+    expect(first.slip?.verification?.status).toBe('verified')
+    expect(second.slip?.verification?.status).toBe('duplicate')
+    expect(second.slip?.verification?.duplicate_order_number).toBe(first.number)
+  })
+
+  it('lists payments for staff only, with counts', async () => {
+    expect((await call('GET', '/payments', null, CUSTOMER)).status).toBe(403)
+    const list = await call('GET', '/payments', null, STAFF, { state: 'to_check' })
+    const rows = data<PaymentRow[]>(list)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every(r => r.state === 'to_check')).toBe(true)
+    // Slips waiting for staff are checked when the list is read.
+    expect(rows.every(r => r.slip?.verification)).toBe(true)
+    const summary = data<PaymentSummary>(await call('GET', '/payments/summary', null, STAFF))
+    expect(summary.to_check).toBe(rows.length)
+  })
+
+  it('lets staff check a slip again, and records who did', async () => {
+    const order = await placeOrder(slipNamed('transfer.png', 7))
+    expect((await call('POST', `/payments/${order.id}/verify`, null, CUSTOMER)).status).toBe(403)
+    const checked = data<Order>(await call('POST', `/payments/${order.id}/verify`, null, STAFF))
+    expect(checked.slip?.verification?.checked_by_name).toBeTruthy()
+  })
+
+  it('has nothing to check on an order without a slip', async () => {
+    const created = data<Order>(await call('POST', '/orders', orderForm({}, null)))
+    expect((await call('POST', `/payments/${created.id}/verify`, null, STAFF)).status).toBe(409)
+  })
+})

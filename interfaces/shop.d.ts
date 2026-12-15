@@ -208,6 +208,72 @@ interface PaymentSlip {
   url: string
   file_name: string
   uploaded_at: Date
+  // What the slip checking service (EasySlip) found; null = not checked yet.
+  verification?: SlipVerification | null
+}
+
+// Worst finding first: a slip that is not genuine outranks a duplicate, then
+// the wrong receiving account, then a different amount. 'unavailable' = the
+// service could not be reached (quota, outage): check the slip by eye.
+type SlipCheckStatus = 'verified' | 'amount_mismatch' | 'wrong_receiver' | 'duplicate' | 'not_genuine' | 'unavailable'
+
+interface SlipVerification {
+  status: SlipCheckStatus
+  // ISO time; `checked_by_name` is null when the check ran by itself on arrival.
+  checked_at: string
+  checked_by_name: string | null
+  // What the bank says the slip is (null when it is not genuine / unavailable).
+  trans_ref: string | null
+  paid_at: string | null
+  amount: number | null
+  sender_name: string | null
+  sender_bank: string | null
+  receiver_name: string | null
+  receiver_bank: string | null
+  // What the slip had to show.
+  expected_amount: number
+  // The other order that already used this slip (status 'duplicate').
+  duplicate_order_number: string | null
+  // true = passed, false = failed, null = could not be checked.
+  checks: { genuine: boolean | null, unique: boolean | null, receiver: boolean | null, amount: boolean | null }
+}
+
+// Payments menu: one row per order that has a payment to look at.
+type PaymentState = 'to_check' | 'awaiting' | 'rejected' | 'paid' | 'cancelled'
+type PaymentMethod = 'transfer' | 'counter'
+
+interface PaymentRow {
+  // The order's id: the payment is looked up and decided through the order.
+  id: number
+  order_number: string
+  customer_id: number
+  contact_name: string
+  branch_id: number
+  branch_name: string
+  order_status: OrderStatus
+  state: PaymentState
+  // Counter = confirmed without a slip (paid at the shop).
+  method: PaymentMethod | null
+  order_total: number
+  // What this payment must show: the order total, or the top-up after a short transfer.
+  amount_due: number
+  // When it was confirmed (paid rows only).
+  paid_at: string | null
+  created_at: string
+  updated_at: string
+  slip: (Omit<PaymentSlip, 'uploaded_at'> & { uploaded_at: string }) | null
+}
+
+interface PaymentSummary {
+  to_check: number
+  awaiting: number
+  rejected: number
+  paid: number
+  cancelled: number
+  // Slips waiting for staff whose check found a problem.
+  flagged: number
+  paid_today_count: number
+  paid_today_amount: number
 }
 
 interface OrderStatusEvent {

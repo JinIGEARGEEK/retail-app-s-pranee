@@ -65,6 +65,12 @@ export const useOrdersStore = defineStore('orders', {
       const response = await $api.post<ApiResponse<ApiOrder>>(`/orders/${id}/slip`, slipForm(slip))
       return parseOrder(response.data.data)
     },
+    // Staff: run the slip through EasySlip (again); the result sits on `order.slip.verification`.
+    async verifySlip (id: number): Promise<Order> {
+      const { $api } = useNuxtApp()
+      const response = await $api.post<ApiResponse<ApiOrder>>(`/payments/${id}/verify`)
+      return parseOrder(response.data.data)
+    },
     async cancel (id: number, note: string): Promise<Order> {
       const { $api } = useNuxtApp()
       const response = await $api.post<ApiResponse<ApiOrder>>(`/orders/${id}/cancel`, { note })

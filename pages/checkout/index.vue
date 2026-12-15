@@ -108,6 +108,7 @@
                   :label="form.fulfillment === 'delivery' ? t('checkout.fields.deliveryDate') : t('checkout.fields.pickupDate')"
                   name="preferred_date"
                   rules="not_past_date"
+                  :placeholder="t('checkout.fields.datePlaceholder')"
                   class="sm:max-w-xs"
                   :is-date-unavailable="closedOn"
                   data-cy="checkout-date"

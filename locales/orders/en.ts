@@ -74,6 +74,7 @@ export default {
     reuploadSubmit: 'Send new slip',
     reuploaded: 'New slip sent',
     cancel: 'Cancel order',
+    cancelHint: 'Changed your mind? You can cancel until the shop starts preparing the order.',
     cancelTitle: 'Cancel this order?',
     cancelBody: 'Order {number} will be cancelled. If you already transferred, the store will contact you about a refund.',
     cancelConfirm: 'Cancel order',

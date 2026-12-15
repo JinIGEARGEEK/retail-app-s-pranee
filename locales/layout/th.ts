@@ -12,6 +12,7 @@ export default {
     staff: 'บัญชีพนักงาน',
     dashboard: 'แดชบอร์ด',
     customers: 'ลูกค้า',
+    payments: 'การชำระเงิน',
   },
   collapseMenu: 'ย่อเมนู',
   expandMenu: 'ขยายเมนู',

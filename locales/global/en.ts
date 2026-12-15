@@ -198,6 +198,21 @@ const lang = {
       completed: 'Completed',
       cancelled: 'Cancelled',
     },
+    payment: {
+      to_check: 'To check',
+      awaiting: 'Waiting for transfer',
+      rejected: 'Rejected',
+      paid: 'Paid',
+      cancelled: 'Cancelled',
+    },
+    slipCheck: {
+      verified: 'Verified',
+      amount_mismatch: 'Wrong amount',
+      wrong_receiver: 'Wrong account',
+      duplicate: 'Duplicate slip',
+      not_genuine: 'Slip not found',
+      unavailable: 'Could not check',
+    },
   },
   // Price lists: who pays which price.
   priceTier: {

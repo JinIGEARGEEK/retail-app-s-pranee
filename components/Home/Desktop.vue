@@ -80,6 +80,11 @@
             </NuxtLink>
           </div>
         </template>
+        <template v-else-if="loading">
+          <USkeleton class="h-5 w-2/3 bg-white/20" />
+          <USkeleton class="mt-3 h-4 w-full bg-white/15" />
+          <USkeleton class="mt-2 h-4 w-3/4 bg-white/15" />
+        </template>
         <template v-else>
           <p class="text-lg font-medium">{{ t('branches.home.desktop.noBranch') }}</p>
           <p class="mt-2 text-sm text-white/75">{{ t('branches.home.desktop.noBranchBody') }}</p>

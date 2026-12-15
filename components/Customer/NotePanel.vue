@@ -4,7 +4,7 @@
       <div class="flex items-center gap-2">
         <UIcon name="material-symbols:sticky-note-2-outline" class="size-5 text-(--color-primary)" aria-hidden="true" />
         <p class="flex-1 font-medium">{{ t('customers.detail.note.heading') }}</p>
-        <span class="inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-[11px] leading-none text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
+        <span class="inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-xs leading-none text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
           <UIcon name="material-symbols:lock-outline" class="size-3" aria-hidden="true" />
           {{ t('customers.detail.note.staffOnly') }}
         </span>
@@ -34,7 +34,7 @@
 
     <div v-else-if="note" class="relative rounded-lg bg-(--color-warning-bg) px-3 py-2.5 pr-10 ring ring-(--color-brand-yellow)/60" data-cy="customer-note">
       <p class="text-sm whitespace-pre-line" data-cy="customer-note-body">{{ note.body }}</p>
-      <p class="mt-1.5 text-[11px] text-(--color-gray)">{{ t('customers.detail.note.editedBy', { name: note.updated_by_name, time: dateTimeFormat(note.updated_at) }) }}</p>
+      <p class="mt-1.5 text-xs text-(--color-gray)">{{ t('customers.detail.note.editedBy', { name: note.updated_by_name, time: dateTimeFormat(note.updated_at) }) }}</p>
       <UButton
         icon="material-symbols:edit-outline"
         variant="ghost"

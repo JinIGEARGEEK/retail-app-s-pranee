@@ -4,7 +4,7 @@
       <div class="flex items-center gap-2">
         <UIcon name="material-symbols:groups-outline" class="size-5 text-(--color-primary)" aria-hidden="true" />
         <p class="flex-1 font-medium">{{ t('orders.internal.heading') }}</p>
-        <span class="inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-[11px] leading-none text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
+        <span class="inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-xs leading-none text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
           <UIcon name="material-symbols:lock-outline" class="size-3" aria-hidden="true" />
           {{ t('orders.internal.staffOnly') }}
         </span>
@@ -55,7 +55,7 @@
             {{ t('orders.internal.note') }}
           </p>
           <p class="text-sm whitespace-pre-line" data-cy="internal-note-body">{{ internal.note.body }}</p>
-          <p class="mt-1.5 text-[11px] text-(--color-gray)">
+          <p class="mt-1.5 text-xs text-(--color-gray)">
             {{ t('orders.internal.editedBy', { name: internal.note.updated_by_name, time: dateTimeFormat(internal.note.updated_at) }) }}
           </p>
           <UButton
@@ -131,7 +131,7 @@
             @keydown.ctrl.enter.prevent="sendComment"
           />
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] text-(--color-gray)">{{ t('orders.internal.sendHint') }}</span>
+            <span class="text-xs text-(--color-gray)">{{ t('orders.internal.sendHint') }}</span>
             <UButton
               size="sm"
               icon="material-symbols:send-outline"

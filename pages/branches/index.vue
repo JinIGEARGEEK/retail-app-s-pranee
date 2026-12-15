@@ -30,7 +30,7 @@
         <div class="min-w-0 md:max-w-72" :class="{ 'opacity-60': !asBranch(r).is_active }" :data-cy="isMobile ? undefined : `branch-card-${asBranch(r).id}`">
           <p class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/branches/${asBranch(r).id}`" class="font-medium text-(--color-primary) hover:underline" :data-cy="isMobile ? undefined : `branch-edit-${asBranch(r).id}`">{{ asBranch(r).name }}</NuxtLink>
-            <span class="rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-[11px] leading-none tracking-wide text-(--color-dark-gray) ring ring-(--color-light-gray-2)">{{ asBranch(r).code }}</span>
+            <span class="rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-xs leading-none tracking-wide text-(--color-dark-gray) ring ring-(--color-light-gray-2)">{{ asBranch(r).code }}</span>
           </p>
           <p class="mt-0.5 text-sm tabular-nums">{{ asBranch(r).tel }}</p>
           <p class="mt-0.5 line-clamp-2 text-xs text-(--color-gray)">

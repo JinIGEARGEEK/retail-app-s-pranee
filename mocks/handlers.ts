@@ -3,7 +3,8 @@
 // message, fields } }` errors, 401/403/404/422 where a real backend would.
 import { db, save } from './db'
 import { demoLineProfileForCode } from './lineDemo'
-import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
+import type { MockOrder, MockProduct, MockSlip, MockStock, MockUser } from './db'
+import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
@@ -122,8 +123,8 @@ const storeImage = async (file: File, maxSide: number): Promise<string> => {
   return url
 }
 
-const storeSlip = async (file: File): Promise<MockOrder['slip']> =>
-  ({ url: await storeImage(file, 1000), file_name: file.name, uploaded_at: new Date().toISOString() })
+const storeSlip = async (file: File): Promise<MockSlip> =>
+  ({ url: await storeImage(file, 1000), file_name: file.name, uploaded_at: new Date().toISOString(), verification: null })
 
 const slipError = (slip: unknown): string | null => {
   if (!(slip instanceof File) || slip.size === 0) return 'required'
@@ -497,6 +498,56 @@ const findOrderFor = (id: number, user: MockUser) => {
 
 const NOTE_MAX = 1000
 const staffName = (u: MockUser) => `${u.first_name} ${u.last_name}`.trim()
+
+// ── Payments: derived from orders ────────────────────────────────────────
+const PAID_STATUSES: OrderStatus[] = ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed']
+const PAYMENT_STATE: Partial<Record<OrderStatus, PaymentState>> = {
+  awaiting_payment: 'awaiting',
+  pending_review: 'to_check',
+  payment_rejected: 'rejected',
+  cancelled: 'cancelled',
+}
+const paymentRow = (o: MockOrder): PaymentRow | null => {
+  const state = PAYMENT_STATE[o.status] ?? 'paid'
+  // A cancelled order nobody paid for has no payment to show.
+  if (state === 'cancelled' && !o.slip) return null
+  const paidEvent = o.status_history.find(e => PAID_STATUSES.includes(e.status))
+  return {
+    id: o.id,
+    order_number: o.number,
+    customer_id: o.customer_id,
+    contact_name: o.contact_name,
+    branch_id: o.branch_id,
+    branch_name: o.branch_name,
+    order_status: o.status,
+    state,
+    method: o.slip ? 'transfer' : state === 'paid' ? 'counter' : null,
+    order_total: o.total,
+    amount_due: o.amount_due ?? o.total,
+    paid_at: state === 'paid' ? (paidEvent?.created_at ?? o.created_at) : null,
+    created_at: o.created_at,
+    updated_at: o.updated_at,
+    slip: o.slip,
+  }
+}
+const paymentRows = (user: MockUser): PaymentRow[] =>
+  db().orders.filter(o => canSeeOrder(user, o)).map(paymentRow).filter((r): r is PaymentRow => !!r)
+const paymentSummary = (user: MockUser): PaymentSummary => {
+  const rows = paymentRows(user)
+  const today = todayDateOnly()
+  const paidToday = rows.filter(r => r.state === 'paid' && r.paid_at && localDate(r.paid_at) === today)
+  const count = (state: PaymentState) => rows.filter(r => r.state === state).length
+  return {
+    to_check: count('to_check'),
+    awaiting: count('awaiting'),
+    rejected: count('rejected'),
+    paid: count('paid'),
+    cancelled: count('cancelled'),
+    flagged: rows.filter(r => r.state === 'to_check' && r.slip?.verification && r.slip.verification.status !== 'verified').length,
+    paid_today_count: paidToday.length,
+    paid_today_amount: Math.round(paidToday.reduce((sum, r) => sum + r.order_total, 0) * 100) / 100,
+  }
+}
 const orderInternal = (orderId: number): OrderInternal => {
   const note = db().order_notes.find(n => n.order_id === orderId)
   return {
@@ -1479,6 +1530,8 @@ const routes: [string, RegExp, Handler][] = [
       updated_at: now,
     }
     pushStatus(order, order.status, '', user)
+    // A slip is checked with EasySlip the moment it arrives.
+    if (order.slip) order.slip.verification = await verifySlip(order, order.slip, null)
     // The order holds its stock from now on; cancelling gives it back.
     db().orders.push(order)
     for (const item of items) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
@@ -1538,6 +1591,57 @@ const routes: [string, RegExp, Handler][] = [
     if (order.slip) order.earlier_slips = [...(order.earlier_slips ?? []), order.slip]
     order.slip = await storeSlip(slip as File)
     pushStatus(order, 'pending_review', '', user)
+    order.slip.verification = await verifySlip(order, order.slip, null)
+    save()
+    return ok(order)
+  })],
+
+  // ── Payments (Staff): every order's payment, the slip check, today's money ──
+  ['GET', /^\/payments\/summary$/, authed((_req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    return ok(paymentSummary(user))
+  })],
+  ['GET', /^\/payments$/, authed(async (req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const from = req.params.from || ''
+    const to = req.params.to || ''
+    const dateErrors: Record<string, string[]> = {}
+    if (from && !DATE_ONLY.test(from)) dateErrors.from = ['invalid']
+    if (to && !DATE_ONLY.test(to)) dateErrors.to = ['invalid']
+    else if (from && to && from > to) dateErrors.to = ['invalid']
+    if (Object.keys(dateErrors).length) return validation(dateErrors)
+    // Slips waiting for staff are checked on arrival; catch up on any that were not.
+    for (const o of db().orders) {
+      if (o.status === 'pending_review' && o.slip && !o.slip.verification && canSeeOrder(user, o)) o.slip.verification = await verifySlip(o, o.slip, null)
+    }
+    save()
+    const search = (req.params.search || '').trim().toLowerCase()
+    let items = paymentRows(user)
+      .filter(r => (!from || localDate(r.created_at) >= from) && (!to || localDate(r.created_at) <= to))
+      .filter(r => !req.params.state || r.state === req.params.state)
+      .filter(r => !req.params.branch_id || r.branch_id === Number(req.params.branch_id))
+      .filter(r => !search || r.order_number.toLowerCase().includes(search) || r.contact_name.toLowerCase().includes(search)
+        || (r.slip?.verification?.trans_ref ?? '').toLowerCase().includes(search))
+    const sort = req.params.sort || '-created_at'
+    const key = sort.replace(/^-/, '') as keyof PaymentRow
+    const dir = sort.startsWith('-') ? -1 : 1
+    items = [...items].sort((a, b) => {
+      const x = a[key] as string | number | null
+      const y = b[key] as string | number | null
+      return (x ?? '') < (y ?? '') ? -dir : (x ?? '') > (y ?? '') ? dir : 0
+    })
+    return paged(items, req.params)
+  })],
+  // Run the slip through EasySlip again (the result is kept on the slip).
+  ['POST', /^\/payments\/(\d+)\/verify$/, authed(async (_req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const order = findOrderFor(Number(m[1]), user)
+    if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
+    if (!order.slip) return fail(409, 'NO_SLIP', 'This order has no slip to check')
+    order.slip.verification = await verifySlip(order, order.slip, staffName(user))
     save()
     return ok(order)
   })],

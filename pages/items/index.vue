@@ -79,7 +79,7 @@
           </span>
           <span class="min-w-0">
             <span class="line-clamp-2 text-sm text-(--color-primary) group-hover:underline">{{ asProduct(row).name }}</span>
-            <span class="mt-0.5 inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-[11px] leading-none tracking-wide text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
+            <span class="mt-0.5 inline-flex items-center gap-1 rounded bg-(--color-light-gray-1) px-1.5 py-0.5 text-xs leading-none tracking-wide text-(--color-dark-gray) ring ring-(--color-light-gray-2)">
               <UIcon name="material-symbols:barcode" class="size-3" aria-hidden="true" />
               {{ asProduct(row).sku }}
             </span>

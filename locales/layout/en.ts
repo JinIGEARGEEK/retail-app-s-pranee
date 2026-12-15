@@ -12,6 +12,7 @@ export default {
     staff: 'Staff accounts',
     dashboard: 'Dashboard',
     customers: 'Customers',
+    payments: 'Payments',
   },
   collapseMenu: 'Collapse menu',
   expandMenu: 'Expand menu',

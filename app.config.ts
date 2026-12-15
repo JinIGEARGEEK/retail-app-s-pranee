@@ -144,6 +144,15 @@ export default defineAppConfig({
      * darker shades (global.css --ui-success etc.) so their text reads on
      * white. Labeled actions never use `ghost` (no fill, it vanishes).
      */
+    // Badges: Nuxt UI's `sm` is 10px, too small for Thai glyphs (status, segment and
+    // active badges all use it). Lift it to 12px; the box grows with the text.
+    badge: {
+      variants: {
+        size: {
+          sm: { base: 'text-xs/4 px-2 py-0.5 gap-1 rounded-sm' },
+        },
+      },
+    },
     button: {
       compoundVariants: [
         { color: 'primary', variant: 'outline', class: 'bg-white ring-primary hover:bg-primary/10 active:bg-primary/15 disabled:bg-white' },

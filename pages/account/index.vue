@@ -50,6 +50,13 @@
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
           </NuxtLink>
         </li>
+        <li v-if="userStore.isStaff" class="md:hidden">
+          <NuxtLink to="/customers" class="account-row" data-cy="account-customers">
+            <UIcon name="material-symbols:group-outline" class="size-5 text-(--color-primary)" />
+            <span class="flex-1">{{ t('layout.nav.customers') }}</span>
+            <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
+          </NuxtLink>
+        </li>
         <li v-if="userStore.isAdmin" class="md:hidden">
           <NuxtLink to="/branches" class="account-row" data-cy="account-branches">
             <UIcon name="material-symbols:store-outline" class="size-5 text-(--color-primary)" />

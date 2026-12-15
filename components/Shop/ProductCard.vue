@@ -23,10 +23,10 @@
       gray code; contractors search by it, nobody needs it to stand out). -->
       <p class="line-clamp-2 text-sm leading-snug font-medium sm:text-base" :class="product.in_stock ? 'text-(--color-brand-ink)' : 'text-(--color-gray)'">{{ product.name }}</p>
       <p v-if="product.description" class="mt-0.5 line-clamp-1 text-xs text-(--color-gray) sm:text-sm">{{ product.description }}</p>
-      <p class="mt-1 text-[11px] leading-none tracking-wide text-(--color-gray)" :aria-label="t('shop.sku', { sku: product.sku })">{{ product.sku }}</p>
+      <p class="mt-1 text-xs leading-none tracking-wide text-(--color-gray)" :aria-label="t('shop.sku', { sku: product.sku })">{{ product.sku }}</p>
       <!-- Contractor accounts: their price, with the general one struck through. -->
       <p v-if="discounted" class="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2 text-xs" :data-cy="`product-contractor-${product.id}`">
-        <span class="rounded bg-(--color-primary-bg) px-1.5 py-0.5 text-[11px] leading-none text-(--color-primary)">{{ t('global.priceTier.contractor') }}</span>
+        <span class="rounded bg-(--color-primary-bg) px-1.5 py-0.5 text-xs leading-none text-(--color-primary)">{{ t('global.priceTier.contractor') }}</span>
         <s class="text-(--color-gray)" :aria-label="t('shop.generalPrice', { price: currency(product.general_price) })">{{ currency(product.general_price) }}</s>
       </p>
       <div class="flex flex-wrap items-baseline gap-x-1" :class="discounted ? 'pt-0.5' : 'mt-auto pt-2'">

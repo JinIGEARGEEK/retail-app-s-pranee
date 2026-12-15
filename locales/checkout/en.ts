@@ -20,6 +20,7 @@ export default {
     deliveryAddressPlaceholder: 'House no., village, road, sub-district, district, province',
     pickupDate: 'Pickup date (optional)',
     deliveryDate: 'Preferred delivery date (optional)',
+    datePlaceholder: 'Pick a date, or leave empty',
     note: 'Note to the store (optional)',
     notePlaceholder: 'e.g. call before delivery, unload at the back gate',
   },

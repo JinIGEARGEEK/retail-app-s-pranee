@@ -46,7 +46,7 @@
       <nav class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-2.5 py-4" :class="collapsed ? 'gap-2' : 'gap-4'" :aria-label="t('layout.navigationMenu')">
         <div v-for="(group, gi) in navGroups" :key="group.key" class="flex flex-col gap-0.5">
           <!-- Collapsed: a thin rule between groups instead of the name. -->
-          <p v-if="!collapsed" class="px-2.5 pb-1 text-[11px] font-medium tracking-wide whitespace-nowrap text-white/50">{{ group.label }}</p>
+          <p v-if="!collapsed" class="px-2.5 pb-1 text-xs font-medium tracking-wide whitespace-nowrap text-white/50">{{ group.label }}</p>
           <span v-else-if="gi > 0" class="mx-2 mb-2 border-t border-white/15" aria-hidden="true" />
           <UTooltip
             v-for="item in group.items"
@@ -296,6 +296,16 @@ const itemsItem = computed<NavItem>(() => ({
   badgeTone: 'warn',
   badgeLabel: t('layout.badges.stock', { out: alertsStore.stock.out, low: alertsStore.stock.low }),
 }))
+// Staff: slips waiting for a check, same count as the orders badge.
+const paymentsItem = computed<NavItem>(() => ({
+  key: 'payments',
+  icon: 'material-symbols:payments-outline',
+  activeIcon: 'material-symbols:payments',
+  label: t('layout.nav.payments'),
+  path: '/payments',
+  badge: alertsStore.pendingReview,
+  badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),
+}))
 const dashboardItem = computed<NavItem>(() => ({
   key: 'dashboard',
   icon: 'material-symbols:monitoring',
@@ -339,26 +349,26 @@ const homeItem = computed<NavItem>(() => ({
 const navItems = computed(() => {
   if (!isStaff.value) return [homeItem.value, ordersItem.value]
   return isAdmin.value
-    ? [dashboardItem.value, ordersItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
-    : [ordersItem.value, dashboardItem.value, itemsItem.value, customersItem.value]
+    ? [dashboardItem.value, ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
+    : [ordersItem.value, paymentsItem.value, dashboardItem.value, itemsItem.value, customersItem.value]
 })
 // Sidebar sections (desktop). The flat `navItems` order still drives the
 // mobile tab bar.
 const navGroups = computed(() => isAdmin.value
   ? [
       { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
-      { key: 'sales', label: t('layout.navGroups.sales'), items: [ordersItem.value, customersItem.value, itemsItem.value] },
+      { key: 'sales', label: t('layout.navGroups.sales'), items: [ordersItem.value, paymentsItem.value, customersItem.value, itemsItem.value] },
       { key: 'settings', label: t('layout.navGroups.settings'), items: [branchesItem.value, staffItem.value] },
     ]
   : [
-      { key: 'work', label: t('layout.navGroups.work'), items: [ordersItem.value, itemsItem.value, customersItem.value] },
+      { key: 'work', label: t('layout.navGroups.work'), items: [ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value] },
       { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
     ])
 // Staff screens are mostly wide tables: give them the room the narrow
 // sidebar frees; the shop keeps its reading width.
 const contentWidth = computed(() => (isStaff.value ? 'max-w-[100rem]' : 'max-w-7xl'))
-// Mobile tab bar: at most four sections plus Profile (Admin reaches
-// Branches and Staff accounts from the profile page on a phone).
+// Mobile tab bar: at most four sections plus Profile (Staff reach Customers,
+// Admin also Branches and Staff accounts, from the profile page on a phone).
 const tabItems = computed(() => [...navItems.value.slice(0, 4), profileItem.value])
 
 const showTabBar = computed(() => !route.meta.hideTabBar)

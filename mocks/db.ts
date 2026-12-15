@@ -32,11 +32,13 @@ export type MockProduct = Omit<Product, 'in_stock' | 'stock' | 'general_price'> 
 }
 
 // Orders are stored the way the API sends them: dates as ISO strings.
+export type MockSlip = { url: string, file_name: string, uploaded_at: string, verification?: SlipVerification | null }
+
 export type MockOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'earlier_slips' | 'status_history'> & {
   created_at: string
   updated_at: string
-  slip: { url: string, file_name: string, uploaded_at: string } | null
-  earlier_slips: { url: string, file_name: string, uploaded_at: string }[]
+  slip: MockSlip | null
+  earlier_slips: MockSlip[]
   status_history: { status: OrderStatus, note: string, created_at: string, created_by_name: string }[]
 }
 
