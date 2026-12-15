@@ -145,11 +145,13 @@ export default defineAppConfig({
      * white. Labeled actions never use `ghost` (no fill, it vanishes).
      */
     // Badges: Nuxt UI's `sm` is 10px, too small for Thai glyphs (status, segment and
-    // active badges all use it). Lift it to 12px; the box grows with the text.
+    // active badges all use it). Lift it to 12px (`text-xs` is 14px here, so the size
+    // is explicit); the box grows with the text. Badges are chrome: 12px is their size.
     badge: {
       variants: {
         size: {
-          sm: { base: 'text-xs/4 px-2 py-0.5 gap-1 rounded-sm' },
+          sm: { base: 'text-[12px]/4 px-2 py-0.5 gap-1 rounded-sm' },
+          md: { base: 'text-[12px]/4 px-2 py-1 gap-1 rounded-md' },
         },
       },
     },
