@@ -18,7 +18,7 @@
         <dt>{{ t('checkout.price.delivery') }}</dt>
         <dd>{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
       </div>
-      <p v-if="weightKg" class="text-xs text-(--color-gray)" data-cy="order-weight">{{ t('checkout.price.weight', { kg: weightKg.toLocaleString('en-US', { maximumFractionDigits: 3 }) }) }}</p>
+      <p v-if="distanceKm" class="text-xs text-(--color-gray)" data-cy="order-distance">{{ t('checkout.price.distance', { km: distanceKm.toLocaleString('en-US', { maximumFractionDigits: 2 }) }) }}</p>
     </dl>
     <div class="mt-2 flex items-baseline justify-between border-t border-(--color-light-gray-2) pt-3">
       <span class="font-medium">{{ t('cart.total') }}</span>
@@ -39,8 +39,8 @@ defineProps<{
   // The saved order's breakdown; delivery orders show items + fee.
   subtotal?: number
   deliveryFee?: number | null
-  // Total weight in kg, shown under the delivery fee when known.
-  weightKg?: number | null
+  // Km the fee was charged for, shown under the delivery fee when known.
+  distanceKm?: number | null
   fulfillment?: FulfillmentMethod
 }>()
 

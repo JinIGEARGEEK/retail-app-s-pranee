@@ -376,15 +376,15 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('cart-checkout').click()
 
   await page.getByText('Delivery', { exact: true }).click()
-  // Branch 1 delivers by weight: 2 bags of cement are 100 kg at ฿20 per kg.
+  // Branch 1 delivers by distance at ฿20 per km: ต.หนองแวง is 25 km away.
   await expect(page.getByTestId('checkout-delivery-fee')).toContainText('Pick your area')
   await page.getByTestId('checkout-zone').first().click()
   await page.getByRole('option', { name: /ต\.หนองแวง/ }).click()
-  await expect(page.getByTestId('checkout-delivery-fee')).toContainText('฿2,000.00')
-  await expect(page.getByTestId('checkout-weight')).toContainText('100 kg')
+  await expect(page.getByTestId('checkout-delivery-fee')).toContainText('฿500.00')
+  await expect(page.getByTestId('checkout-distance')).toContainText('25 km')
   await expect(page.getByTestId('checkout-until-free')).toBeVisible()
-  await expect(page.getByTestId('checkout-total')).toHaveText('฿2,290.00')
-  await expect(page.getByTestId('checkout-amount')).toHaveText('฿2,290.00')
+  await expect(page.getByTestId('checkout-total')).toHaveText('฿790.00')
+  await expect(page.getByTestId('checkout-amount')).toHaveText('฿790.00')
   await expect(page.getByTestId('promptpay-qr')).toBeVisible()
   await page.getByLabel('Delivery address').fill('1 Moo 1, Ban Phue, Udon Thani')
 
@@ -395,8 +395,8 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('slip-input').setInputFiles(SLIP_PNG)
   await page.getByTestId('checkout-submit').click()
   await page.getByTestId('order-placed-track').click()
-  await expect(page.getByTestId('order-delivery-fee')).toContainText('฿2,000.00')
-  await expect(page.getByTestId('order-weight')).toContainText('100 kg')
+  await expect(page.getByTestId('order-delivery-fee')).toContainText('฿500.00')
+  await expect(page.getByTestId('order-distance')).toContainText('25 km')
   await expect(page.getByTestId('order-tax-invoice')).toContainText('ACME Construction')
   await expect(page.getByTestId('order-receipt')).toHaveCount(0)
   // Order again waits until the order is finished.
@@ -423,8 +423,8 @@ test('delivery fee, PromptPay QR and a tax invoice carry through to the receipt;
   await page.getByTestId('order-receipt').click()
   await expect(page.getByTestId('receipt-title')).toHaveText('Receipt / Tax invoice')
   await expect(page.getByTestId('receipt-buyer')).toHaveText('ACME Construction Co., Ltd.')
-  await expect(page.getByTestId('receipt-total')).toHaveText('2,290.00')
-  await expect(page.getByTestId('receipt-vat')).toHaveText('149.81')
+  await expect(page.getByTestId('receipt-total')).toHaveText('790.00')
+  await expect(page.getByTestId('receipt-vat')).toHaveText('51.68')
 
   // The bell has the update; order again refills the cart.
   await expect(page.getByTestId('header-bell-count')).toBeVisible()

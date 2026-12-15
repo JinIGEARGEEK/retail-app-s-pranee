@@ -186,14 +186,11 @@
                 <dd v-if="!zone" class="text-(--color-gray)">{{ t('checkout.price.pickZone') }}</dd>
                 <dd v-else :class="deliveryFee === 0 ? 'text-(--color-success-text)' : ''">{{ deliveryFee === 0 ? t('checkout.price.free') : currency(deliveryFee) }}</dd>
               </div>
-              <p v-if="form.fulfillment === 'delivery' && isPerKg(delivery) && weightKg > 0" class="flex justify-between gap-3 text-xs text-(--color-gray)" data-cy="checkout-weight">
-                {{ t('checkout.price.weight', { kg: weightKg.toLocaleString('en-US', { maximumFractionDigits: 3 }) }) }}
-              </p>
-              <p v-if="form.fulfillment === 'delivery' && unweighed" class="text-xs text-(--color-gray)" data-cy="checkout-unweighed">
-                {{ t('checkout.price.noWeight') }}
+              <p v-if="form.fulfillment === 'delivery' && isPerKm(delivery) && zone" class="text-xs text-(--color-gray)" data-cy="checkout-distance">
+                {{ t('checkout.price.distance', { km: zone.distance_km.toLocaleString('en-US', { maximumFractionDigits: 2 }) }) }}
               </p>
               <p v-if="form.fulfillment === 'delivery' && toFree" class="rounded-lg bg-(--color-primary-bg) px-3 py-2 text-xs text-(--color-primary)" data-cy="checkout-until-free">
-                {{ promoFreeKg != null ? t('checkout.price.untilFreeKg', { amount: currency(toFree), kg: promoFreeKg }) : t('checkout.price.untilFree', { amount: currency(toFree) }) }}
+                {{ promoFreeKm != null ? t('checkout.price.untilFreeKm', { amount: currency(toFree), km: promoFreeKm }) : t('checkout.price.untilFree', { amount: currency(toFree) }) }}
               </p>
               <div class="mt-2 flex items-baseline justify-between gap-3 border-t border-(--color-light-gray-2) pt-3">
                 <dt class="font-medium">{{ t('checkout.price.total') }}</dt>
@@ -251,7 +248,7 @@
 import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { activePromotion, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKg, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { activePromotion, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
@@ -293,23 +290,20 @@ const delivery = computed(() => branch.value?.delivery ?? null)
 const zone = computed(() => deliveryZoneOf(delivery.value, form.delivery_zone_id))
 const zoneOptions = computed(() => (delivery.value?.zones ?? []).map(z => ({
   value: z.id,
-  label: isPerKg(delivery.value) ? z.name : `${z.name} · ${z.fee === 0 ? t('checkout.price.free') : currency(z.fee)}`,
+  label: isPerKm(delivery.value) ? `${z.name} · ${t('checkout.price.kmShort', { km: z.distance_km })}` : `${z.name} · ${z.fee === 0 ? t('checkout.price.free') : currency(z.fee)}`,
 })))
 // One area only: nothing to choose.
 watch(() => delivery.value?.zones, (zones) => {
   if (zones?.length === 1 && !form.delivery_zone_id) form.delivery_zone_id = zones[0]!.id
 }, { immediate: true })
-const weightKg = computed(() => cartStore.weightKg)
-const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id, weightKg.value))
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
 const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value) : null))
-// By weight, an item without a weight is not counted: say so.
-const unweighed = computed(() => isPerKg(delivery.value) && cartStore.lines.some(l => !l.product.weight_kg))
-const promoFreeKg = computed(() => activePromotion(delivery.value)?.free_kg ?? null)
+const promoFreeKm = computed(() => activePromotion(delivery.value)?.free_km ?? null)
 const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
 
 const deliveryHint = computed(() => {
   const d = delivery.value
-  if (isPerKg(d) && deliveryOffered(d)) return t('checkout.fulfillment.deliveryPerKg', { rate: currency(d!.rate_per_kg!) })
+  if (isPerKm(d) && deliveryOffered(d)) return t('checkout.fulfillment.deliveryPerKm', { rate: currency(d!.rate_per_km!) })
   const range = deliveryFeeRange(d)
   if (!range) return t('checkout.fulfillment.deliveryUnavailable')
   if (range.max === 0) return t('checkout.fulfillment.deliveryFree')

@@ -1,9 +1,9 @@
 // What delivery costs for an order at a branch. Pickup is free. Two ways to
-// price it, set per branch: by weight (`rate_per_kg`, the branch's own
-// truck) or, when that is empty, the flat fee of the area the customer
-// picked. A running promotion can waive part (the first `free_kg` kg) or
-// all of it. The mock API charges with the same function, so checkout's
-// preview always matches.
+// price it, set per branch: by distance (`rate_per_km`, the branch's own
+// truck: the picked area's `distance_km` × the rate) or, when that is empty,
+// the flat fee of the area the customer picked. A running promotion can waive
+// part (the first `free_km` km) or all of it. The mock API charges with the
+// same function, so checkout's preview always matches.
 export const MAX_DELIVERY_ZONES = 30
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -19,7 +19,7 @@ export const deliveryZoneOf = (delivery: BranchDelivery | null | undefined, zone
 export const deliveryOffered = (delivery: BranchDelivery | null | undefined): boolean =>
   !!delivery?.enabled && delivery.zones.length > 0
 
-export const isPerKg = (delivery: BranchDelivery | null | undefined): boolean => delivery?.rate_per_kg != null
+export const isPerKm = (delivery: BranchDelivery | null | undefined): boolean => delivery?.rate_per_km != null
 
 // The promotion if it is on today (inside its dates), else null.
 export const activePromotion = (delivery: BranchDelivery | null | undefined, today: string = todayKey()): DeliveryPromotion | null => {
@@ -30,24 +30,29 @@ export const activePromotion = (delivery: BranchDelivery | null | undefined, tod
   return promo
 }
 
+// Km the fee is charged for: the area's distance, less the promotion's free
+// km once the spend is reached (all of it when the promotion has no limit).
+export const chargeableKm = (delivery: BranchDelivery | null | undefined, subtotal: number, zoneId: number | null | undefined, today: string = todayKey()): number => {
+  const zone = deliveryZoneOf(delivery, zoneId)
+  if (!zone) return 0
+  const promo = activePromotion(delivery, today)
+  if (!promo || subtotal < promo.min_subtotal) return zone.distance_km
+  return promo.free_km == null ? 0 : Math.max(0, zone.distance_km - promo.free_km)
+}
+
 export const deliveryFeeFor = (
   delivery: BranchDelivery | null | undefined,
   subtotal: number,
   fulfillment: FulfillmentMethod,
   zoneId: number | null | undefined,
-  weightKg = 0,
   today: string = todayKey(),
 ): number => {
   if (fulfillment !== 'delivery' || !delivery?.enabled) return 0
   const zone = deliveryZoneOf(delivery, zoneId)
   if (!zone) return 0
+  if (delivery.rate_per_km != null) return round2(chargeableKm(delivery, subtotal, zoneId, today) * delivery.rate_per_km)
   const promo = activePromotion(delivery, today)
-  const earned = !!promo && subtotal >= promo.min_subtotal
-  if (delivery.rate_per_kg != null) {
-    const chargeable = earned && promo!.free_kg != null ? Math.max(0, weightKg - promo!.free_kg) : earned ? 0 : weightKg
-    return round2(chargeable * delivery.rate_per_kg)
-  }
-  return earned ? 0 : zone.fee
+  return promo && subtotal >= promo.min_subtotal ? 0 : zone.fee
 }
 
 // How much more to spend to earn the promotion (null when none is on, it
@@ -61,9 +66,9 @@ export const untilFreeDelivery = (delivery: BranchDelivery | null | undefined, s
 
 // Lowest and highest flat fee across the areas (flat pricing only).
 export const deliveryFeeRange = (delivery: BranchDelivery | null | undefined): { min: number, max: number } | null => {
-  if (!deliveryOffered(delivery) || isPerKg(delivery)) return null
+  if (!deliveryOffered(delivery) || isPerKm(delivery)) return null
   const fees = delivery!.zones.map(z => z.fee)
   return { min: Math.min(...fees), max: Math.max(...fees) }
 }
 
-export const defaultDelivery = (): BranchDelivery => ({ enabled: false, zones: [], rate_per_kg: null, promotion: null })
+export const defaultDelivery = (): BranchDelivery => ({ enabled: false, zones: [], rate_per_km: null, promotion: null })

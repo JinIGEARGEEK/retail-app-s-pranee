@@ -144,7 +144,7 @@
                     class="rounded-lg"
                     :label="t('branches.manage.form.accounts.remove')"
                     :data-cy="`branch-account-remove-${index}`"
-                    @click="askRemove('account', index)"
+                    @click="askRemove({ kind: 'account', index })"
                   />
                 </div>
               </div>
@@ -212,13 +212,13 @@
             <USwitch v-model="form.delivery.enabled" :aria-label="t('branches.manage.form.fields.deliveryEnabled')" data-cy="branch-delivery-enabled" />
           </div>
           <div v-if="form.delivery.enabled" class="mt-4 flex flex-col gap-4">
-            <!-- How delivery is charged: by weight (own truck) or a flat fee per area. -->
+            <!-- How delivery is charged: per km (own truck) or a flat fee per area. -->
             <div>
               <p class="mb-2 text-sm">{{ t('branches.manage.form.fields.pricing') }}</p>
               <URadioGroup
                 v-model="form.delivery.pricing"
                 :items="[
-                  { value: 'kg', label: t('branches.manage.form.fields.pricingPerKg') },
+                  { value: 'km', label: t('branches.manage.form.fields.pricingPerKm') },
                   { value: 'area', label: t('branches.manage.form.fields.pricingPerArea') },
                 ]"
                 orientation="horizontal"
@@ -228,11 +228,11 @@
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.fields.pricingHint') }}</p>
             </div>
             <InputText
-              v-if="form.delivery.pricing === 'kg'"
-              v-model="form.delivery.rate_per_kg"
-              :label="t('branches.manage.form.fields.ratePerKg')"
-              :placeholder="t('branches.manage.form.fields.ratePerKgPlaceholder')"
-              name="delivery.rate_per_kg"
+              v-if="form.delivery.pricing === 'km'"
+              v-model="form.delivery.rate_per_km"
+              :label="t('branches.manage.form.fields.ratePerKm')"
+              :placeholder="t('branches.manage.form.fields.ratePerKmPlaceholder')"
+              name="delivery.rate_per_km"
               rules="required|positive_amount"
               inputmode="decimal"
               thousands
@@ -248,7 +248,7 @@
               <!-- One line per area; column headings once. Long lists scroll. -->
               <div class="mt-3 grid items-center gap-x-2 px-0.5 text-xs text-(--color-gray)" :class="zoneColumns" aria-hidden="true">
                 <span>{{ t('branches.manage.form.zones.name') }}</span>
-                <span v-if="form.delivery.pricing === 'area'">{{ t('branches.manage.form.zones.fee') }}</span>
+                <span>{{ form.delivery.pricing === 'area' ? t('branches.manage.form.zones.fee') : t('branches.manage.form.zones.distance') }}</span>
                 <span />
               </div>
               <ul class="mt-1 flex max-h-80 flex-col gap-1.5 overflow-y-auto pr-0.5">
@@ -269,7 +269,24 @@
                     :data-cy="`branch-zone-name-${index}`"
                   />
                   <InputText
-                    v-if="form.delivery.pricing === 'area'"
+                    v-if="form.delivery.pricing === 'km'"
+                    v-model="zone.distance_km"
+                    :aria-label="t('branches.manage.form.zones.distance')"
+                    :placeholder="t('branches.manage.form.zones.distancePlaceholder')"
+                    :name="`delivery.zones.${index}.distance_km`"
+                    rules="required|positive_amount"
+                    inputmode="decimal"
+                    thousands
+                    :decimals="2"
+                    size="md"
+                    :data-cy="`branch-zone-distance-${index}`"
+                  >
+                    <template #trailing>
+                      <span class="text-sm text-(--color-gray)">{{ t('branches.manage.form.zones.km') }}</span>
+                    </template>
+                  </InputText>
+                  <InputText
+                    v-else
                     v-model="zone.fee"
                     :aria-label="t('branches.manage.form.zones.fee')"
                     :placeholder="t('branches.manage.form.zones.feePlaceholder')"
@@ -293,7 +310,7 @@
                     :disabled="form.delivery.zones.length === 1"
                     :aria-label="t('branches.manage.form.zones.remove', { name: zone.name || t('branches.manage.form.zones.unnamed') })"
                     :data-cy="`branch-zone-remove-${index}`"
-                    @click="askRemove('zone', index)"
+                    @click="askRemove({ kind: 'zone', index })"
                   />
                 </li>
               </ul>
@@ -342,20 +359,20 @@
               size="lg"
               data-cy="branch-promo-min"
             />
-            <div v-if="form.delivery.pricing === 'kg'">
+            <div v-if="form.delivery.pricing === 'km'">
               <InputText
-                v-model="form.delivery.promo.free_kg"
-                :label="t('branches.manage.form.promo.freeKg')"
-                :placeholder="t('branches.manage.form.promo.freeKgPlaceholder')"
-                name="delivery.promotion.free_kg"
-                :rules="String(form.delivery.promo.free_kg).trim() ? 'positive_amount' : ''"
+                v-model="form.delivery.promo.free_km"
+                :label="t('branches.manage.form.promo.freeKm')"
+                :placeholder="t('branches.manage.form.promo.freeKmPlaceholder')"
+                name="delivery.promotion.free_km"
+                :rules="String(form.delivery.promo.free_km).trim() ? 'positive_amount' : ''"
                 inputmode="decimal"
                 thousands
                 :decimals="2"
                 size="lg"
-                data-cy="branch-promo-free-kg"
+                data-cy="branch-promo-free-km"
               />
-              <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.freeKgHint') }}</p>
+              <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.freeKmHint') }}</p>
             </div>
             <InputDatePicker
               v-model="form.delivery.promo.starts_on"
@@ -376,7 +393,7 @@
       </div>
     </div>
     <div class="h-24 lg:hidden" aria-hidden="true" />
-    <ConfirmDeleteModal v-model:open="removeOpen" :name="removeName" data-cy="branch-remove-confirm" @confirm="confirmRemove" />
+    <ConfirmDeleteModal v-model:open="removeOpen" :name="removeName" @confirm="confirmRemove" />
   </VeeForm>
 </template>
 
@@ -406,15 +423,15 @@ const form = reactive({
   is_active: props.branch?.is_active ?? true,
   delivery: {
     enabled: (props.branch?.delivery ?? defaultDelivery()).enabled,
-    zones: (props.branch?.delivery.zones ?? []).map(z => ({ id: z.id, name: z.name, fee: z.fee as number | string })),
-    // 'kg' = the shop's own truck at a rate per kg; 'area' = a flat fee per area.
-    pricing: (props.branch?.delivery?.rate_per_kg != null ? 'kg' : 'area') as 'kg' | 'area',
-    rate_per_kg: (props.branch?.delivery?.rate_per_kg ?? '') as number | string,
+    zones: (props.branch?.delivery.zones ?? []).map(z => ({ id: z.id, name: z.name, fee: z.fee as number | string, distance_km: (z.distance_km || '') as number | string })),
+    // 'km' = the shop's own truck at a rate per km; 'area' = a flat fee per area.
+    pricing: (props.branch?.delivery?.rate_per_km != null ? 'km' : 'area') as 'km' | 'area',
+    rate_per_km: (props.branch?.delivery?.rate_per_km ?? '') as number | string,
     promo_on: !!props.branch?.delivery?.promotion,
     promo: {
       name: props.branch?.delivery?.promotion?.name ?? '',
       min_subtotal: (props.branch?.delivery?.promotion?.min_subtotal ?? '') as number | string,
-      free_kg: (props.branch?.delivery?.promotion?.free_kg ?? '') as number | string,
+      free_km: (props.branch?.delivery?.promotion?.free_km ?? '') as number | string,
       starts_on: props.branch?.delivery?.promotion?.starts_on ?? '',
       ends_on: props.branch?.delivery?.promotion?.ends_on ?? '',
     },
@@ -430,7 +447,7 @@ const form = reactive({
 // a new area takes the next one.
 const addZone = () => {
   const id = Math.max(0, ...form.delivery.zones.map(z => z.id)) + 1
-  form.delivery.zones.push({ id, name: '', fee: '' })
+  form.delivery.zones.push({ id, name: '', fee: '', distance_km: '' })
 }
 const removeZone = (index: number) => {
   form.delivery.zones.splice(index, 1)
@@ -443,7 +460,7 @@ watch(() => form.delivery.enabled, (on) => {
 const toNumber = (value: unknown) => Number(String(value ?? '').replace(/,/g, '')) || 0
 
 // Area rows: name | fee (per-area pricing only) | remove.
-const zoneColumns = computed(() => (form.delivery.pricing === 'area' ? 'grid-cols-[1fr_9rem_2rem]' : 'grid-cols-[1fr_2rem]'))
+const zoneColumns = 'grid-cols-[1fr_9rem_2rem]'
 
 // ── Transfer accounts ──
 // Turning one on turns the others off; the active one can't be removed
@@ -461,24 +478,12 @@ const removeAccount = (index: number) => {
 }
 
 // Removing an account or a delivery area asks first.
-const removeTarget = ref<{ kind: 'account' | 'zone', index: number } | null>(null)
-const removeOpen = ref(false)
-const removeName = computed(() => {
-  const target = removeTarget.value
-  if (!target) return ''
-  if (target.kind === 'account') return t('branches.manage.form.accounts.title', { n: target.index + 1 })
-  return form.delivery.zones[target.index]?.name || t('branches.manage.form.zones.unnamed')
+const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ kind: 'account' | 'zone', index: number }>({
+  remove: ({ kind, index }) => (kind === 'account' ? removeAccount : removeZone)(index),
+  name: ({ kind, index }) => kind === 'account'
+    ? t('branches.manage.form.accounts.title', { n: index + 1 })
+    : form.delivery.zones[index]?.name || t('branches.manage.form.zones.unnamed'),
 })
-const askRemove = (kind: 'account' | 'zone', index: number) => {
-  removeTarget.value = { kind, index }
-  removeOpen.value = true
-}
-const confirmRemove = () => {
-  const target = removeTarget.value
-  if (target) (target.kind === 'account' ? removeAccount : removeZone)(target.index)
-  removeOpen.value = false
-  removeTarget.value = null
-}
 
 // ── Tabs ──
 type BranchTab = 'details' | 'hours' | 'payment' | 'delivery'
@@ -528,14 +533,14 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     delivery: {
       enabled: form.delivery.enabled,
       zones: form.delivery.enabled
-        ? form.delivery.zones.map(z => ({ id: z.id, name: z.name.trim(), fee: Number(String(z.fee).replace(/,/g, '')) || 0 }))
+        ? form.delivery.zones.map(z => ({ id: z.id, name: z.name.trim(), fee: toNumber(z.fee), distance_km: toNumber(z.distance_km) }))
         : props.branch?.delivery.zones ?? [],
-      rate_per_kg: form.delivery.pricing === 'kg' ? toNumber(form.delivery.rate_per_kg) : null,
+      rate_per_km: form.delivery.pricing === 'km' ? toNumber(form.delivery.rate_per_km) : null,
       promotion: form.delivery.enabled && form.delivery.promo_on
         ? {
             name: form.delivery.promo.name.trim(),
             min_subtotal: toNumber(form.delivery.promo.min_subtotal),
-            free_kg: form.delivery.pricing === 'kg' && String(form.delivery.promo.free_kg).trim() ? toNumber(form.delivery.promo.free_kg) : null,
+            free_km: form.delivery.pricing === 'km' && String(form.delivery.promo.free_km).trim() ? toNumber(form.delivery.promo.free_km) : null,
             starts_on: form.delivery.promo.starts_on || null,
             ends_on: form.delivery.promo.ends_on || null,
           }

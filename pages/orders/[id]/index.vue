@@ -333,7 +333,7 @@
             <template #header>
               <p class="font-medium">{{ t('orders.detail.items') }}</p>
             </template>
-            <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :weight-kg="order.weight_kg" :fulfillment="order.fulfillment" />
+            <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :distance-km="order.distance_km" :fulfillment="order.fulfillment" />
           </UCard>
 
           <div class="flex flex-col gap-4">

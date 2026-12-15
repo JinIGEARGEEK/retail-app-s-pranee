@@ -60,7 +60,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 17
+const VERSION = 18
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -87,8 +87,8 @@ const bplHours = (): BranchDayHours[] => WEEK_DAYS.map(day => openingDay(day, da
   ? { is_open: false }
   : { open: '07:30', close: '17:30', breaks: [{ start: '10:00', end: '10:15' }, { start: '12:00', end: '13:00' }] }))
 
-// Delivery: สาขาบ้านพลับ has its own truck, ฿20 per kg, with a promotion for
-// the current month (spend ฿10,000: the first 30 kg ship free). หนองนกเขียน
+// Delivery: สาขาบ้านพลับ has its own truck, ฿20 per km, with a promotion for
+// the current month (spend ฿10,000: the first 30 km are free). หนองนกเขียน
 // still charges a flat fee by area. Each branch delivers to a few ตำบล
 // around it.
 const monthKey = (offset: number) => {
@@ -97,19 +97,19 @@ const monthKey = (offset: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const BPL_ZONES: DeliveryZone[] = [
-  { id: 1, name: 'ต.บ้านพลับ', fee: 50 },
-  { id: 2, name: 'ต.บ้านผือ', fee: 100 },
-  { id: 3, name: 'ต.หนองแวง', fee: 150 },
-  { id: 4, name: 'ต.จำปาโมง', fee: 200 },
+  { id: 1, name: 'ต.บ้านพลับ', fee: 50, distance_km: 3 },
+  { id: 2, name: 'ต.บ้านผือ', fee: 100, distance_km: 12 },
+  { id: 3, name: 'ต.หนองแวง', fee: 150, distance_km: 25 },
+  { id: 4, name: 'ต.จำปาโมง', fee: 200, distance_km: 45 },
 ]
 const BPL_DELIVERY: BranchDelivery = {
   enabled: true,
   zones: BPL_ZONES,
-  rate_per_kg: 20,
+  rate_per_km: 20,
   promotion: {
     name: 'โปรโมชั่นประจำเดือน',
     min_subtotal: 10000,
-    free_kg: 30,
+    free_km: 30,
     starts_on: monthKey(0),
     // Day before the first of next month = the month's last day.
     ends_on: (() => {
@@ -122,28 +122,22 @@ const BPL_DELIVERY: BranchDelivery = {
 const NNK_DELIVERY: BranchDelivery = {
   enabled: true,
   zones: [
-    { id: 1, name: 'ต.หนองนกเขียน', fee: 0 },
-    { id: 2, name: 'ต.เขือน้ำ', fee: 100 },
-    { id: 3, name: 'ต.คำบง', fee: 150 },
+    { id: 1, name: 'ต.หนองนกเขียน', fee: 0, distance_km: 2 },
+    { id: 2, name: 'ต.เขือน้ำ', fee: 100, distance_km: 14 },
+    { id: 3, name: 'ต.คำบง', fee: 150, distance_km: 22 },
   ],
-  rate_per_kg: null,
+  rate_per_km: null,
   promotion: null,
 }
 const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
 // The demo orders below (open ones and 120 days of history) were priced
-// before weight pricing: flat fee by area, free from ฿3,000 at สาขาบ้านพลับ.
+// before per-km pricing: flat fee by area, free from ฿3,000 at สาขาบ้านพลับ.
 const legacyDeliveryOf = (branchId: number): BranchDelivery => ({
   enabled: true,
   zones: deliveryOf(branchId).zones,
-  rate_per_kg: null,
-  promotion: branchId === 1 ? { name: '', min_subtotal: 3000, free_kg: null, starts_on: null, ends_on: null } : null,
+  rate_per_km: null,
+  promotion: branchId === 1 ? { name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null } : null,
 })
-// Kilograms per unit sold, for the seed catalog.
-const WEIGHT_KG: Record<number, number> = {
-  1: 50, 2: 40, 3: 1500, 4: 1.8, 5: 5, 6: 8.9, 7: 1, 8: 5.5, 9: 5, 10: 0.9, 11: 0.02, 12: 0.35, 13: 4, 14: 0.06, 15: 0.5, 16: 0.5, 17: 0.3, 18: 1.8,
-}
-const weightOf = (items: { product_id: number, quantity: number }[]) =>
-  Math.round(items.reduce((t, i) => t + (WEIGHT_KG[i.product_id] ?? 0) * i.quantity, 0) * 1000) / 1000
 // The area an address falls in (by its ตำบล), else the branch's first one.
 const zoneFor = (branchId: number, address: string) => {
   const zones = deliveryOf(branchId).zones
@@ -158,7 +152,7 @@ const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
 }
 
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price' | 'weight_kg'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -193,7 +187,7 @@ const seed = (): MockDb => {
       ? null
       // Whole baht, except cheap items (bricks at ฿1.50) keep satang.
       : (p.price < 10 ? Math.round(p.price * (p.category_id <= 2 ? 0.93 : 0.95) * 100) / 100 : Math.floor(p.price * (p.category_id <= 2 ? 0.93 : 0.95)))
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, weight_kg: WEIGHT_KG[p.id] ?? 0, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -325,7 +319,7 @@ const seed = (): MockDb => {
         note: k === 2 ? 'โทรหาก่อนเข้ารับ/ส่งของครับ' : '',
         items,
         subtotal,
-        weight_kg: weightOf(items),
+        distance_km: null,
         delivery_fee: deliveryFee,
         total,
         tax_invoice: wantsTaxInvoice ? { ...SAMPLE_TAX_INVOICE } : null,
@@ -427,7 +421,7 @@ const seed = (): MockDb => {
         note: '',
         items,
         subtotal,
-        weight_kg: weightOf(items),
+        distance_km: null,
         delivery_fee: deliveryFee,
         total,
         tax_invoice: random() < 0.15 ? { ...SAMPLE_TAX_INVOICE } : null,
@@ -498,7 +492,7 @@ const seed = (): MockDb => {
       {
         id: 1, number: 'SP-DEMO-0001', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'pickup', delivery_address: null, delivery_zone: null, preferred_date: null, note: '',
-        items: order1Items, subtotal: sum(order1Items), weight_kg: weightOf(order1Items), delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
+        items: order1Items, subtotal: sum(order1Items), distance_km: null, delivery_fee: 0, total: sum(order1Items), tax_invoice: null,
         slip: { url: placeholderSlip(sum(order1Items)), file_name: 'slip.png', uploaded_at: daysAgo(6, 9) },
         earlier_slips: [],
         amount_due: null,
@@ -516,7 +510,7 @@ const seed = (): MockDb => {
       {
         id: 2, number: 'SP-DEMO-0002', branch_id: 1, branch_name: 'สาขาบ้านพลับ', customer_id: 1, price_tier: 'general',
         contact_name: 'สมชาย ใจดี', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'บ้านเลขที่ 1 หมู่ 1 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี (ตัวอย่าง)', delivery_zone: order2Zone.name, preferred_date: null, note: 'โทรก่อนส่ง',
-        items: order2Items, subtotal: sum(order2Items), weight_kg: weightOf(order2Items), delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
+        items: order2Items, subtotal: sum(order2Items), distance_km: null, delivery_fee: order2Fee, total: sum(order2Items) + order2Fee, tax_invoice: null,
         slip: { url: placeholderSlip(sum(order2Items) + order2Fee), file_name: 'slip.png', uploaded_at: daysAgo(1, 9) },
         earlier_slips: [],
         amount_due: null,

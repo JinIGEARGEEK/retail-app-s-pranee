@@ -39,11 +39,11 @@ export const useCustomerHome = () => {
     const promo = activePromotion(d)
     const over = promo ? currency(promo.min_subtotal) : null
     // Priced by weight: the rate, then what the running promotion gives.
-    if (d.rate_per_kg != null) {
-      const rate = t('branches.delivery.perKg', { rate: currency(d.rate_per_kg) })
+    if (d.rate_per_km != null) {
+      const rate = t('branches.delivery.perKm', { rate: currency(d.rate_per_km) })
       if (!promo || !over) return rate
-      const offer = promo.free_kg != null
-        ? t('branches.delivery.promoKg', { over, kg: promo.free_kg })
+      const offer = promo.free_km != null
+        ? t('branches.delivery.promoKm', { over, km: promo.free_km })
         : t('branches.delivery.promoAll', { over })
       return `${rate} · ${offer}`
     }

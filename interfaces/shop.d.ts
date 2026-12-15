@@ -35,34 +35,36 @@ interface BranchDayHours {
 
 // Whether a branch delivers, and what it charges: a flat fee, waived when
 // the items come to `free_over` or more (null = never free).
-// A place the branch delivers to (a ตำบล, a village, a zone) and what
-// delivery there costs. `id` is unique within the branch.
+// A place the branch delivers to (a ตำบล, a village, a zone). `id` is unique
+// within the branch. `fee` is its flat price (per-area pricing); `distance_km`
+// is how far it is from the branch (per-km pricing: km × the rate).
 interface DeliveryZone {
   id: number
   name: string
   fee: number
+  distance_km: number
 }
 
 // A limited-time offer the owner changes whenever they like (e.g. this
-// month: spend ฿10,000, first 30 kg free). While it runs (inclusive
+// month: spend ฿10,000, first 30 km free). While it runs (inclusive
 // 'YYYY-MM-DD' days, null = open ended) and the items come to
-// `min_subtotal` or more, the first `free_kg` kg ship free and the rest at
-// the normal rate; `free_kg` null = everything ships free.
+// `min_subtotal` or more, the first `free_km` km are free and the rest at
+// the normal rate; `free_km` null = everything ships free.
 interface DeliveryPromotion {
   name: string
   min_subtotal: number
-  free_kg: number | null
+  free_km: number | null
   starts_on: string | null
   ends_on: string | null
 }
 
 // Delivery: on/off, the areas it reaches (at least one when on), and how
-// it is priced: `rate_per_kg` (฿ per kg of goods, the branch's own truck)
+// it is priced: `rate_per_km` (฿ per km to the picked area, the branch's own truck)
 // or, when null, each area's flat fee. `promotion` waives part or all of it.
 interface BranchDelivery {
   enabled: boolean
   zones: DeliveryZone[]
-  rate_per_kg: number | null
+  rate_per_km: number | null
   promotion: DeliveryPromotion | null
 }
 
@@ -111,8 +113,6 @@ interface Product {
   // The general price — above `price` when a contractor gets a better one.
   general_price: number
   image_url: string | null
-  // Weight of one unit in kg (0 = not weighed): delivery is charged by it.
-  weight_kg: number
   // Units available to buy at this branch right now (on hand minus what
   // open orders have taken). in_stock === stock > 0.
   stock: number
@@ -137,8 +137,6 @@ interface ManagedProduct {
   price: number
   // Contractor accounts pay this instead; null = same as `price`.
   contractor_price: number | null
-  // Weight of one unit in kg (0 = not weighed).
-  weight_kg: number
   image_url: string | null
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
@@ -159,7 +157,6 @@ interface ProductSavePayload {
   unit: string
   price: number
   contractor_price: number | null
-  weight_kg: number
   is_active: boolean
   // Per branch: the low-stock alert level, plus the opening quantity when
   // creating. An edit sends no quantity: stock then changes only through
@@ -242,8 +239,9 @@ interface Order {
   items: OrderItem[]
   // Items (VAT-inclusive) + delivery fee = total, the amount to transfer.
   subtotal: number
-  // Total weight of the items in kg (what a per-kg delivery fee was based on).
-  weight_kg: number
+  // Km from the branch to the picked area, when delivery was charged per km
+  // (null for pickup, per-area pricing and imported orders).
+  distance_km: number | null
   delivery_fee: number
   total: number
   // Set when the customer asked for a full tax invoice at checkout.

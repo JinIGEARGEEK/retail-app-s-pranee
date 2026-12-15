@@ -30,9 +30,9 @@ describe('PromptPay payload', () => {
 describe('delivery fee', () => {
   const delivery: BranchDelivery = {
     enabled: true,
-    zones: [{ id: 1, name: 'Near', fee: 0 }, { id: 2, name: 'Mid', fee: 150 }, { id: 4, name: 'Far', fee: 250 }],
-    rate_per_kg: null,
-    promotion: { name: '', min_subtotal: 3000, free_kg: null, starts_on: null, ends_on: null },
+    zones: [{ id: 1, name: 'Near', fee: 0, distance_km: 2 }, { id: 2, name: 'Mid', fee: 150, distance_km: 12 }, { id: 4, name: 'Far', fee: 250, distance_km: 45 }],
+    rate_per_km: null,
+    promotion: { name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null },
   }
   it('charges the picked area\'s fee, nothing for pickup, and waives it from the threshold', () => {
     expect(deliveryFeeFor(delivery, 1000, 'delivery', 2)).toBe(150)
@@ -53,40 +53,43 @@ describe('delivery fee', () => {
     expect(untilFreeDelivery({ ...delivery, promotion: null }, 100, 150)).toBeNull()
   })
 
-  describe('by weight, with a monthly promotion', () => {
-    // The shop's own truck: ฿20 per kg; spend ฿10,000 and the first 30 kg are free.
+  describe('by distance, with a monthly promotion', () => {
+    // The shop's own truck: ฿20 per km; spend ฿10,000 and the first 30 km are free.
     const truck: BranchDelivery = {
       enabled: true,
-      zones: [{ id: 1, name: 'Near', fee: 999 }],
-      rate_per_kg: 20,
-      promotion: { name: 'Monthly', min_subtotal: 10000, free_kg: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' },
+      zones: [
+        { id: 1, name: 'Near', fee: 999, distance_km: 12 },
+        { id: 2, name: 'Far', fee: 999, distance_km: 45 },
+      ],
+      rate_per_km: 20,
+      promotion: { name: 'Monthly', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' },
     }
-    const fee = (subtotal: number, kg: number, today = '2026-12-15', d = truck) => deliveryFeeFor(d, subtotal, 'delivery', 1, kg, today)
+    const fee = (subtotal: number, zone: number, today = '2026-12-15', d = truck) => deliveryFeeFor(d, subtotal, 'delivery', zone, today)
 
-    it('charges the rate per kg (the area fee is ignored) and nothing for pickup', () => {
-      expect(fee(500, 12)).toBe(240)
-      expect(fee(500, 0.5)).toBe(10)
-      expect(deliveryFeeFor(truck, 500, 'pickup', 1, 12, '2026-12-15')).toBe(0)
+    it('charges km × the rate for the picked area (the flat fee is ignored) and nothing for pickup', () => {
+      expect(fee(500, 1)).toBe(240)
+      expect(fee(500, 2)).toBe(900)
+      expect(fee(500, 9)).toBe(0)
+      expect(deliveryFeeFor(truck, 500, 'pickup', 2, '2026-12-15')).toBe(0)
     })
 
-    it('gives the first kg free once the spend is reached, then charges the rest', () => {
-      expect(fee(10000, 30)).toBe(0)
-      expect(fee(10000, 20)).toBe(0)
-      expect(fee(12000, 45)).toBe(300)
-      expect(fee(9999.99, 45)).toBe(900)
+    it('gives the first km free once the spend is reached, then charges the rest', () => {
+      expect(fee(10000, 1)).toBe(0)
+      expect(fee(12000, 2)).toBe(300)
+      expect(fee(9999.99, 2)).toBe(900)
     })
 
-    it('only runs inside its dates, and can be turned off or left open ended', () => {
-      expect(fee(12000, 45, '2026-11-30')).toBe(900)
-      expect(fee(12000, 45, '2027-01-01')).toBe(900)
-      expect(fee(12000, 45, '2026-12-31')).toBe(300)
-      expect(fee(12000, 45, '2026-12-01')).toBe(300)
-      expect(fee(12000, 45, '2030-01-01', { ...truck, promotion: { ...truck.promotion!, starts_on: null, ends_on: null } })).toBe(300)
-      expect(fee(12000, 45, '2026-12-15', { ...truck, promotion: null })).toBe(900)
+    it('only runs inside its dates, and can be left open ended or turned off', () => {
+      expect(fee(12000, 2, '2026-11-30')).toBe(900)
+      expect(fee(12000, 2, '2027-01-01')).toBe(900)
+      expect(fee(12000, 2, '2026-12-31')).toBe(300)
+      expect(fee(12000, 2, '2026-12-01')).toBe(300)
+      expect(fee(12000, 2, '2030-01-01', { ...truck, promotion: { ...truck.promotion!, starts_on: null, ends_on: null } })).toBe(300)
+      expect(fee(12000, 2, '2026-12-15', { ...truck, promotion: null })).toBe(900)
     })
 
-    it('ships everything free when the promotion names no kg limit', () => {
-      expect(fee(12000, 45, '2026-12-15', { ...truck, promotion: { ...truck.promotion!, free_kg: null } })).toBe(0)
+    it('ships everything free when the promotion names no km limit', () => {
+      expect(fee(12000, 2, '2026-12-15', { ...truck, promotion: { ...truck.promotion!, free_km: null } })).toBe(0)
     })
 
     it('says how much more to spend while the promotion is on and still to be earned', () => {
