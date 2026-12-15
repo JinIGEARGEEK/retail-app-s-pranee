@@ -64,11 +64,11 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(item, i) in order.items" :key="item.product_id" class="border-b border-(--color-light-gray-1) align-top">
+          <tr v-for="(item, i) in order.items" :key="i" class="border-b border-(--color-light-gray-1) align-top">
             <td class="py-2 text-(--color-gray)">{{ i + 1 }}</td>
             <td class="py-2">
               {{ item.name }}
-              <span class="block text-xs text-(--color-gray)">{{ item.sku }}</span>
+              <span v-if="item.sku" class="block text-xs text-(--color-gray)">{{ item.sku }}</span>
             </td>
             <td class="py-2 text-right whitespace-nowrap tabular-nums">{{ item.quantity.toLocaleString('en-US') }} {{ item.unit }}</td>
             <td class="hidden py-2 text-right tabular-nums sm:table-cell print:table-cell">{{ priceFormat(item.unit_price) }}</td>

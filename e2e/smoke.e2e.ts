@@ -595,6 +595,40 @@ test('an admin creates a segment and tags a customer with it', async ({ page }) 
   await expect(page.getByTestId('customer-segments')).toContainText('ลูกค้าประจำ')
 })
 
+test('staff create an order for a customer, then change its items', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.goto('/orders')
+  await page.getByTestId('orders-create').click()
+  await expect(page).toHaveURL(/\/orders\/new$/)
+
+  await page.locator('input[data-cy="create-customer-search"]').fill('wipa')
+  await page.getByTestId('create-customer-10').click()
+  await expect(page.getByTestId('create-customer-selected')).toContainText('วิภา')
+  await page.getByTestId('create-branch').first().click()
+  await page.getByRole('option').first().click()
+
+  await page.locator('input[data-cy="item-picker-search"]').fill('PVC')
+  await page.getByTestId('item-add-10').click()
+  await expect(page.getByTestId('item-line-10')).toBeVisible()
+  await expect(page.getByTestId('create-subtotal')).not.toHaveText(/^฿?0(\.00)?$/)
+  // A manual line: typed in by hand, priced by staff.
+  await page.getByTestId('item-add-manual').click()
+  await page.locator('input[data-cy="item-name-1"]').fill('Crane hire')
+  await page.locator('input[data-cy="item-price-1"]').fill('500')
+  await page.getByTestId('create-submit').click()
+  await expect(page).toHaveURL(/\/orders\/\d+$/)
+  await expect(page.getByTestId('order-items')).toContainText('Crane hire')
+
+  // Awaiting payment: items can still change.
+  await page.getByTestId('order-edit').click()
+  await expect(page).toHaveURL(/\/orders\/\d+\/edit$/)
+  await expect(page.getByTestId('order-edit-items')).toBeVisible()
+  await page.getByTestId('item-add-10').click()
+  await page.getByTestId('order-edit-save').click()
+  // Saved: back on the order, now holding two of the item.
+  await expect(page).toHaveURL(/\/orders\/\d+$/)
+})
+
 test('staff look up a customer, keep a team note, and an admin can disable the account', async ({ page }) => {
   await login(page, 'bpl@spranee.demo')
   await page.getByTestId('nav-customers').click()

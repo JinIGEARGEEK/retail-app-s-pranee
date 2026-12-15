@@ -58,6 +58,11 @@ export const customerCanReorder = (status: OrderStatus) => TERMINAL_ORDER_STATUS
 // Staff may fix an order's details (PUT /orders/:id) until it is finished.
 export const staffCanEditOrder = (status: OrderStatus) => !TERMINAL_ORDER_STATUSES.includes(status)
 
+// Staff may also change the items until the payment is confirmed (the
+// amount to check moves with them).
+export const staffCanEditOrderItems = (status: OrderStatus) =>
+  ['awaiting_payment', 'pending_review', 'payment_rejected'].includes(status)
+
 // Paid and accepted: the store can issue a receipt / tax invoice.
 export const orderHasReceipt = (status: OrderStatus) =>
   ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'completed'].includes(status)

@@ -12,7 +12,7 @@ export const useCatalogStore = defineStore('catalog', {
       this.categories = response.data.data
       return this.categories
     },
-    async fetchProducts (branchId: number, params?: { search?: string, category_id?: number }) {
+    async fetchProducts (branchId: number, params?: { search?: string, category_id?: number, price_tier?: PriceTier }) {
       const { $api } = useNuxtApp()
       const response = await $api.get<ApiResponse<Product[]>>(`/branches/${branchId}/products`, {
         params: { per_page: 200, ...params },

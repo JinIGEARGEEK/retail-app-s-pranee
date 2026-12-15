@@ -363,6 +363,118 @@ describe('mock API', () => {
     })
   })
 
+  describe('staff create and edit orders', () => {
+    const BRANCH_STAFF = 'mock-token-3' // Staff at branch 1 only
+    const staffForm = (overrides: Record<string, string> = {}) => orderForm({ customer_id: '10', ...overrides }, null)
+    const stockAt = async (branch: number, product: number) => {
+      const item = data<{ stock: { branch_id: number, quantity: number }[] }>(await call('GET', `/products/${product}`, null, STAFF))
+      return item.stock.find(r => r.branch_id === branch)!.quantity
+    }
+
+    it('finds any active customer account to order for, staff only', async () => {
+      expect((await call('GET', '/customers/lookup', null, CUSTOMER, { search: 'wipa' })).status).toBe(403)
+      expect(data<CustomerLookup[]>(await call('GET', '/customers/lookup', null, BRANCH_STAFF, { search: 'x' }))).toEqual([])
+      const found = data<CustomerLookup[]>(await call('GET', '/customers/lookup', null, BRANCH_STAFF, { search: 'wipa' }))
+      expect(found.map(c => c.id)).toEqual([10])
+      expect(found[0]).not.toHaveProperty('password')
+    })
+
+    it('lets staff place an order for a customer, priced for that customer, holding stock', async () => {
+      const before = await stockAt(1, 1)
+      expect((await call('POST', '/orders', staffForm({ customer_id: '' }), BRANCH_STAFF)).status).toBe(422)
+      expect(fields(await call('POST', '/orders', staffForm({ customer_id: '999' }), BRANCH_STAFF)).customer_id).toEqual(['not_found'])
+      expect(fields(await call('POST', '/orders', staffForm({ customer_id: '2' }), BRANCH_STAFF)).customer_id).toEqual(['not_found'])
+      // Branch 2 is not this staff member's.
+      expect((await call('POST', '/orders', staffForm({ branch_id: '2' }), BRANCH_STAFF)).status).toBe(403)
+
+      const order = data<Order>(await call('POST', '/orders', staffForm(), BRANCH_STAFF))
+      expect(order).toMatchObject({ customer_id: 10, status: 'awaiting_payment', contact_name: 'Somchai' })
+      expect(order.status_history.at(-1)!.created_by_name).toBe('สมศรี ขยันดี')
+      expect(await stockAt(1, 1)).toBe(before - 2)
+      // The customer sees it in their own list; it is not the staff member's.
+      expect(data<Order[]>(await call('GET', '/orders', null, 'mock-token-1')).some(o => o.id === order.id)).toBe(false)
+    })
+
+    it('starts an order as confirmed when it was paid at the counter, and only for staff', async () => {
+      const order = data<Order>(await call('POST', '/orders', staffForm({ paid: 'true' }), STAFF))
+      expect(order.status).toBe('confirmed')
+      expect(order.slip).toBeNull()
+      // A customer cannot mark their own order paid or order for someone else.
+      const own = data<Order>(await call('POST', '/orders', orderForm({ paid: 'true', customer_id: '10' }, null), CUSTOMER))
+      expect(own).toMatchObject({ status: 'awaiting_payment', customer_id: 1 })
+    })
+
+    it('changes the items of an unpaid order, moves stock and recalculates the total', async () => {
+      const order = data<Order>(await call('POST', '/orders', staffForm(), STAFF))
+      const stock1 = await stockAt(1, 1)
+      const stock2 = await stockAt(1, 2)
+      const base = { contact_name: 'Somchai', contact_tel: '0812345678', delivery_address: null, preferred_date: null, note: '', tax_invoice: null }
+
+      expect(fields(await call('PUT', `/orders/${order.id}`, { ...base, items: [] }, STAFF)).items).toEqual(['required'])
+      expect(fields(await call('PUT', `/orders/${order.id}`, { ...base, items: [{ product_id: 1, quantity: 0 }] }, STAFF)).items).toEqual(['invalid'])
+      expect(fields(await call('PUT', `/orders/${order.id}`, { ...base, items: [{ product_id: 1, quantity: 99999 }] }, STAFF)).items).toEqual(['insufficient_stock'])
+      expect((await call('PUT', `/orders/${order.id}`, { ...base, items: [{ product_id: 1, quantity: 1 }] }, CUSTOMER)).status).toBe(403)
+
+      const saved = data<Order>(await call('PUT', `/orders/${order.id}`, { ...base, items: [{ product_id: 1, quantity: 5 }, { product_id: 2, quantity: 1 }] }, STAFF))
+      expect(saved.items.map(i => [i.product_id, i.quantity])).toEqual([[1, 5], [2, 1]])
+      expect(saved.subtotal).toBeCloseTo(saved.items.reduce((t, i) => t + i.unit_price * i.quantity, 0), 2)
+      expect(saved.total).toBeCloseTo(saved.subtotal + saved.delivery_fee, 2)
+      // Product 1 held 2, now 5: three more taken; product 2 newly taken.
+      expect(await stockAt(1, 1)).toBe(stock1 - 3)
+      expect(await stockAt(1, 2)).toBe(stock2 - 1)
+      // Dropping a line gives its stock back.
+      const trimmed = data<Order>(await call('PUT', `/orders/${order.id}`, { ...base, items: [{ product_id: 1, quantity: 5 }] }, STAFF))
+      expect(trimmed.items).toHaveLength(1)
+      expect(await stockAt(1, 2)).toBe(stock2)
+    })
+
+    it('lets staff add a manual line, override a price and delete lines, holding no stock for manual ones', async () => {
+      const before = await stockAt(1, 1)
+      const lines = JSON.stringify([
+        { product_id: 1, quantity: 2, unit_price: 10 },
+        { name: ' Delivery crane ', unit: 'trip', unit_price: 500, quantity: 1 },
+      ])
+      const order = data<Order>(await call('POST', '/orders', staffForm({ items: lines }), BRANCH_STAFF))
+      expect(order.items.map(i => [i.product_id, i.name, i.unit_price, i.line_total])).toEqual([
+        [1, order.items[0]!.name, 10, 20],
+        [0, 'Delivery crane', 500, 500],
+      ])
+      expect(order.subtotal).toBe(520)
+      expect(await stockAt(1, 1)).toBe(before - 2)
+
+      // Bad manual lines and customers who try the same.
+      const bad = async (line: object, token = BRANCH_STAFF) => fields(await call('POST', '/orders', staffForm({ items: JSON.stringify([line]) }), token)).items
+      expect(await bad({ name: '', unit: 'x', unit_price: 1, quantity: 1 })).toEqual(['invalid'])
+      expect(await bad({ name: 'x', unit: '', unit_price: 1, quantity: 1 })).toEqual(['invalid'])
+      expect(await bad({ name: 'x', unit: 'u', quantity: 1 })).toEqual(['invalid'])
+      expect(await bad({ name: 'x', unit: 'u', unit_price: -1, quantity: 1 })).toEqual(['invalid'])
+      expect(fields(await call('POST', '/orders', orderForm({ items: JSON.stringify([{ name: 'x', unit: 'u', unit_price: 1, quantity: 1 }]) }, null), CUSTOMER)).items).toEqual(['invalid'])
+      // A customer's own price override is ignored.
+      const own = data<Order>(await call('POST', '/orders', orderForm({ items: JSON.stringify([{ product_id: 1, quantity: 1, unit_price: 1 }]) }, null), CUSTOMER))
+      expect(own.items[0]!.unit_price).not.toBe(1)
+      const held = before - 1 // the customer's own order took one
+
+      // Edit: change the manual line, drop the catalog line, stock returns.
+      const base = { contact_name: 'Somchai', contact_tel: '0812345678', delivery_address: null, preferred_date: null, note: '', tax_invoice: null }
+      const saved = data<Order>(await call('PUT', `/orders/${order.id}`, { ...base, items: [{ name: 'Crane', unit: 'trip', unit_price: 450, quantity: 2 }] }, STAFF))
+      expect(saved.items.map(i => [i.product_id, i.name, i.line_total])).toEqual([[0, 'Crane', 900]])
+      expect(saved.total).toBeCloseTo(900 + saved.delivery_fee, 2)
+      expect(await stockAt(1, 1)).toBe(held)
+      // Cancelling gives back only catalog stock (none here) without error.
+      expect((await call('POST', `/orders/${order.id}/cancel`, { note: 'x' }, CUSTOMER)).status).toBe(404)
+      expect((await call('PATCH', `/orders/${order.id}/status`, { status: 'cancelled', note: 'test' }, STAFF)).status).toBe(200)
+      expect(await stockAt(1, 1)).toBe(held)
+    })
+
+    it('keeps the items once the payment is confirmed', async () => {
+      const paid = data<Order>(await call('POST', '/orders', staffForm({ paid: 'true' }), STAFF))
+      const base = { contact_name: 'Somchai', contact_tel: '0812345678', delivery_address: null, preferred_date: null, note: '', tax_invoice: null }
+      expect((await call('PUT', `/orders/${paid.id}`, { ...base, items: [{ product_id: 1, quantity: 1 }] }, STAFF)).status).toBe(409)
+      // Details alone can still be edited.
+      expect((await call('PUT', `/orders/${paid.id}`, base, STAFF)).status).toBe(200)
+    })
+  })
+
   describe('dispatch', () => {
     // Seed order 2 is a delivery order being prepared.
     const dispatch = (shipment: unknown) => call('PATCH', '/orders/2/status', { status: 'out_for_delivery', note: '', shipment }, STAFF)

@@ -49,7 +49,7 @@ export const useOrdersStore = defineStore('orders', {
     },
     // multipart/form-data: the order fields + the payment slip file.
     // The slip is optional: without one the order waits for payment.
-    async create (payload: OrderCreatePayload, slip: File | null): Promise<Order> {
+    async create (payload: OrderCreatePayload | StaffOrderCreatePayload, slip: File | null): Promise<Order> {
       const { $api } = useNuxtApp()
       const form = slip ? slipForm(slip) : new FormData()
       for (const [key, value] of Object.entries(payload)) {

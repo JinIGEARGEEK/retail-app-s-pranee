@@ -6,7 +6,10 @@
         <p class="text-sm text-(--color-gray)">{{ isStaff ? t('orders.index.staffDescription') : t('orders.index.description') }}</p>
       </div>
       <ButtonPrimary v-if="!isStaff" pill icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
-      <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="orders-import" @click="openImport" />
+      <div class="flex flex-wrap items-center gap-2">
+        <ButtonPrimary v-if="isStaff" icon="material-symbols:add" :label="t('orders.create.open')" to="/orders/new" :loading-auto="false" data-cy="orders-create" />
+        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="orders-import" @click="openImport" />
+      </div>
     </div>
 
     <!-- Top: search, then the other filters in the same row (branch for
@@ -109,7 +112,6 @@
       </template>
     </TableData>
 
-    <OrderEditModal v-if="isStaff && editing" v-model:open="editOpen" :order="editing" :branch="editingBranch" @saved="onEdited" />
     <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
     <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="orders" @imported="onImported" />
   </div>
@@ -261,18 +263,8 @@ const columns = computed<TableDataColumn[]>(() => [
   } satisfies TableDataColumn] : []),
 ])
 
-// Staff: fix contact / delivery details straight from the list.
-const editOpen = ref(false)
-const editing = ref<Order | null>(null)
-const editingBranch = computed(() => branchStore.items.find(b => b.id === editing.value?.branch_id) ?? null)
-const openEdit = (order: Order) => {
-  editing.value = rows.value.find(o => o.id === order.id) ?? order
-  editOpen.value = true
-}
-const onEdited = (saved: Order) => {
-  const index = rows.value.findIndex(o => o.id === saved.id)
-  if (index >= 0) rows.value[index] = saved
-}
+// Staff: fix details and items on the order's edit page.
+const openEdit = (order: Order) => navigateTo(`/orders/${order.id}/edit`)
 
 // --- Import from CSV/Excel (Admin) ---
 const importOpen = ref(false)

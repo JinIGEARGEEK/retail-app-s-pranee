@@ -1,7 +1,7 @@
 <template>
   <div>
-    <ul class="divide-y divide-(--color-light-gray-2)">
-      <li v-for="item in items" :key="item.product_id" class="flex items-start justify-between gap-3 py-2 text-sm">
+    <ul class="divide-y divide-(--color-light-gray-2)" data-cy="order-items">
+      <li v-for="(item, i) in items" :key="`${item.product_id}-${i}`" class="flex items-start justify-between gap-3 py-2 text-sm">
         <div class="min-w-0">
           <p>{{ item.name }}</p>
           <p class="text-xs text-(--color-gray)">{{ item.quantity }} {{ item.unit }} × {{ currency(item.unit_price) }}</p>

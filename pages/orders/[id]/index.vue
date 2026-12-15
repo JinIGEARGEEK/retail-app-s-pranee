@@ -23,8 +23,8 @@
             class="rounded-lg"
             icon="material-symbols:edit-outline"
             :label="t('orders.edit.open')"
+            :to="`/orders/${order.id}/edit`"
             data-cy="order-edit"
-            @click="() => { editOpen = true }"
           />
           <UButton
             v-if="orderHasReceipt(order.status)"
@@ -328,7 +328,6 @@
           <div class="flex flex-col gap-4">
             <OrderInternalPanel v-if="isStaff" :order-id="order.id" />
             <OrderLinePreviewModal v-if="isStaff" v-model:open="linePreviewOpen" :order="order" />
-            <OrderEditModal v-if="isStaff" v-model:open="editOpen" :order="order" :branch="branch" @saved="(saved) => { order = saved }" />
 
             <UCard :ui="cardUi">
               <template #header>
@@ -497,7 +496,6 @@ useHead({ title: computed(() => order.value?.number ?? t('orders.detail.pageTitl
 
 const branch = computed(() => branchStore.items.find(b => b.id === order.value?.branch_id) ?? null)
 const linePreviewOpen = ref(false)
-const editOpen = ref(false)
 const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
@@ -538,7 +536,7 @@ onMounted(() => {
 // Keep the tracker live while the order is still moving.
 const POLL_MS = 20_000
 const poll = setInterval(() => {
-  if (order.value && !isTerminal.value && document.visibilityState === 'visible' && !updating.value && !reuploading.value && !editOpen.value) load(true)
+  if (order.value && !isTerminal.value && document.visibilityState === 'visible' && !updating.value && !reuploading.value) load(true)
 }, POLL_MS)
 onBeforeUnmount(() => clearInterval(poll))
 

@@ -165,7 +165,7 @@ const setStock = (branchId: number, productId: number, quantity: number, reason:
 
 // Gives an order's quantities back to its branch (it was cancelled).
 const releaseStock = (order: MockOrder, by: string) => {
-  for (const item of order.items) moveStock(order.branch_id, item.product_id, item.quantity, 'cancel', by, { order })
+  for (const item of order.items.filter(i => i.product_id)) moveStock(order.branch_id, item.product_id, item.quantity, 'cancel', by, { order })
 }
 
 // What a customer pays for an item: contractors get its contractor price
@@ -496,7 +496,71 @@ const findOrderFor = (id: number, user: MockUser) => {
   return order && canSeeOrder(user, order) ? order : undefined
 }
 
+// ── Order lines (create + edit) ──────────────────────────────────────────
+// A line is a catalog item (`product_id`) or one typed in by hand
+// (`product_id` 0 / absent: `name`, `unit`, `unit_price`; no stock). Staff may
+// set any line's `unit_price`; customers always pay the catalog price.
+const MANUAL_NAME_MAX = 120
+const MANUAL_UNIT_MAX = 20
+const MAX_UNIT_PRICE = 9_999_999
+const buildOrderItems = (raw: unknown, o: { branchId: number, tier: PriceTier, staff: boolean, existing?: OrderItem[] }): { items: OrderItem[], error: string | null } => {
+  if (!Array.isArray(raw) || !raw.length) return { items: [], error: 'required' }
+  const items: OrderItem[] = []
+  let error: string | null = null
+  const flag = (code: string) => {
+    // out_of_stock outranks insufficient_stock outranks invalid.
+    const rank = ['invalid', 'insufficient_stock', 'out_of_stock']
+    if (!error || rank.indexOf(code) > rank.indexOf(error)) error = code
+  }
+  const wanted = new Map<number, { quantity: number, unit_price: unknown }>()
+  const manual: OrderItem[] = []
+  for (const l of raw as Record<string, unknown>[]) {
+    const quantity = Math.floor(Number(l?.quantity))
+    if (!Number.isFinite(quantity) || quantity < 1) {
+      flag('invalid')
+      continue
+    }
+    const productId = Number(l.product_id) || 0
+    const price = l.unit_price == null || l.unit_price === '' ? null : Number(l.unit_price)
+    if (price != null && (!Number.isFinite(price) || price < 0 || price > MAX_UNIT_PRICE)) {
+      flag('invalid')
+      continue
+    }
+    if (productId) {
+      const seen = wanted.get(productId)
+      wanted.set(productId, { quantity: (seen?.quantity ?? 0) + quantity, unit_price: price ?? seen?.unit_price })
+    } else {
+      const name = String(l.name ?? '').trim()
+      const unit = String(l.unit ?? '').trim()
+      if (!o.staff || !name || name.length > MANUAL_NAME_MAX || !unit || unit.length > MANUAL_UNIT_MAX || price == null) {
+        flag('invalid')
+        continue
+      }
+      const unitPrice = money(price)
+      manual.push({ product_id: 0, sku: '', name, unit, unit_price: unitPrice, quantity, line_total: money(unitPrice * quantity) })
+    }
+  }
+  for (const [productId, line] of wanted) {
+    const before = o.existing?.find(i => i.product_id === productId)
+    const product = db().products.find(p => p.id === productId)
+    if (!product || (!before && !product.is_active)) {
+      flag('invalid')
+      continue
+    }
+    // What the order already holds counts as available.
+    const available = stockRow(o.branchId, productId).quantity + (before?.quantity ?? 0)
+    if (available <= 0) flag('out_of_stock')
+    else if (line.quantity > available) flag('insufficient_stock')
+    const unitPrice = o.staff && line.unit_price != null ? money(Number(line.unit_price)) : (before?.unit_price ?? priceFor(product, o.tier))
+    items.push({ product_id: productId, sku: product.sku, name: product.name, unit: product.unit, unit_price: unitPrice, quantity: line.quantity, line_total: money(unitPrice * line.quantity) })
+  }
+  return { items: [...items, ...manual], error }
+}
+
 const NOTE_MAX = 1000
+const PAID_AT_COUNTER_NOTE = 'ชำระที่ร้านแล้ว'
+// Items can change until the payment is confirmed (the amount to check moves with them).
+const ITEM_EDIT_STATUSES: OrderStatus[] = ['awaiting_payment', 'pending_review', 'payment_rejected']
 const staffName = (u: MockUser) => `${u.first_name} ${u.last_name}`.trim()
 
 // ── Payments: derived from orders ────────────────────────────────────────
@@ -674,6 +738,8 @@ const toCustomerDetail = (customer: MockUser, user: MockUser): CustomerDetail =>
   const products = new Map<number, CustomerDetail['top_products'][number]>()
   for (const o of paid) {
     for (const i of o.items) {
+      // A manual line (no catalog item) is in the totals, not in item reports.
+      if (!i.product_id) continue
       const row = products.get(i.product_id) ?? { product_id: i.product_id, name: i.name, unit: i.unit, quantity: 0, sales: 0 }
       row.quantity += i.quantity
       row.sales = money(row.sales + i.line_total)
@@ -866,6 +932,8 @@ const customerInsights = (customer: MockUser, user: MockUser, from: string, to: 
   const products = new Map<number, CustomerInsightProduct & { dates: string[] }>()
   for (const o of paid) {
     for (const i of o.items) {
+      // A manual line (no catalog item) is in the totals, not in item reports.
+      if (!i.product_id) continue
       const row = products.get(i.product_id) ?? {
         product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, category_name: category(i.product_id)?.name ?? '',
         quantity: 0, sales: 0, orders: 0, share: 0, last_bought_at: o.created_at, previous_sales: 0, every_days: null, dates: [],
@@ -882,6 +950,8 @@ const customerInsights = (customer: MockUser, user: MockUser, from: string, to: 
   }
   for (const o of previousPaid) {
     for (const i of o.items) {
+      // A manual line (no catalog item) is in the totals, not in item reports.
+      if (!i.product_id) continue
       const row = products.get(i.product_id)
       if (row) row.previous_sales = money(row.previous_sales + i.line_total)
     }
@@ -898,6 +968,8 @@ const customerInsights = (customer: MockUser, user: MockUser, from: string, to: 
   const categories = new Map<number, { category_id: number, name: string, sales: number, orders: Set<number> }>()
   for (const o of paid) {
     for (const i of o.items) {
+      // A manual line (no catalog item) is in the totals, not in item reports.
+      if (!i.product_id) continue
       const c = category(i.product_id)
       if (!c) continue
       const row = categories.get(c.id) ?? { category_id: c.id, name: c.name, sales: 0, orders: new Set<number>() }
@@ -978,6 +1050,8 @@ const salesReport = (user: MockUser, from: string, to: string, branchId: number 
   const products = new Map<number, SalesReport['top_products'][number]>()
   for (const o of paid) {
     for (const i of o.items) {
+      // A manual line (no catalog item) is in the totals, not in item reports.
+      if (!i.product_id) continue
       const row = products.get(i.product_id) ?? { product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, quantity: 0, sales: 0 }
       row.quantity += i.quantity
       row.sales = money(row.sales + i.line_total)
@@ -1395,7 +1469,9 @@ const routes: [string, RegExp, Handler][] = [
     if (!shopBranch || (!shopBranch.is_active && !isStaffRole(user.role))) return fail(404, 'NOT_FOUND', 'Branch not found')
     const search = (req.params.search || '').trim().toLowerCase()
     const categoryId = Number(req.params.category_id) || null
-    const items = productsForBranch(branchId, user.price_tier)
+    // Staff price the list for the customer they order for.
+    const tier = isStaffRole(user.role) && req.params.price_tier === 'contractor' ? 'contractor' : user.price_tier
+    const items = productsForBranch(branchId, tier)
       .filter(p => !categoryId || p.category_id === categoryId)
       .filter(p => !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search))
     return paged(items, { ...req.params, per_page: req.params.per_page || '200' })
@@ -1448,11 +1524,23 @@ const routes: [string, RegExp, Handler][] = [
     return ok(result)
   })],
   ['POST', /^\/orders$/, authed(async (req, _m, user) => {
-    if (user.role !== 'Customer') return fail(403, 'FORBIDDEN', 'Only customers can place orders')
+    // Customers order for themselves; Staff (their branches) and Admin place
+    // an order for a customer (`customer_id`), optionally already paid.
+    const byStaff = isStaffRole(user.role)
+    if (!byStaff && user.role !== 'Customer') return fail(403, 'FORBIDDEN', 'Only customers or staff can place orders')
+    let owner = user
+    if (byStaff) {
+      const found = db().users.find(u => u.id === Number(field(req.body, 'customer_id')) && u.role === 'Customer')
+      if (!found) return validation({ customer_id: [field(req.body, 'customer_id') ? 'not_found' : 'required'] })
+      if (!found.is_active) return validation({ customer_id: ['inactive'] })
+      owner = found
+    }
     const branch = db().branches.find(b => b.id === Number(field(req.body, 'branch_id')))
     if (!branch) return validation({ branch_id: ['not_found'] })
+    if (byStaff && !canAccessBranch(user, branch.id)) return fail(403, 'FORBIDDEN', 'Not your branch')
     if (!branch.is_active) return validation({ branch_id: ['closed'] })
-    let lines: { product_id: number, quantity: number }[] = []
+    const paidNow = byStaff && field(req.body, 'paid') === 'true'
+    let lines: unknown = []
     try {
       lines = JSON.parse(field(req.body, 'items') || '[]')
     } catch { /* validated below */ }
@@ -1480,21 +1568,11 @@ const routes: [string, RegExp, Handler][] = [
     const slipCode = hasSlip ? slipError(slip) : null
     if (slipCode) errors.slip = [slipCode]
 
-    // Priced on the server from the customer's own price tier.
-    const catalog = productsForBranch(branch.id, user.price_tier)
-    const items: OrderItem[] = []
-    for (const line of lines) {
-      const product = catalog.find(p => p.id === line.product_id)
-      const quantity = Math.floor(Number(line.quantity))
-      if (!product || quantity < 1) {
-        errors.items = ['invalid']
-        continue
-      }
-      if (!product.in_stock) errors.items = ['out_of_stock']
-      else if (quantity > product.stock && errors.items?.[0] !== 'out_of_stock') errors.items = ['insufficient_stock']
-      items.push({ product_id: product.id, sku: product.sku, name: product.name, unit: product.unit, unit_price: product.price, quantity, line_total: Math.round(product.price * quantity * 100) / 100 })
-    }
-    if (!items.length && !errors.items) errors.items = ['required']
+    // Catalog lines are priced on the server from the customer's price tier;
+    // staff may override a price or type a line in by hand.
+    const built = buildOrderItems(lines, { branchId: branch.id, tier: owner.price_tier, staff: byStaff })
+    const items = built.items
+    if (built.error) errors.items = [built.error]
     if (Object.keys(errors).length) return validation(errors)
 
     const now = new Date().toISOString()
@@ -1505,8 +1583,8 @@ const routes: [string, RegExp, Handler][] = [
       number: nextOrderNumber(),
       branch_id: branch.id,
       branch_name: branch.name,
-      customer_id: user.id,
-      price_tier: user.price_tier,
+      customer_id: owner.id,
+      price_tier: owner.price_tier,
       contact_name: field(req.body, 'contact_name').trim(),
       contact_tel: field(req.body, 'contact_tel').replace(/\D/g, ''),
       fulfillment,
@@ -1524,17 +1602,17 @@ const routes: [string, RegExp, Handler][] = [
       earlier_slips: [],
       amount_due: null,
       shipment: null,
-      status: hasSlip ? 'pending_review' : 'awaiting_payment',
+      status: paidNow ? 'confirmed' : hasSlip ? 'pending_review' : 'awaiting_payment',
       status_history: [],
       created_at: now,
       updated_at: now,
     }
-    pushStatus(order, order.status, '', user)
+    pushStatus(order, order.status, paidNow ? PAID_AT_COUNTER_NOTE : '', user)
     // A slip is checked with EasySlip the moment it arrives.
     if (order.slip) order.slip.verification = await verifySlip(order, order.slip, null)
     // The order holds its stock from now on; cancelling gives it back.
     db().orders.push(order)
-    for (const item of items) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
+    for (const item of items.filter(i => i.product_id)) moveStock(branch.id, item.product_id, -item.quantity, 'order', order.contact_name, { order })
     save()
     return ok(order, 201)
   })],
@@ -1567,7 +1645,34 @@ const routes: [string, RegExp, Handler][] = [
     if (note.length > 500) errors.note = ['too_long']
     const taxInvoice = parseTaxInvoice((req.body as Record<string, unknown> | null)?.tax_invoice)
     Object.assign(errors, taxInvoice.errors)
+
+    // Optional: replace the order's lines (catalog items, price overrides and
+    // lines typed in by hand). An existing line keeps its price unless the
+    // request sets one.
+    const rawItems = (req.body as { items?: unknown } | null)?.items
+    let newItems: OrderItem[] | null = null
+    if (rawItems !== undefined) {
+      if (!ITEM_EDIT_STATUSES.includes(order.status)) return fail(409, 'INVALID_STATUS', 'Items can only change before the payment is confirmed')
+      const built = buildOrderItems(rawItems, { branchId: order.branch_id, tier: order.price_tier, staff: true, existing: order.items })
+      newItems = built.items
+      if (built.error) errors.items = [built.error]
+    }
     if (Object.keys(errors).length) return validation(errors)
+    if (newItems) {
+      const by = staffName(user)
+      const catalogOf = (list: OrderItem[]) => new Map(list.filter(i => i.product_id).map(i => [i.product_id, i.quantity]))
+      const before = catalogOf(order.items)
+      const after = catalogOf(newItems)
+      for (const id of new Set([...before.keys(), ...after.keys()])) {
+        const delta = (before.get(id) ?? 0) - (after.get(id) ?? 0)
+        moveStock(order.branch_id, id, delta, delta > 0 ? 'cancel' : 'order', by, { order })
+      }
+      order.items = newItems
+      order.subtotal = Math.round(newItems.reduce((t, i) => t + i.line_total, 0) * 100) / 100
+      const zone = branch?.delivery?.zones.find(z => z.name === order.delivery_zone)
+      if (order.fulfillment === 'delivery' && zone) order.delivery_fee = deliveryFeeFor(branch!.delivery, order.subtotal, 'delivery', zone.id)
+      order.total = Math.round((order.subtotal + order.delivery_fee) * 100) / 100
+    }
     Object.assign(order, {
       contact_name: contactName,
       contact_tel: contactTel,
@@ -1963,6 +2068,20 @@ const routes: [string, RegExp, Handler][] = [
     db().customer_segments[customer.id] = ids
     save()
     return ok(segmentsOf(customer.id))
+  })],
+  // Staff: find any active customer account to place an order for (the
+  // customer list only shows those who already ordered in their branches).
+  ['GET', /^\/customers\/lookup$/, authed((req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const search = (req.params.search || '').trim().toLowerCase()
+    const digits = search.replace(/\D/g, '')
+    if (search.length < 2) return ok([])
+    return ok(db().users
+      .filter(u => u.role === 'Customer' && u.is_active)
+      .filter(u => `${u.first_name} ${u.last_name}`.toLowerCase().includes(search) || u.email.toLowerCase().includes(search) || (digits.length >= 3 && u.tel.includes(digits)))
+      .slice(0, 20)
+      .map(u => ({ id: u.id, first_name: u.first_name, last_name: u.last_name, tel: u.tel, email: u.email, price_tier: u.price_tier })))
   })],
   ['GET', /^\/customers$/, authed((req, _m, user) => {
     const denied = staffOnly(user)

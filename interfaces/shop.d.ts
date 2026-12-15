@@ -195,6 +195,7 @@ type OrderStatus =
   | 'cancelled'
 
 interface OrderItem {
+  // 0 for a line staff typed in by hand (no catalog item, no stock).
   product_id: number
   sku: string
   name: string
@@ -351,6 +352,17 @@ interface OrderShipment {
 }
 
 // POST /orders is multipart/form-data: these fields + a `slip` file.
+// One order line in a request. Customers send `product_id` + `quantity`.
+// Staff may also set `unit_price`, or leave `product_id` out and type the
+// line in (`name`, `unit`, `unit_price`; no stock is held for it).
+interface OrderLineInput {
+  product_id?: number
+  name?: string
+  unit?: string
+  unit_price?: number
+  quantity: number
+}
+
 interface OrderCreatePayload {
   branch_id: number
   contact_name: string
@@ -361,14 +373,33 @@ interface OrderCreatePayload {
   delivery_zone_id: number | null
   preferred_date: string | null
   note: string
-  items: { product_id: number, quantity: number }[]
+  items: OrderLineInput[]
   // Sent as JSON; null when no full tax invoice is wanted.
   tax_invoice: TaxInvoiceRequest | null
 }
 
+// Staff / Admin → POST /orders: the same payload plus who it is for, and
+// whether the customer already paid at the counter (starts `confirmed`).
+interface StaffOrderCreatePayload extends OrderCreatePayload {
+  customer_id: number
+  paid: boolean
+}
+
+// Staff → GET /customers/lookup: any active customer account (order picker).
+interface CustomerLookup {
+  id: number
+  first_name: string
+  last_name: string
+  tel: string
+  email: string
+  price_tier: PriceTier
+}
+
 // Staff → PUT /orders/:id: details fixable after the order was placed.
-// Items, prices and fulfillment stay as paid.
+// Fulfillment and prices stay as placed; `items` (optional) replaces the
+// lines until the payment is confirmed, existing lines keep their price.
 interface OrderUpdatePayload {
+  items?: OrderLineInput[]
   contact_name: string
   contact_tel: string
   // Delivery orders only (required there); null for pickup.

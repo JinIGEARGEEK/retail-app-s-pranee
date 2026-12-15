@@ -30,7 +30,7 @@
       <NuxtLink
         :to="homePath"
         class="relative flex h-(--layout-header-height) shrink-0 items-center gap-2.5 border-b border-white/10"
-        :class="collapsed ? 'justify-center px-0' : 'px-4'"
+        :class="collapsed ? 'justify-center px-0' : 'px-2.5 py-2'"
         :aria-label="collapsed ? t('layout.appName') : undefined"
       >
         <!-- Brand logo on a white plate (its colours need a light ground):
@@ -38,8 +38,8 @@
         <span v-if="collapsed" class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-sm shadow-black/20">
           <img src="/images/brand/logo-mark.png" alt="" class="h-auto w-full">
         </span>
-        <span v-else class="flex h-10 shrink-0 items-center rounded-lg bg-white px-2 shadow-sm shadow-black/20">
-          <img src="/images/brand/logo-horizontal.png" :alt="t('layout.appName')" class="h-7 w-auto">
+        <span v-else class="flex size-full items-center justify-center rounded-lg bg-white px-2 shadow-sm shadow-black/20">
+          <img src="/images/brand/logo-horizontal.png" :alt="t('layout.appName')" class="h-full max-h-9 w-full object-contain">
         </span>
       </NuxtLink>
 

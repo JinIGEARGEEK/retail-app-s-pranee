@@ -14,6 +14,12 @@ export const useCustomersStore = defineStore('customers', {
       const response = await $api.get<ApiResponse<CustomerSummary[]> & { segment_counts?: CustomerSegmentCounts }>('/customers', { params })
       return { items: response.data.data, total: response.data.total, totalPage: response.data.total_page, segmentCounts: response.data.segment_counts ?? null }
     },
+    // Staff: any active customer account by name, email or phone (order picker).
+    async lookup (search: string): Promise<CustomerLookup[]> {
+      const { $api } = useNuxtApp()
+      const response = await $api.get<ApiResponse<CustomerLookup[]>>('/customers/lookup', { params: { search }, skipErrorRedirect: true })
+      return response.data.data
+    },
     async fetchOne (id: number): Promise<CustomerDetail> {
       const { $api } = useNuxtApp()
       const response = await $api.get<ApiResponse<CustomerDetail>>(`/customers/${id}`, { skipErrorRedirect: true })
