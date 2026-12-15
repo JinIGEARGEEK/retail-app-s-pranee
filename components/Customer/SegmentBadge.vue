@@ -1,24 +1,19 @@
 <template>
-  <UTooltip :text="rule(segment)" :delay-duration="0">
+  <UTooltip :text="description || segment.name" :delay-duration="0">
     <UBadge
-      :color="SEGMENT_STYLE[segment].color"
-      :variant="segment === 'prospect' ? 'outline' : 'subtle'"
+      color="primary"
+      variant="subtle"
       :size="size"
       class="rounded-lg whitespace-nowrap"
       :data-cy="dataCy"
-      :data-segment="segment"
+      :data-segment="segment.id"
     >
-      {{ label(segment) }}
+      {{ segment.name }}
     </UBadge>
   </UTooltip>
 </template>
 
 <script setup lang="ts">
-import { useSegmentText } from '~/composables/utils/useCustomerSegment'
-import { SEGMENT_STYLE } from '~/constants/customerSegments'
-
-// A customer's CRM segment: its colour + name, no icon; hover/focus for the
-// rule behind it.
-withDefaults(defineProps<{ segment: CustomerSegment, size?: 'sm' | 'md', dataCy?: string }>(), { size: 'md', dataCy: undefined })
-const { label, rule } = useSegmentText()
+// One segment tag: its name; hover/focus for its description.
+withDefaults(defineProps<{ segment: CustomerSegmentRef, description?: string, size?: 'sm' | 'md', dataCy?: string }>(), { description: '', size: 'md', dataCy: undefined })
 </script>

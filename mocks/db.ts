@@ -57,10 +57,13 @@ export interface MockDb {
   notifications: (AppNotification & { user_id: number })[]
   // Staff-only: one pinned note per customer (Staff → customers).
   customer_notes: (OrderInternalNote & { customer_id: number })[]
+  // Hand-made customer tags (Admin) and who carries which (customer id → segment ids).
+  segments: CustomerSegment[]
+  customer_segments: Record<number, number[]>
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 18
+const VERSION = 19
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -534,6 +537,12 @@ const seed = (): MockDb => {
     customer_notes: [
       { customer_id: 1, body: 'ลูกค้าประจำ สั่งงานซ่อมบ้านทุกเดือน ขอใบกำกับภาษีในนามบริษัทบ่อย', updated_at: daysAgo(3, 15), updated_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
     ],
+    segments: [
+      { id: 1, name: 'ลูกค้าประจำ', description: 'สั่งซื้อสม่ำเสมอ ให้ราคาและการดูแลพิเศษ' },
+      { id: 2, name: 'ผู้รับเหมาโครงการ', description: 'ซื้อของให้ไซต์งานก่อสร้าง ออกใบกำกับภาษีเป็นงวด' },
+      { id: 3, name: 'ต้องติดตาม', description: 'เคยซื้อแต่เงียบไป โทรหรือส่งโปรโมชั่นให้' },
+    ],
+    customer_segments: { 1: [1], 10: [1], 11: [1, 2], 13: [2], 14: [3], 15: [3] },
     order_comments: [
       { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'ผู้ดูแลระบบ ส.ปราณี' },
@@ -612,6 +621,8 @@ export const db = (): MockDb => {
     cache.stock_movements ??= []
     cache.notifications ??= []
     cache.customer_notes ??= []
+    cache.segments ??= []
+    cache.customer_segments ??= {}
     for (const o of cache.orders) o.shipment ??= null
     // Data saved before branches could be closed: they were all open.
     for (const b of cache.branches) {

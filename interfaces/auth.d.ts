@@ -96,10 +96,26 @@ interface StaffCreated {
 
 // Staff → customers. Figures cover only the orders the viewer can see
 // (Staff: their branches; Admin: all). total_spent counts paid orders.
-// CRM label from paid orders (composables/utils/useCustomerSegment.ts).
-type CustomerSegment = 'vip' | 'loyal' | 'new' | 'occasional' | 'at_risk' | 'lapsed' | 'prospect'
-// GET /customers `segment_counts`: customers per segment after every filter but `segment`.
-type CustomerSegmentCounts = Record<CustomerSegment | 'all', number> & { contractor?: number }
+// Segments are tags staff create by hand (name + description) and put on
+// customers; a customer can carry several.
+interface CustomerSegment {
+  id: number
+  name: string
+  description: string
+  // Customers in the viewer's scope carrying it (list endpoint only).
+  customers?: number
+}
+interface CustomerSegmentPayload { name: string, description: string }
+type CustomerSegmentRef = Pick<CustomerSegment, 'id' | 'name'>
+
+// GET /customers `segment_counts`: all, general / contractor price list, and
+// customers per segment id, after every filter but `segment_id`.
+interface CustomerSegmentCounts {
+  all: number
+  general: number
+  contractor: number
+  by_segment: Record<number, number>
+}
 
 interface CustomerSummary {
   id: number
@@ -117,7 +133,7 @@ interface CustomerSummary {
   last_order_at: string | null
   // Orders that count as sales (confirmed onward, not cancelled).
   paid_orders: number
-  segment: CustomerSegment
+  segments: CustomerSegmentRef[]
 }
 
 // Staff → PUT /customers/:id: correct the customer's own details.
@@ -238,7 +254,7 @@ interface CustomerReport {
   // The period's buyers split: first paid order ever in the period vs before.
   by_customer_type: Record<'new' | 'returning', { customers: number, sales: number }>
   // Right now, across every customer in scope (branch filter applies).
-  segments: Record<CustomerSegment, { customers: number, sales: number }>
+  segments: { id: number, name: string, customers: number, sales: number }[]
   top_customers: CustomerReportRow[]
   by_branch: { branch_id: number, branch_name: string, customers: number, new_customers: number, repeat_rate: number, orders: number, sales: number, per_customer: number }[]
 }
@@ -247,7 +263,7 @@ interface CustomerReportRow {
   customer_id: number
   name: string
   price_tier: PriceTier
-  segment: CustomerSegment
+  segments: CustomerSegmentRef[]
   orders: number
   sales: number
   // % of the period's sales.

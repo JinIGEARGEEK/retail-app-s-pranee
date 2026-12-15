@@ -396,7 +396,7 @@ onMounted(() => {
 watch([period, branchId], () => load())
 
 const previousPerCustomer = computed(() => (customers.value?.previous.customers ? customers.value.previous.sales / customers.value.previous.customers : 0))
-const segmentLink = (segment: CustomerSegment) => ({ path: '/customers', query: { segment, ...(branchId.value ? { branch: String(branchId.value) } : {}) } })
+const segmentLink = (segment: number) => ({ path: '/customers', query: { segment: String(segment), ...(branchId.value ? { branch: String(branchId.value) } : {}) } })
 const previousAverage = computed(() => (report.value?.previous.orders ? report.value.previous.sales / report.value.previous.orders : 0))
 
 // "+12% vs previous 7 days" — arrow and words, so it never relies on colour.

@@ -7,7 +7,6 @@ import type { MockOrder, MockProduct, MockStock, MockUser } from './db'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
-import { CUSTOMER_SEGMENTS, customerSegment } from '~/composables/utils/useCustomerSegment'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
 import type { ImportResult, ImportRowError } from '~/composables/utils/dataImport'
@@ -544,6 +543,27 @@ const paidOf = (orders: MockOrder[]) => orders.filter(o => orderHasReceipt(o.sta
 const latestAt = (orders: MockOrder[]) =>
   orders.reduce<string | null>((latest, o) => (!latest || o.created_at > latest ? o.created_at : latest), null)
 
+// The segments a customer carries, in the order staff created them.
+const segmentsOf = (customerId: number): CustomerSegmentRef[] => {
+  const ids = db().customer_segments[customerId] ?? []
+  return db().segments.filter(s => ids.includes(s.id)).map(s => ({ id: s.id, name: s.name }))
+}
+
+const SEGMENT_NAME_MAX = 40
+const SEGMENT_DESCRIPTION_MAX = 200
+// Name (required, unique ignoring case) and optional description.
+const segmentInput = (body: unknown, selfId: number | null): { value: CustomerSegmentPayload } | { error: MockResult } => {
+  const raw = (body ?? {}) as Record<string, unknown>
+  const name = String(raw.name ?? '').trim()
+  const description = String(raw.description ?? '').trim()
+  const errors: Record<string, string[]> = {}
+  if (!name) errors.name = ['required']
+  else if (name.length > SEGMENT_NAME_MAX) errors.name = ['too_long']
+  else if (db().segments.some(x => x.id !== selfId && x.name.toLowerCase() === name.toLowerCase())) errors.name = ['duplicate']
+  if (description.length > SEGMENT_DESCRIPTION_MAX) errors.description = ['too_long']
+  return Object.keys(errors).length ? { error: validation(errors) } : { value: { name, description } }
+}
+
 const toCustomer = (customer: MockUser, user: MockUser, branchId: number | null = null): CustomerSummary => {
   const orders = customerOrders(customer, user, branchId)
   const paid = paidOf(orders)
@@ -561,7 +581,7 @@ const toCustomer = (customer: MockUser, user: MockUser, branchId: number | null 
     total_spent: money(paid.reduce((t, o) => t + o.total, 0)),
     last_order_at: latestAt(orders),
     paid_orders: paid.length,
-    segment: customerSegment(paid),
+    segments: segmentsOf(customer.id),
   }
 }
 
@@ -670,12 +690,16 @@ const customerReport = (user: MockUser, from: string, to: string, branchId: numb
   const length = daysBetween(from, to)
   const before = figures(paidInScope.filter(between(shiftDate(from, -length), shiftDate(from, -1))), shiftDate(from, -length), shiftDate(from, -1))
 
-  const segments = Object.fromEntries(CUSTOMER_SEGMENTS.map(k => [k, { customers: 0, sales: 0 }])) as CustomerReport['segments']
+  // A customer in two segments counts in both.
+  const segments = db().segments.map(seg => ({ id: seg.id, name: seg.name, customers: 0, sales: 0 }))
   for (const c of visibleCustomers(user, branchId)) {
-    const paid = paidInScope.filter(o => o.customer_id === c.id)
-    const row = segments[customerSegment(paid)]
-    row.customers++
-    row.sales = money(row.sales + paid.filter(between(from, to)).reduce((t, o) => t + o.total, 0))
+    const mine = db().customer_segments[c.id] ?? []
+    const sales = paidInScope.filter(o => o.customer_id === c.id && between(from, to)(o)).reduce((t, o) => t + o.total, 0)
+    for (const row of segments) {
+      if (!mine.includes(row.id)) continue
+      row.customers++
+      row.sales = money(row.sales + sales)
+    }
   }
 
   const top_customers: CustomerReportRow[] = [...all.perCustomer]
@@ -686,7 +710,7 @@ const customerReport = (user: MockUser, from: string, to: string, branchId: numb
         customer_id: id,
         name: `${u.first_name} ${u.last_name}`.trim(),
         price_tier: u.price_tier,
-        segment: customerSegment(paidInScope.filter(o => o.customer_id === id)),
+        segments: segmentsOf(id),
         orders: list.length,
         sales,
         share: all.sales ? Math.round((sales / all.sales) * 100) : 0,
@@ -1778,6 +1802,64 @@ const routes: [string, RegExp, Handler][] = [
 
   // ── Staff accounts (Admin) ───────────────────────────────────────────
   // ── Customers (Staff; enabling/disabling an account is Admin's) ──
+  // Customer segments: hand-made tags. Staff read, Admin manages; putting
+  // them on a customer is Staff's (customers in their scope) and Admin's.
+  ['GET', /^\/customer-segments$/, authed((_req, _m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const visible = visibleCustomers(user, null)
+    return ok(db().segments.map(seg => ({
+      ...seg,
+      customers: visible.filter(c => (db().customer_segments[c.id] ?? []).includes(seg.id)).length,
+    })))
+  })],
+  ['POST', /^\/customer-segments$/, authed((req, _m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const input = segmentInput(req.body, null)
+    if ('error' in input) return input.error!
+    const id = Math.max(0, ...db().segments.map(x => x.id)) + 1
+    const seg = { id, ...input.value }
+    db().segments.push(seg)
+    save()
+    return ok({ ...seg, customers: 0 }, 201)
+  })],
+  ['PUT', /^\/customer-segments\/(\d+)$/, authed((req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const seg = db().segments.find(x => x.id === Number(m[1]))
+    if (!seg) return fail(404, 'NOT_FOUND', 'Segment not found')
+    const input = segmentInput(req.body, seg.id)
+    if ('error' in input) return input.error!
+    Object.assign(seg, input.value)
+    save()
+    return ok(seg)
+  })],
+  ['DELETE', /^\/customer-segments\/(\d+)$/, authed((_req, m, user) => {
+    const denied = adminOnly(user)
+    if (denied) return denied
+    const id = Number(m[1])
+    if (!db().segments.some(x => x.id === id)) return fail(404, 'NOT_FOUND', 'Segment not found')
+    db().segments = db().segments.filter(x => x.id !== id)
+    for (const key of Object.keys(db().customer_segments)) {
+      db().customer_segments[Number(key)] = db().customer_segments[Number(key)]!.filter(x => x !== id)
+    }
+    save()
+    return { status: 204, body: '' }
+  })],
+  ['PUT', /^\/customers\/(\d+)\/segments$/, authed((req, m, user) => {
+    const denied = staffOnly(user)
+    if (denied) return denied
+    const customer = visibleCustomers(user).find(c => c.id === Number(m[1]))
+    if (!customer) return fail(404, 'NOT_FOUND', 'Customer not found')
+    const raw = (req.body as { segment_ids?: unknown } | null)?.segment_ids
+    if (!Array.isArray(raw)) return validation({ segment_ids: ['required'] })
+    const ids = [...new Set(raw.map(Number))]
+    if (ids.some(id => !db().segments.some(x => x.id === id))) return validation({ segment_ids: ['not_an_option'] })
+    db().customer_segments[customer.id] = ids
+    save()
+    return ok(segmentsOf(customer.id))
+  })],
   ['GET', /^\/customers$/, authed((req, _m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
@@ -1785,8 +1867,8 @@ const routes: [string, RegExp, Handler][] = [
     const digits = search.replace(/\D/g, '')
     const branchId = Number(req.params.branch_id) || null
     if (branchId && !canAccessBranch(user, branchId)) return fail(403, 'FORBIDDEN', 'Not your branch')
-    const segment = req.params.segment && req.params.segment !== 'all' ? req.params.segment : null
-    if (segment && !CUSTOMER_SEGMENTS.includes(segment as CustomerSegment)) return validation({ segment: ['not_an_option'] })
+    const segmentId = req.params.segment_id && req.params.segment_id !== 'all' ? Number(req.params.segment_id) : null
+    if (segmentId && !db().segments.some(x => x.id === segmentId)) return validation({ segment_id: ['not_an_option'] })
     let items = visibleCustomers(user, branchId)
       .filter(c => !req.params.status || req.params.status === 'all' || (req.params.status === 'active') === c.is_active)
       .filter(c => !req.params.price_tier || req.params.price_tier === 'all' || c.price_tier === req.params.price_tier)
@@ -1797,14 +1879,13 @@ const routes: [string, RegExp, Handler][] = [
       .map(c => toCustomer(c, user, branchId))
     // How many of the customers the other filters leave are in each segment
     // (the list page's segment tiles), before the segment filter itself.
-    const segmentCounts = Object.fromEntries(['all', ...CUSTOMER_SEGMENTS].map(k => [k, 0])) as CustomerSegmentCounts
-    segmentCounts.contractor = 0
+    const segmentCounts: CustomerSegmentCounts = { all: 0, general: 0, contractor: 0, by_segment: Object.fromEntries(db().segments.map(x => [x.id, 0])) }
     for (const c of items) {
       segmentCounts.all++
-      segmentCounts[c.segment]++
-      if (c.price_tier === 'contractor') segmentCounts.contractor = (segmentCounts.contractor ?? 0) + 1
+      segmentCounts[c.price_tier === 'contractor' ? 'contractor' : 'general']++
+      for (const seg of c.segments) segmentCounts.by_segment[seg.id] = (segmentCounts.by_segment[seg.id] ?? 0) + 1
     }
-    items = items.filter(c => !segment || c.segment === segment)
+    items = items.filter(c => !segmentId || c.segments.some(x => x.id === segmentId))
     const sort = req.params.sort || '-last_order_at'
     const key = sort.replace(/^-/, '') as typeof CUSTOMER_SORTS[number]
     if (!CUSTOMER_SORTS.includes(key)) return validation({ sort: ['not_an_option'] })

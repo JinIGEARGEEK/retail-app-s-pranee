@@ -26,6 +26,34 @@
           />
           <p class="mt-2 text-xs text-(--color-gray)">{{ t('customers.edit.tierNote') }}</p>
         </div>
+        <!-- Segment tags: any number, created by Admin on the customers page. -->
+        <div class="mt-5 border-t border-(--color-light-gray-2) pt-4" data-cy="customer-edit-segments">
+          <p class="mb-2 text-sm">{{ t('customers.edit.segments') }}</p>
+          <USelectMenu
+            v-model="segmentIds"
+            :items="segmentOptions"
+            value-key="value"
+            multiple
+            :search-input="false"
+            :placeholder="t('customers.edit.segmentsPlaceholder')"
+            :disabled="!segmentOptions.length"
+            class="w-full"
+            size="lg"
+            data-cy="customer-edit-segment-select"
+          >
+            <template #default="{ modelValue }">
+              <span v-if="!modelValue?.length" class="truncate text-(--color-gray)">{{ t('customers.edit.segmentsPlaceholder') }}</span>
+              <span v-else class="flex flex-wrap gap-1">
+                <UBadge v-for="id in modelValue" :key="id" color="primary" variant="subtle" size="sm" class="rounded-lg">{{ segmentName(id) }}</UBadge>
+              </span>
+            </template>
+            <template #item-label="{ item }">
+              <span>{{ item.label }}</span>
+              <span v-if="item.description" class="block text-xs text-(--color-gray)">{{ item.description }}</span>
+            </template>
+          </USelectMenu>
+          <p v-if="!segmentOptions.length" class="text-xs text-(--color-gray)" data-cy="customer-edit-no-segments">{{ t('customers.edit.noSegments') }}</p>
+        </div>
       </Form>
     </template>
     <template #footer>
@@ -68,7 +96,12 @@ const tierOptions = computed(() => [
   { value: 'general', label: t('customers.edit.tierGeneral'), description: t('customers.edit.tierGeneralHint') },
   { value: 'contractor', label: t('customers.edit.tierContractor'), description: t('customers.edit.tierContractorHint') },
 ])
-const current = () => JSON.stringify({ ...form, tier: tier.value })
+const segmentsStore = useCustomerSegmentsStore()
+// USelectMenu values are strings; the API takes numeric ids.
+const segmentIds = ref<string[]>(props.customer.segments.map(x => String(x.id)))
+const segmentOptions = computed(() => segmentsStore.items.map(x => ({ value: String(x.id), label: x.name, description: x.description || undefined })))
+const segmentName = (id: string) => segmentsStore.items.find(x => String(x.id) === id)?.name ?? id
+const current = () => JSON.stringify({ ...form, tier: tier.value, segments: [...segmentIds.value].sort() })
 let snapshot = current()
 const saving = ref(false)
 const emailChanged = computed(() => form.email.trim().toLowerCase() !== props.customer.email.toLowerCase())
@@ -77,6 +110,8 @@ watch(open, (value) => {
   if (!value) return
   Object.assign(form, fromCustomer(props.customer))
   tier.value = props.customer.price_tier
+  segmentIds.value = props.customer.segments.map(x => String(x.id))
+  segmentsStore.ensureLoaded()
   snapshot = current()
 })
 
@@ -100,6 +135,8 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       email: form.email.trim(),
     })
     if (tier.value !== saved.price_tier) saved = await customersStore.setPriceTier(saved.id, tier.value)
+    const sameSegments = [...segmentIds.value].sort().join() === props.customer.segments.map(x => String(x.id)).sort().join()
+    if (!sameSegments) saved = { ...saved, segments: await segmentsStore.setForCustomer(saved.id, segmentIds.value.map(Number)) }
     emit('saved', saved)
     open.value = false
     success(t('customers.edit.saved', { name: saved.first_name }))

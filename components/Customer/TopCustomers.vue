@@ -7,7 +7,7 @@
         <div class="flex items-center justify-between gap-3 text-sm">
           <span class="flex min-w-0 items-center gap-2">
             <NuxtLink :to="`/customers/${c.customer_id}`" class="truncate text-(--color-primary) hover:underline" :data-cy="`top-customer-${c.customer_id}`">{{ c.name }}</NuxtLink>
-            <CustomerSegmentBadge :segment="c.segment" size="sm" />
+            <CustomerSegmentBadge v-for="s in c.segments" :key="s.id" :segment="s" size="sm" />
             <UBadge v-if="c.price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractor') }}</UBadge>
           </span>
           <span class="shrink-0 font-medium tabular-nums">{{ currency(c.sales) }}</span>

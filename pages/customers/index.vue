@@ -86,7 +86,6 @@
       />
       <MoreFilters :count="secondaryFilterCount">
         <InputSelect v-if="myBranches.length > 1" v-model="branchFilter" size="lg" class="w-full md:w-44" :options="branchOptions" name="branch" data-cy="customers-branch-filter" />
-        <InputSelect v-model="tierFilter" size="lg" class="w-full md:w-40" :options="tierOptions" name="price_tier" data-cy="customers-tier-filter" />
         <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-36" :options="statusOptions" name="status" data-cy="customers-status-filter" />
         <!-- Phones: clear sits with the folded filters, not on a line of its own. -->
         <ClearFiltersButton v-if="hasActiveFilters" class="self-start md:hidden" @click="clearFilters" />
@@ -120,25 +119,56 @@
     >
       <!-- Segment = quick filter at the top of the table card (FilterTiles):
       every segment at once, short name and how many are in it (customers in
-      the branch filter, as of today), the rule as the tooltip; customers at
-      risk are tinted when there are any. -->
+      the branch filter, as of today), the description as the tooltip. -->
       <template #toolbar>
-        <FilterTiles
-          v-model="tileFilter"
-          class="p-2 sm:p-2.5"
-          :items="segmentTiles"
-          :label="t('customers.segments.title')"
-          cy-prefix="segment"
-          one-row-at="3xl"
-          data-cy="customers-segment-filter"
-        />
+        <div class="flex flex-col gap-2 p-2 sm:p-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs text-(--color-gray)">{{ t('customers.segments.title') }}</p>
+            <!-- Admin: create, rename and delete the segments. -->
+            <UButton
+              v-if="userStore.isAdmin"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              class="rounded-lg"
+              :label="t('customers.segmentManage.open')"
+              data-cy="customers-segment-manage"
+              @click="openManage"
+            />
+          </div>
+          <FilterTiles
+            v-model="segmentFilter"
+            :items="segmentTiles"
+            :label="t('customers.segments.title')"
+            cy-prefix="segment"
+            one-row-at="3xl"
+            data-cy="customers-segment-filter"
+          />
+          <!-- Price list is its own filter, separate from the segment: the two combine. -->
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--color-light-gray-2) pt-2">
+            <p class="text-xs text-(--color-gray)">{{ t('customers.tierFilterLabel') }}</p>
+            <FilterTiles
+              v-model="tierFilter"
+              class="min-w-0 flex-1 sm:max-w-md"
+              :items="tierTiles"
+              :label="t('customers.tierFilterLabel')"
+              cy-prefix="tier"
+              data-cy="customers-tier-filter"
+            />
+          </div>
+        </div>
       </template>
       <!-- Who: name, segment, contractor / disabled flags, phone (+ email on desktop). -->
       <template #cell-nameLink="{ row: r, isMobile }">
         <div class="min-w-0 md:max-w-80">
           <div class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/customers/${cust(r).id}`" class="font-medium text-(--color-primary) hover:underline">{{ fullName(cust(r)) }}</NuxtLink>
-            <CustomerSegmentBadge :segment="cust(r).segment" size="sm" />
+            <template v-for="(seg, i) in cust(r).segments" :key="seg.id">
+              <CustomerSegmentBadge v-if="i < SEGMENT_BADGES_SHOWN" :segment="seg" :description="segmentDescription(seg.id)" size="sm" />
+            </template>
+            <UTooltip v-if="cust(r).segments.length > SEGMENT_BADGES_SHOWN" :text="cust(r).segments.slice(SEGMENT_BADGES_SHOWN).map(x => x.name).join(', ')" :delay-duration="0">
+              <UBadge color="neutral" variant="outline" size="sm" class="rounded-lg">+{{ cust(r).segments.length - SEGMENT_BADGES_SHOWN }}</UBadge>
+            </UTooltip>
             <UBadge v-if="cust(r).price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractorShort') }}</UBadge>
             <UBadge v-if="!cust(r).is_active" color="neutral" variant="outline" size="sm" class="rounded-lg">{{ t('customers.status.inactive') }}</UBadge>
           </div>
@@ -164,6 +194,7 @@
       </template>
     </TableData>
 
+    <CustomerSegmentManageModal v-if="userStore.isAdmin" v-model:open="manageOpen" @changed="onSegmentsChanged" />
     <CustomerEditModal v-if="editing" v-model:open="editOpen" :customer="editing" @saved="onEdited" />
     <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
     <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="customers" @imported="onImported" />
@@ -174,13 +205,11 @@
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
-import { CUSTOMER_SEGMENTS, useSegmentText } from '~/composables/utils/useCustomerSegment'
-import { SEGMENT_STYLE } from '~/constants/customerSegments'
 import type { FilterTile } from '~/components/FilterTiles.vue'
 import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
 
 // Staff → customers: everyone who orders (Staff: at their branches), with
-// how often and how much, their CRM segment, and a 30-day overview on top.
+// how often and how much, their segment tags, and a 30-day overview on top.
 // A branch filter narrows both to one branch's customers and figures.
 // A row opens the customer's page.
 const { t } = useI18n()
@@ -193,7 +222,7 @@ const customersStore = useCustomersStore()
 const reportsStore = useReportsStore()
 const branchStore = useBranchStore()
 const { notifyApiError } = useApiErrorNotifier()
-const { label: segmentLabel, rule: segmentRule } = useSegmentText()
+const segmentsStore = useCustomerSegmentsStore()
 
 const search = useQuerySyncedRef('search', '', 400)
 const statusFilter = useQuerySyncedRef('status')
@@ -204,7 +233,7 @@ const branchId = computed(() => (branchFilter.value && branchFilter.value !== 'a
 
 const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: statusFilter, secondary: true }, { ref: tierFilter, secondary: true }, { ref: segmentFilter }, { ref: branchFilter, secondary: true }],
+  filters: [{ ref: statusFilter, secondary: true }, { ref: tierFilter }, { ref: segmentFilter }, { ref: branchFilter, secondary: true }],
 })
 
 const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
@@ -213,11 +242,6 @@ const branchOptions = computed(() => [
   ...myBranches.value.map(b => ({ label: b.name, value: String(b.id) })),
 ])
 
-const tierOptions = computed(() => [
-  { label: t('customers.allTiers'), value: 'all' },
-  { label: t('global.priceTier.general'), value: 'general' },
-  { label: t('global.priceTier.contractor'), value: 'contractor' },
-])
 const statusOptions = computed(() => [
   { label: t('customers.allStatuses'), value: 'all' },
   { label: t('customers.status.active'), value: 'active' },
@@ -231,7 +255,7 @@ const buildParams = () => ({
   search: search.value || undefined,
   status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
   price_tier: tierFilter.value !== 'all' ? tierFilter.value : undefined,
-  segment: segmentFilter.value !== 'all' ? segmentFilter.value : undefined,
+  segment_id: segmentFilter.value !== 'all' ? segmentFilter.value : undefined,
   branch_id: branchId.value ?? undefined,
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : '-last_order_at',
 })
@@ -259,6 +283,7 @@ const {
 
 onMounted(() => {
   fetch()
+  segmentsStore.ensureLoaded()
   branchStore.ensureLoaded().catch(notifyApiError)
 })
 watch(search, () => refetchDebounced())
@@ -301,33 +326,37 @@ onMounted(() => {
 })
 watch(branchId, loadOverview)
 
-// The contractor tile is a price-list filter, not a segment: picking it sets
-// the price list and clears the segment; any other tile clears it again.
-const tileFilter = computed({
-  get: () => (tierFilter.value === 'contractor' && segmentFilter.value === 'all' ? 'contractor' : segmentFilter.value),
-  set: (v: string) => {
-    if (v === 'contractor') {
-      tierFilter.value = 'contractor'
-      segmentFilter.value = 'all'
-    } else {
-      if (tierFilter.value === 'contractor') tierFilter.value = 'all'
-      segmentFilter.value = v
-    }
-  },
-})
-
 const segmentTiles = computed<FilterTile[]>(() => [
   { value: 'all', label: t('customers.segmentTabs.all'), title: t('customers.allSegments'), count: segmentCounts.value?.all, tone: 'plain' },
-  ...CUSTOMER_SEGMENTS.map(s => ({
-    value: s as string,
-    label: t(`customers.segmentTabs.${s}`),
-    title: `${segmentLabel(s)}: ${segmentRule(s)}`,
-    count: segmentCounts.value?.[s],
-    tone: SEGMENT_STYLE[s].color,
-    urgent: s === 'at_risk' && (segmentCounts.value?.[s] ?? 0) > 0,
+  ...segmentsStore.items.map(seg => ({
+    value: String(seg.id),
+    label: seg.name,
+    title: seg.description || seg.name,
+    count: segmentCounts.value?.by_segment[seg.id] ?? 0,
+    tone: 'primary' as const,
   })),
+])
+
+// Price list: general / contractor, counted among the customers the other
+// filters leave. Independent of the segment.
+const tierTiles = computed<FilterTile[]>(() => [
+  { value: 'all', label: t('customers.segmentTabs.all'), title: t('customers.allTiers'), count: segmentCounts.value?.all, tone: 'plain' },
+  { value: 'general', label: t('global.priceTier.generalShort'), title: t('global.priceTier.general'), count: segmentCounts.value?.general, tone: 'neutral' },
   { value: 'contractor', label: t('global.priceTier.contractorShort'), title: t('global.priceTier.contractor'), count: segmentCounts.value?.contractor, tone: 'secondary' },
 ])
+const SEGMENT_BADGES_SHOWN = 2
+const segmentDescription = (id: number) => segmentsStore.items.find(x => x.id === id)?.description ?? ''
+const manageOpen = ref(false)
+const openManage = () => {
+  manageOpen.value = true
+}
+// Segments created, renamed or deleted: reload the list, tiles and overview,
+// and drop a filter that points at a segment that no longer exists.
+const onSegmentsChanged = () => {
+  if (segmentFilter.value !== 'all' && !segmentsStore.items.some(x => String(x.id) === segmentFilter.value)) segmentFilter.value = 'all'
+  refetchFromStart()
+  loadOverview()
+}
 
 // TableData's slot rows are untyped; these rows are CustomerSummary.
 const cust = (row: unknown) => row as CustomerSummary

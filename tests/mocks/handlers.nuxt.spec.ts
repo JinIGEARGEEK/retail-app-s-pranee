@@ -688,17 +688,20 @@ describe('mock API', () => {
       const everyone = await list({ per_page: '200' })
       const all = counts(everyone)
       expect(all.all).toBe((everyone.body as { total: number }).total)
-      expect(Object.entries(all).filter(([k]) => k !== 'all' && k !== 'contractor').reduce((t, [, v]) => t + v, 0)).toBe(all.all)
+      // Seeded segments: 1 ลูกค้าประจำ (1, 10, 11), 2 ผู้รับเหมาโครงการ (11, 13), 3 ต้องติดตาม (14, 15).
+      expect(all.by_segment).toEqual({ 1: 3, 2: 2, 3: 2 })
 
       // Picking a segment narrows the list, not the counts.
-      const vip = await list({ segment: 'vip', per_page: '200' })
-      expect(counts(vip)).toEqual(all)
-      expect((vip.body as { total: number }).total).toBe(all.vip)
+      const follow = await list({ segment_id: '3', per_page: '200' })
+      expect(counts(follow)).toEqual(all)
+      expect(data<CustomerSummary[]>(follow).map(c => c.id).sort()).toEqual([14, 15])
 
       // Another filter (price list) narrows the counts too.
       const contractors = await list({ price_tier: 'contractor', per_page: '200' })
       expect(counts(contractors).all).toBe((contractors.body as { total: number }).total)
       expect(counts(contractors).all).toBeLessThan(all.all)
+      // The price lists are counted beside the segments: together they are everyone.
+      expect(all.general + all.contractor).toBe(all.all)
     })
 
     it('lists customers with their figures, latest order first, and searches by name, email or phone', async () => {
@@ -762,20 +765,43 @@ describe('mock API', () => {
     })
 
     // ── CRM: segments, per-branch figures, the customer report ──
-    it('puts every customer in one segment, from their paid orders', async () => {
-      const all = data<CustomerSummary[]>(await list({ per_page: '50' }))
-      const segmentOf = (id: number) => all.find(c => c.id === id)!.segment
-      // The seed has one of each buying pattern.
-      expect(segmentOf(11)).toBe('vip')
-      expect(segmentOf(13)).toBe('vip')
-      expect(segmentOf(10)).toBe('loyal')
-      expect(segmentOf(16)).toBe('new')
-      expect(segmentOf(17)).toBe('occasional')
-      expect(segmentOf(14)).toBe('at_risk')
-      expect(segmentOf(15)).toBe('lapsed')
-      expect(segmentOf(18)).toBe('prospect')
-      expect(data<CustomerSummary[]>(await list({ segment: 'at_risk' })).map(c => c.id)).toEqual([14])
-      expect(fields(await list({ segment: 'gold' })).segment).toEqual(['not_an_option'])
+    it('lets only an admin create, rename and delete segments', async () => {
+      const names = async (token: string = STAFF) => data<CustomerSegment[]>(await call('GET', '/customer-segments', null, token)).map(x => x.name)
+      expect(await names(BRANCH_STAFF)).toEqual(['ลูกค้าประจำ', 'ผู้รับเหมาโครงการ', 'ต้องติดตาม'])
+      expect((await call('GET', '/customer-segments', null, CUSTOMER)).status).toBe(403)
+      expect((await call('POST', '/customer-segments', { name: 'Gold', description: '' }, BRANCH_STAFF)).status).toBe(403)
+
+      expect(fields(await call('POST', '/customer-segments', { name: '  ', description: '' }, STAFF)).name).toEqual(['required'])
+      expect(fields(await call('POST', '/customer-segments', { name: 'x'.repeat(41), description: '' }, STAFF)).name).toEqual(['too_long'])
+      expect(fields(await call('POST', '/customer-segments', { name: 'ต้องติดตาม', description: '' }, STAFF)).name).toEqual(['duplicate'])
+      expect(fields(await call('POST', '/customer-segments', { name: 'Gold', description: 'x'.repeat(201) }, STAFF)).description).toEqual(['too_long'])
+
+      const made = data<CustomerSegment>(await call('POST', '/customer-segments', { name: ' Gold ', description: ' Big spenders ' }, STAFF))
+      expect(made).toMatchObject({ name: 'Gold', description: 'Big spenders', customers: 0 })
+      const renamed = data<CustomerSegment>(await call('PUT', `/customer-segments/${made.id}`, { name: 'Gold', description: 'Top buyers' }, STAFF))
+      expect(renamed.description).toBe('Top buyers')
+      expect(fields(await call('PUT', `/customer-segments/${made.id}`, { name: 'ลูกค้าประจำ', description: '' }, STAFF)).name).toEqual(['duplicate'])
+
+      // Tagging, then deleting the segment removes the tag everywhere.
+      await call('PUT', '/customers/10/segments', { segment_ids: [made.id] }, STAFF)
+      expect((await call('DELETE', `/customer-segments/${made.id}`, null, BRANCH_STAFF)).status).toBe(403)
+      expect((await call('DELETE', `/customer-segments/${made.id}`, null, STAFF)).status).toBe(204)
+      expect((await call('DELETE', `/customer-segments/${made.id}`, null, STAFF)).status).toBe(404)
+      expect(data<CustomerDetail>(await call('GET', '/customers/10', null, STAFF)).segments).toEqual([])
+    })
+
+    it('puts several segments on a customer, within the staff member\'s scope', async () => {
+      const segmentsOf = async (id: number) => data<CustomerSummary[]>(await list({ per_page: '200' })).find(c => c.id === id)!.segments.map(x => x.id)
+      expect(await segmentsOf(11)).toEqual([1, 2])
+      const saved = data<CustomerSegmentRef[]>(await call('PUT', '/customers/10/segments', { segment_ids: [3, 1, 3] }, STAFF))
+      expect(saved.map(x => x.id)).toEqual([1, 3])
+      expect(await segmentsOf(10)).toEqual([1, 3])
+      expect(fields(await call('PUT', '/customers/10/segments', { segment_ids: [99] }, STAFF)).segment_ids).toEqual(['not_an_option'])
+      expect(fields(await call('PUT', '/customers/10/segments', {}, STAFF)).segment_ids).toEqual(['required'])
+      expect((await call('PUT', '/customers/10/segments', { segment_ids: [] }, CUSTOMER)).status).toBe(403)
+      expect(data<CustomerSummary[]>(await list({ segment_id: '1' })).map(c => c.id).sort((a, b) => a - b)).toEqual([1, 10, 11])
+      expect(fields(await list({ segment_id: '99' })).segment_id).toEqual(['not_an_option'])
+      await call('PUT', '/customers/10/segments', { segment_ids: [1] }, STAFF)
     })
 
     it('narrows the list and its figures to one branch', async () => {
@@ -856,9 +882,8 @@ describe('mock API', () => {
       // New (first paid order in the period) + returning = everyone who bought.
       expect(r.by_customer_type.new.customers + r.by_customer_type.returning.customers).toBe(r.customers)
       expect(r.by_customer_type.new.sales + r.by_customer_type.returning.sales).toBeCloseTo(r.sales, 2)
-      // Segments cover every visible customer, once.
-      const everyone = data<CustomerSummary[]>(await list({ per_page: '50' }))
-      expect(Object.values(r.segments).reduce((t, s) => t + s.customers, 0)).toBe(everyone.length)
+      // One row per segment (a customer in two counts in both).
+      expect(r.segments.map(s => [s.id, s.customers])).toEqual([[1, 3], [2, 2], [3, 2]])
       expect(r.by_branch.map(b => b.branch_id).sort()).toEqual([1, 2])
       // Branch staff: their branch only.
       const scoped = data<CustomerReport>(await report({}, BRANCH_STAFF))

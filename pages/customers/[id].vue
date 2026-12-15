@@ -26,7 +26,7 @@
         <div class="min-w-0 flex-1 basis-56">
           <p class="flex flex-wrap items-center gap-2">
             <span class="text-lg font-medium" data-cy="customer-name">{{ fullName }}</span>
-            <CustomerSegmentBadge :segment="customer.segment" data-cy="customer-segment" />
+            <CustomerSegmentBadge v-for="seg in customer.segments" :key="seg.id" :segment="seg" :description="segmentDescription(seg.id)" data-cy="customer-segment" />
             <UBadge v-if="customer.price_tier === 'contractor'" color="primary" variant="subtle" icon="material-symbols:engineering-outline" data-cy="customer-tier-badge">
               {{ t('global.priceTier.contractor') }}
             </UBadge>
@@ -100,14 +100,16 @@
               <p class="font-medium">{{ t('customers.detail.profile') }}</p>
             </template>
             <dl class="flex flex-col gap-3 text-sm">
-              <div>
-                <dt class="text-xs text-(--color-gray)">{{ t('customers.detail.segment') }}</dt>
+              <div data-cy="customer-segments">
+                <dt class="text-xs text-(--color-gray)">{{ t('customers.detail.segments') }}</dt>
                 <dd class="mt-0.5">
-                  <span class="flex items-center gap-1.5">
-                    <UIcon :name="SEGMENT_STYLE[customer.segment].icon" class="size-4 text-(--color-primary)" aria-hidden="true" />
-                    {{ segmentLabel(customer.segment) }}
-                  </span>
-                  <span class="text-xs text-(--color-gray)">{{ segmentRule(customer.segment) }}</span>
+                  <ul v-if="customer.segments.length" class="flex flex-col gap-1">
+                    <li v-for="seg in customer.segments" :key="seg.id">
+                      <span class="font-medium">{{ seg.name }}</span>
+                      <span v-if="segmentDescription(seg.id)" class="block text-xs text-(--color-gray)">{{ segmentDescription(seg.id) }}</span>
+                    </li>
+                  </ul>
+                  <span v-else class="text-(--color-gray)">{{ t('customers.detail.noSegments') }}</span>
                 </dd>
               </div>
               <div v-if="customer.first_order_at" class="grid grid-cols-2 gap-3">
@@ -238,8 +240,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { nameInitials } from '~/composables/utils/useInitials'
-import { useSegmentText } from '~/composables/utils/useCustomerSegment'
-import { SEGMENT_STYLE } from '~/constants/customerSegments'
 
 // Staff → one customer: contact, how they buy, their orders (only those at
 // the viewer's branches) and a team note. Admin can disable the account.
@@ -252,7 +252,9 @@ const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
 const customersStore = useCustomersStore()
 const ordersStore = useOrdersStore()
 const userStore = useUserStore()
-const { label: segmentLabel, rule: segmentRule } = useSegmentText()
+const segmentsStore = useCustomerSegmentsStore()
+const segmentDescription = (segmentId: number) => segmentsStore.items.find(x => x.id === segmentId)?.description ?? ''
+onMounted(() => segmentsStore.ensureLoaded())
 
 const id = computed(() => Number(route.params.id))
 const customer = ref<CustomerDetail | null>(null)

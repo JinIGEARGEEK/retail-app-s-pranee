@@ -530,8 +530,8 @@ test('the dashboard shows sales and customers by period and branch; branch staff
   await expect(page.getByTestId('tile-buyers-value')).toHaveText(/^\d+$/)
   await expect(page.getByTestId('top-customers').locator('li').first()).toBeVisible()
   await expect(page.getByTestId('dashboard-customer-branches').locator('tbody tr')).toHaveCount(2)
-  await page.getByTestId('segment-at_risk').click()
-  await expect(page).toHaveURL(/\/customers\?segment=at_risk/)
+  await page.getByTestId('segment-3').click()
+  await expect(page).toHaveURL(/\/customers\?segment=3/)
   await expect(page.getByRole('link', { name: 'มาลี ทองดี', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'วิภา ศรีสุข', exact: true })).toHaveCount(0)
 
@@ -556,14 +556,14 @@ test('the customer page shows how a customer buys, per branch', async ({ page })
 
   // Segment pills filter the list in one tap.
   await page.goto('/customers')
-  await page.getByTestId('segment-lapsed').click()
-  await expect(page).toHaveURL(/segment=lapsed/)
-  await expect(page.getByTestId('segment-lapsed')).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('segment-3').click()
+  await expect(page).toHaveURL(/segment=3/)
+  await expect(page.getByTestId('segment-3')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByRole('link', { name: 'สุรชัย พานิช', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'วิภา ศรีสุข', exact: true })).toHaveCount(0)
 
   await page.goto('/customers/10')
-  await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', 'loyal')
+  await expect(page.getByTestId('customer-segment')).toHaveAttribute('data-segment', '1')
   await expect(page.getByTestId('customer-branches').locator('li')).toHaveCount(2)
   // Insights: 90 days by default; switching the period refetches.
   await expect(page.getByTestId('customer-trend')).toBeVisible()
@@ -572,6 +572,27 @@ test('the customer page shows how a customer buys, per branch', async ({ page })
   await page.getByTestId('customer-insights-range-30d').click()
   await expect(page).toHaveURL(/period=30d/)
   await expect(page.getByTestId('customer-insights-range-30d')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('an admin creates a segment and tags a customer with it', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.goto('/customers')
+  await page.getByTestId('customers-segment-manage').click()
+  await page.getByTestId('segment-name').fill('Gold buyers')
+  await page.getByTestId('segment-description').fill('Spend a lot')
+  await page.getByTestId('segment-save').click()
+  await expect(page.getByTestId('segment-manage-list')).toContainText('Gold buyers')
+  await page.getByTestId('segment-manage-close').click()
+
+  // Tag customer 10 with it (they already carry ลูกค้าประจำ).
+  await page.goto('/customers/10')
+  await page.getByTestId('customer-edit').click()
+  await page.getByTestId('customer-edit-segment-select').click()
+  await page.getByRole('option', { name: 'Gold buyers' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('customer-edit-save').click()
+  await expect(page.getByTestId('customer-segments')).toContainText('Gold buyers')
+  await expect(page.getByTestId('customer-segments')).toContainText('ลูกค้าประจำ')
 })
 
 test('staff look up a customer, keep a team note, and an admin can disable the account', async ({ page }) => {
