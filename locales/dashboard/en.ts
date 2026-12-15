@@ -15,6 +15,21 @@ export default {
   customRange: 'Pick dates',
   rangeTooLong: 'Up to {days} days at a time, so showing the last {days} days of your pick',
   allBranches: 'All branches',
+  loading: 'Loading the dashboard',
+  todo: {
+    title: 'Needs doing now',
+    unpaid: 'Not paid yet',
+    unpaidHint: 'The customer has not sent a slip',
+    prepare: 'To prepare',
+    prepareHint: 'Paid, not started yet',
+    stock: 'Stock to watch',
+    stockHint: '{out} out · {low} running low',
+  },
+  tabs: {
+    label: 'View',
+    sales: 'Sales',
+    customers: 'Customers',
+  },
   tiles: {
     sales: 'Sales',
     orders: 'Paid orders',

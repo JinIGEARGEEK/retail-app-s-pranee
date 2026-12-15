@@ -11,18 +11,18 @@
     </div>
 
     <div class="flex flex-col gap-2.5 p-3">
-      <p class="text-[13px] font-bold">{{ t('line.title', {}, { locale: LINE_LOCALE }) }}</p>
+      <p class="text-[14px] font-bold">{{ t('line.title', {}, { locale: LINE_LOCALE }) }}</p>
 
       <div class="rounded-md px-2.5 py-2" :style="{ backgroundColor: `${view.statusHex}1A` }">
-        <p class="text-[13px] font-bold leading-tight" :style="{ color: view.statusHex }" data-cy="line-flex-status">{{ view.statusLabel }}</p>
-        <p class="mt-0.5 text-[11px] leading-snug text-[#333]">{{ view.message }}</p>
+        <p class="text-[14px] font-bold leading-tight" :style="{ color: view.statusHex }" data-cy="line-flex-status">{{ view.statusLabel }}</p>
+        <p class="mt-0.5 text-[12px] leading-snug text-[#333]">{{ view.message }}</p>
         <p v-if="view.note" class="mt-1 text-[10px] leading-snug text-[#555]" data-cy="line-flex-note">
           {{ t('line.noteLabel', {}, { locale: LINE_LOCALE }) }}: {{ view.note }}
         </p>
       </div>
 
       <!-- Labels size to the longest one; values get the rest of the width. -->
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] leading-snug">
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px] leading-snug">
         <template v-for="row in view.rows" :key="row.label">
           <dt class="whitespace-nowrap text-[#8C8C8C]">{{ row.label }}</dt>
           <dd class="min-w-0 break-words text-right" :class="{ 'font-bold': row.strong }">{{ row.value }}</dd>
@@ -34,9 +34,9 @@
       <ol class="grid grid-cols-[auto_auto_1fr] gap-x-2 gap-y-1.5">
         <li v-for="(e, i) in view.timeline" :key="i" class="col-span-3 grid grid-cols-subgrid">
           <span class="whitespace-nowrap text-[10px] leading-tight text-[#8C8C8C] tabular-nums">{{ e.time }}</span>
-          <span class="mt-[3px] size-1.5 rounded-full" :style="{ backgroundColor: e.current ? view.statusHex : '#C9CDD6' }" />
+          <span class="mt-1 size-1.5 rounded-full" :style="{ backgroundColor: e.current ? view.statusHex : '#C9CDD6' }" />
           <span class="min-w-0">
-            <span class="block text-[11px] leading-tight" :class="e.current ? 'font-bold text-[#111]' : 'text-[#555]'">{{ e.label }}</span>
+            <span class="block text-[12px] leading-tight" :class="e.current ? 'font-bold text-[#111]' : 'text-[#555]'">{{ e.label }}</span>
             <span v-if="e.note" class="block text-[10px] leading-snug text-[#8C8C8C]">{{ e.note }}</span>
           </span>
         </li>

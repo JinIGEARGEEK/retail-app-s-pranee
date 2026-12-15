@@ -24,7 +24,7 @@
         :aria-checked="modelValue === item.value"
         :tabindex="i === focusIndex ? 0 : -1"
         :title="item.title"
-        class="flex h-9 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 text-sm whitespace-nowrap @lg:px-2 @lg:text-[13px] @5xl:px-2.5 @5xl:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary) @lg:shrink @lg:grow @lg:basis-(--tile-basis)"
+        class="flex h-9 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 text-sm whitespace-nowrap @lg:px-2 @lg:text-[14px] @5xl:px-2.5 @5xl:text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-primary) @lg:shrink @lg:grow @lg:basis-(--tile-basis)"
         :class="[tileClass(item), ONE_ROW[oneRowAt ?? '5xl'], { 'col-span-3': i === 0 && items.length % 3 === 1 }]"
         :style="{ '--tile-basis': twoRowBasis }"
         :data-active="modelValue === item.value || undefined"

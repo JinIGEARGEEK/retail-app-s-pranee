@@ -3,7 +3,7 @@
   with the same hours, a hairline between groups, days on the left (fixed
   column so the times line up), the hours then each break on a line of its
   own (breaks small and gray), closed days gray. -->
-  <dl v-if="rows.length" class="grid w-max max-w-full grid-cols-[auto_1fr] gap-x-3 text-sm" data-cy="branch-hours">
+  <dl v-if="rows.length" class="grid max-w-full grid-cols-[auto_1fr] gap-x-3 text-sm" :class="full ? 'w-full' : 'w-max'" data-cy="branch-hours">
     <template v-for="(row, i) in rows" :key="row.days">
       <dt class="py-1 whitespace-nowrap text-(--color-gray)" :class="rowClass(i)">{{ row.days }}</dt>
       <dd class="py-1" :class="rowClass(i)">
@@ -21,7 +21,8 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ hours: BranchDayHours[] | null | undefined }>()
+// `full`: stretch to the width of its container (the branch details dialog).
+const props = defineProps<{ hours: BranchDayHours[] | null | undefined, full?: boolean }>()
 const { t } = useI18n()
 const { summaryRows } = useOpeningHours()
 const rows = computed(() => summaryRows(props.hours))

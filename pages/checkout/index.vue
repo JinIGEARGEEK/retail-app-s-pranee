@@ -270,6 +270,8 @@ const ordersStore = useOrdersStore()
 
 // The cart's own branch is authoritative — that's where its prices came from.
 const branch = computed(() => branchStore.items.find(b => b.id === cartStore.branchId) ?? null)
+// Nothing in the cart on this device: back to the shop at once, not after the branch list loads.
+if (cartStore.isEmpty) navigateTo('/shop', { replace: true })
 const loading = ref(true)
 
 const form = reactive({

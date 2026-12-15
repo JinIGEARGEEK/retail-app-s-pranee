@@ -18,7 +18,7 @@
       @click="() => { expanded = !expanded }"
     >
       <template v-if="count > 0" #trailing>
-        <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-primary) px-1.5 text-[11px] leading-none text-white tabular-nums">{{ count }}</span>
+        <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-primary) px-1.5 text-[12px] leading-none text-white tabular-nums">{{ count }}</span>
       </template>
     </UButton>
   </div>

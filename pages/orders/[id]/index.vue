@@ -292,7 +292,7 @@
         action row, so checking a payment needs no scrolling. -->
         <section
           v-if="staffChecksSlip && order.slip"
-          class="grid gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border) sm:grid-cols-[auto_1fr]"
+          class="grid gap-4 rounded-xl bg-white p-4 ring ring-(--color-card-border) sm:grid-cols-[auto_1fr] lg:grid-cols-[auto_minmax(0,20rem)_minmax(0,30rem)]"
           data-cy="staff-slip-check"
         >
           <OrderSlipView :slip="order.slip" />
@@ -313,17 +313,39 @@
                 <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
               </dd>
             </div>
-            <PaymentCheckResult :order-id="order.id" :verification="order.slip.verification" @checked="(checked) => { order = checked }" />
           </dl>
+          <!-- The EasySlip result gets its own column on a wide screen. -->
+          <PaymentCheckResult
+            class="border-t border-(--color-light-gray-2) pt-4 sm:col-span-2 lg:col-span-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
+            :order-id="order.id"
+            :verification="order.slip.verification"
+            @checked="(checked) => { order = checked }"
+          />
         </section>
 
         <div class="grid items-start gap-4 lg:grid-cols-[1fr_22rem]">
-          <UCard :ui="cardUi">
-            <template #header>
-              <p class="font-medium">{{ t('orders.detail.items') }}</p>
-            </template>
-            <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :distance-km="order.distance_km" :fulfillment="order.fulfillment" />
-          </UCard>
+          <!-- Left: what was bought, then the slip (it balances the long right column). -->
+          <div class="flex min-w-0 flex-col gap-4">
+            <UCard :ui="cardUi">
+              <template #header>
+                <p class="font-medium">{{ t('orders.detail.items') }}</p>
+              </template>
+              <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :distance-km="order.distance_km" :fulfillment="order.fulfillment" />
+            </UCard>
+
+            <UCard v-if="order.slip && !staffChecksSlip" :ui="cardUi">
+              <template #header>
+                <p class="font-medium">{{ t('orders.detail.slip') }}</p>
+              </template>
+              <OrderSlipView :slip="order.slip" />
+              <div v-if="order.earlier_slips.length" class="mt-4">
+                <p class="text-xs text-(--color-gray)">{{ t('orders.detail.earlierSlips') }}</p>
+                <div class="mt-1 flex flex-wrap gap-3">
+                  <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
+                </div>
+              </div>
+            </UCard>
+          </div>
 
           <div class="flex flex-col gap-4">
             <OrderInternalPanel v-if="isStaff" :order-id="order.id" />
@@ -397,19 +419,6 @@
                   <dd class="whitespace-pre-line">{{ order.note }}</dd>
                 </div>
               </dl>
-            </UCard>
-
-            <UCard v-if="order.slip && !staffChecksSlip" :ui="cardUi">
-              <template #header>
-                <p class="font-medium">{{ t('orders.detail.slip') }}</p>
-              </template>
-              <OrderSlipView :slip="order.slip" />
-              <div v-if="order.earlier_slips.length" class="mt-4">
-                <p class="text-xs text-(--color-gray)">{{ t('orders.detail.earlierSlips') }}</p>
-                <div class="mt-1 flex flex-wrap gap-3">
-                  <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
-                </div>
-              </div>
             </UCard>
 
             <UCard :ui="cardUi">

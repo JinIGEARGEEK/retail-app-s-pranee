@@ -73,7 +73,7 @@
               <span
                 v-if="item.badge"
                 class="flex items-center justify-center rounded-full bg-(--color-brand-orange) leading-none font-semibold text-white tabular-nums"
-                :class="collapsed ? 'absolute -top-1 right-0.5 h-4 min-w-4 px-1 text-[10px] ring-2 ring-(--color-brand-blue)' : 'h-5 min-w-5 px-1.5 text-xs'"
+                :class="collapsed ? 'absolute -top-1 right-0.5 h-4 min-w-4 px-1 text-[12px] ring-2 ring-(--color-brand-blue)' : 'h-5 min-w-5 px-1.5 text-[12px]'"
                 :aria-label="item.badgeLabel"
                 :data-cy="`nav-${item.key}-badge`"
               >{{ item.badge > 99 ? '99+' : item.badge }}</span>
@@ -111,7 +111,7 @@
             >
               <UAvatar :text="userInitials" size="sm" class="shrink-0 bg-(--color-brand-yellow) font-medium text-(--color-brand-ink)" />
               <span v-if="!collapsed" class="min-w-0">
-                <span class="block truncate text-[13px] leading-tight">{{ userDisplayName }}</span>
+                <span class="block truncate text-[14px] leading-tight">{{ userDisplayName }}</span>
                 <span class="mt-0.5 inline-block rounded-full bg-(--color-brand-yellow) px-2 py-0.5 text-xs leading-none font-medium whitespace-nowrap text-(--color-brand-ink)" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
               </span>
               <span v-else class="sr-only" data-cy="role-badge">{{ t(`global.roles.${role}`) }}</span>
@@ -170,7 +170,7 @@
             <UIcon name="material-symbols:shopping-cart-outline" class="size-5" />
             <span
               v-if="cartStore.lineCount > 0"
-              class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[11px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
+              class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[12px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
               aria-hidden="true"
               data-cy="header-cart-count"
             >{{ cartStore.lineCount > 99 ? '99+' : cartStore.lineCount }}</span>
@@ -212,7 +212,7 @@
         v-for="item in tabItems"
         :key="item.path"
         :to="item.path"
-        class="flex flex-1 flex-col items-center gap-1 text-xs transition-colors"
+        class="flex min-w-0 flex-1 flex-col items-center gap-1 text-center text-[12px] leading-tight transition-colors"
         :class="isStaff
           ? ['px-2 pt-2.5 pb-2', isActive(item) ? 'text-(--color-primary)' : 'text-(--color-gray)']
           : ['rounded-full px-2 py-1.5', isActive(item) ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/30' : 'text-(--color-gray) hover:text-(--color-primary)']"
@@ -223,11 +223,11 @@
           <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-6" />
           <span
             v-if="item.badge"
-            class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--color-brand-orange) px-1 text-[10px] leading-none text-white tabular-nums ring-2 ring-white"
+            class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--color-brand-orange) px-1 text-[12px] leading-none text-white tabular-nums ring-2 ring-white"
             aria-hidden="true"
           >{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </span>
-        {{ item.label }}
+        <span class="max-w-full truncate">{{ item.shortLabel ?? item.label }}</span>
       </NuxtLink>
     </nav>
 
@@ -246,6 +246,8 @@ interface NavItem {
   icon: string
   activeIcon: string
   label: string
+  // The phone tab bar has ~70px per tab: a short name where the full one does not fit.
+  shortLabel?: string
   path: string
   // Extra paths that light up this item (e.g. Home covers the branch picker).
   also?: string[]
@@ -291,6 +293,7 @@ const itemsItem = computed<NavItem>(() => ({
   icon: 'material-symbols:inventory-2-outline',
   activeIcon: 'material-symbols:inventory-2',
   label: t('layout.nav.items'),
+  shortLabel: t('layout.navShort.items'),
   path: '/items',
   badge: alertsStore.stockAttention,
   badgeTone: 'warn',
@@ -302,6 +305,7 @@ const paymentsItem = computed<NavItem>(() => ({
   icon: 'material-symbols:payments-outline',
   activeIcon: 'material-symbols:payments',
   label: t('layout.nav.payments'),
+  shortLabel: t('layout.navShort.payments'),
   path: '/payments',
   badge: alertsStore.pendingReview,
   badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),

@@ -36,15 +36,16 @@
         class="flex min-w-0 items-center gap-3 rounded-3xl bg-white/90 px-4 py-4 shadow-soft ring-1 ring-white backdrop-blur transition-shadow hover:ring-(--color-primary)"
         data-cy="home-active-order"
       >
+        <!-- The number is never cut: the status sits on its own line under it. -->
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium">{{ t('branches.home.activeOrder', { number: activeOrder.number }) }}</p>
-          <p class="truncate text-xs text-(--color-gray)">
+          <p class="text-sm font-medium break-words">{{ t('branches.home.activeOrder', { number: activeOrder.number }) }}</p>
+          <p class="text-xs text-(--color-gray)">
             {{ activeOrder.branch_name }} · {{ currency(activeOrder.total) }}
           </p>
-        </div>
-        <div class="flex shrink-0 flex-col items-end gap-1">
-          <OrderStatusBadge :status="activeOrder.status" size="sm" />
-          <span v-if="activeCount > 1" class="text-xs text-(--color-gray)">{{ t('branches.home.moreActive', { count: activeCount - 1 }) }}</span>
+          <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <OrderStatusBadge :status="activeOrder.status" size="sm" />
+            <span v-if="activeCount > 1" class="text-xs text-(--color-gray)">{{ t('branches.home.moreActive', { count: activeCount - 1 }) }}</span>
+          </div>
         </div>
         <UIcon name="material-symbols:chevron-right" class="size-5 shrink-0 text-(--color-primary)" aria-hidden="true" />
       </NuxtLink>
@@ -135,40 +136,48 @@
       >
         <template #body>
           <div v-if="detail" class="flex flex-col gap-4" :data-cy="`branch-details-${detail.id}`">
-            <!-- Facts as label | value rows (no decorative icons). -->
-            <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-              <dt class="text-(--color-gray)">{{ t('branches.home.labels.address') }}</dt>
-              <dd class="text-(--color-dark-gray)">{{ detail.address }}</dd>
+            <!-- Facts as label over value, one group each with room between them
+            (no decorative icons); the week's hours use the full width. -->
+            <dl class="flex flex-col gap-5 text-sm">
+              <div>
+                <dt class="mb-1 text-(--color-gray)">{{ t('branches.home.labels.address') }}</dt>
+                <dd class="text-(--color-dark-gray)">{{ detail.address }}</dd>
+              </div>
 
-              <dt class="text-(--color-gray)">{{ t('branches.home.labels.today') }}</dt>
-              <dd class="min-w-0">
-                <template v-if="todayOf(detail)?.is_open">
-                  <span class="tabular-nums">{{ todayOf(detail)!.open }}-{{ todayOf(detail)!.close }}</span>
-                  <span
-                    v-for="b in sortBreaks(todayOf(detail)!.breaks ?? [])"
-                    :key="b.start"
-                    class="block text-xs text-(--color-gray) tabular-nums"
-                  >{{ t('global.openingHours.breakShort', { times: `${b.start}-${b.end}` }) }}</span>
-                </template>
-                <span v-else class="text-(--color-gray)">{{ t('global.openingHours.closed') }}</span>
-              </dd>
+              <div>
+                <dt class="mb-1 text-(--color-gray)">{{ t('branches.home.labels.today') }}</dt>
+                <dd class="min-w-0">
+                  <template v-if="todayOf(detail)?.is_open">
+                    <span class="tabular-nums">{{ todayOf(detail)!.open }}-{{ todayOf(detail)!.close }}</span>
+                    <span
+                      v-for="b in sortBreaks(todayOf(detail)!.breaks ?? [])"
+                      :key="b.start"
+                      class="block text-xs text-(--color-gray) tabular-nums"
+                    >{{ t('global.openingHours.breakShort', { times: `${b.start}-${b.end}` }) }}</span>
+                  </template>
+                  <span v-else class="text-(--color-gray)">{{ t('global.openingHours.closed') }}</span>
+                </dd>
+              </div>
 
-              <template v-if="detail.opening_hours?.length">
-                <dt class="text-(--color-gray)">{{ t('branches.home.labels.week') }}</dt>
+              <div v-if="detail.opening_hours?.length">
+                <dt class="mb-1.5 text-(--color-gray)">{{ t('branches.home.labels.week') }}</dt>
                 <dd class="min-w-0">
                   <BranchHoursList
                     :hours="detail.opening_hours"
+                    full
                     class="rounded-lg bg-(--color-light-gray-1) px-2.5 py-1.5"
                     :data-cy="`branch-hours-${detail.id}`"
                   />
                 </dd>
-              </template>
+              </div>
 
-              <dt class="text-(--color-gray)">{{ t('branches.home.labels.delivery') }}</dt>
-              <dd class="text-(--color-dark-gray)" :data-cy="`branch-delivery-${detail.id}`">
-                {{ deliveryText(detail) }}
-                <BranchDeliveryZones v-if="detail.delivery.enabled && detail.delivery.zones.length > 1" :zones="detail.delivery.zones" :per-km="detail.delivery.rate_per_km != null" class="mt-1.5" />
-              </dd>
+              <div>
+                <dt class="mb-1 text-(--color-gray)">{{ t('branches.home.labels.delivery') }}</dt>
+                <dd class="text-(--color-dark-gray)" :data-cy="`branch-delivery-${detail.id}`">
+                  {{ deliveryText(detail) }}
+                  <BranchDeliveryZones v-if="detail.delivery.enabled && detail.delivery.zones.length > 1" :zones="detail.delivery.zones" :per-km="detail.delivery.rate_per_km != null" class="mt-2" />
+                </dd>
+              </div>
             </dl>
 
             <div class="flex gap-2">

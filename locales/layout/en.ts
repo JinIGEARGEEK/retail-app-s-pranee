@@ -14,6 +14,11 @@ export default {
     customers: 'Customers',
     payments: 'Payments',
   },
+  // Phone tab bar names (the full ones are in `nav`).
+  navShort: {
+    items: 'Items',
+    payments: 'Payments',
+  },
   collapseMenu: 'Collapse menu',
   expandMenu: 'Expand menu',
   navGroups: {

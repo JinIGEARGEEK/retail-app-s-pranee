@@ -91,7 +91,7 @@
         <ol v-if="internal?.comments.length" class="mb-3 flex flex-col gap-3" data-cy="internal-comments">
           <li v-for="comment in internal.comments" :key="comment.id" class="group flex gap-2.5" :data-cy="`internal-comment-${comment.id}`">
             <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-medium"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full text-[12px] font-medium"
               :class="comment.author_id === userStore.id ? 'bg-(--color-primary) text-white' : 'bg-(--color-secondary-bg) text-(--color-brand-ink)'"
               aria-hidden="true"
             >{{ initialsOf(comment.author_name) }}</span>

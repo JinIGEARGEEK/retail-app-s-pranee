@@ -26,7 +26,7 @@
           />
         </UTooltip>
       </div>
-      <div class="flex justify-between text-[11px] text-(--color-gray) tabular-nums" aria-hidden="true">
+      <div class="flex justify-between text-[12px] text-(--color-gray) tabular-nums" aria-hidden="true">
         <span>{{ dateFormat(from) }}</span>
         <span>{{ dateFormat(to) }}</span>
       </div>
@@ -45,7 +45,7 @@
       <div class="flex h-20 items-end gap-1.5" role="list" :aria-label="t('customers.insights.rhythm.weekdays')" data-cy="customer-weekdays">
         <UTooltip v-for="d in weekdays" :key="d.weekday" :text="weekdayLabel(d)" :delay-duration="0">
           <div class="flex h-full min-w-0 flex-1 cursor-default flex-col justify-end" role="listitem" :aria-label="weekdayLabel(d)">
-            <span class="mb-0.5 text-center text-[11px] text-(--color-dark-gray) tabular-nums">{{ d.orders || '' }}</span>
+            <span class="mb-0.5 text-center text-[12px] text-(--color-dark-gray) tabular-nums">{{ d.orders || '' }}</span>
             <div
               class="w-full rounded-t-[4px]"
               :class="d.orders ? 'bg-(--color-brand-blue)' : 'bg-(--color-light-gray-2)'"
@@ -54,7 +54,7 @@
           </div>
         </UTooltip>
       </div>
-      <div class="mt-1 flex gap-1.5 text-[11px] text-(--color-gray)" aria-hidden="true">
+      <div class="mt-1 flex gap-1.5 text-[12px] text-(--color-gray)" aria-hidden="true">
         <span v-for="d in weekdays" :key="d.weekday" class="min-w-0 flex-1 truncate text-center">{{ dayName(d.weekday) }}</span>
       </div>
     </div>

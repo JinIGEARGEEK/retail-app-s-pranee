@@ -15,6 +15,21 @@ export default {
   customRange: 'เลือกช่วงวันที่',
   rangeTooLong: 'เลือกได้ไม่เกิน {days} วัน จึงแสดง {days} วันสุดท้ายของช่วงที่เลือก',
   allBranches: 'ทุกสาขา',
+  loading: 'กำลังโหลดข้อมูลแดชบอร์ด',
+  todo: {
+    title: 'ต้องทำตอนนี้',
+    unpaid: 'ยังไม่ได้โอน',
+    unpaidHint: 'ลูกค้ายังไม่แนบสลิป',
+    prepare: 'รอจัดเตรียมสินค้า',
+    prepareHint: 'ชำระเงินแล้ว ยังไม่เริ่มจัดเตรียม',
+    stock: 'สต็อกที่ต้องดู',
+    stockHint: 'หมด {out} · ใกล้หมด {low}',
+  },
+  tabs: {
+    label: 'มุมมอง',
+    sales: 'ยอดขาย',
+    customers: 'ลูกค้า',
+  },
   tiles: {
     sales: 'ยอดขาย',
     orders: 'คำสั่งซื้อที่ชำระแล้ว',

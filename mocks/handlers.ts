@@ -1508,9 +1508,15 @@ const routes: [string, RegExp, Handler][] = [
     for (const o of db().orders.filter(x => canSeeOrder(user, x))) counts[o.status] = (counts[o.status] ?? 0) + 1
     return ok(counts)
   })],
-  ['GET', /^\/orders\/(\d+)$/, authed((_req, m, user) => {
+  ['GET', /^\/orders\/(\d+)$/, authed(async (_req, m, user) => {
     const order = findOrderFor(Number(m[1]), user)
-    return order ? ok(order) : fail(404, 'NOT_FOUND', 'Order not found')
+    if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
+    // A real backend checks a slip when it arrives; the seeded ones catch up here.
+    if (isStaffRole(user.role) && order.status === 'pending_review' && order.slip && !order.slip.verification) {
+      order.slip.verification = await verifySlip(order, order.slip, null)
+      save()
+    }
+    return ok(order)
   })],
   ['POST', /^\/orders\/import$/, authed((req, _m, user) => {
     const denied = adminOnly(user)

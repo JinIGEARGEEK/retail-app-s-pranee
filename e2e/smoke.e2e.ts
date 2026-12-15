@@ -523,10 +523,11 @@ test('the dashboard shows sales and customers by period and branch; branch staff
 
   // The awaiting tile goes straight to the slips to check.
   await page.getByTestId('tile-awaiting').click()
-  await expect(page).toHaveURL(/status=pending_review/)
+  await expect(page).toHaveURL(/\/payments\?state=to_check/)
 
   // Customers: who bought, top buyers, segments that open the customer list.
   await page.goto('/dashboard?range=30d')
+  await page.getByTestId('dashboard-tab-customers').click()
   await expect(page.getByTestId('tile-buyers-value')).toHaveText(/^\d+$/)
   await expect(page.getByTestId('top-customers').locator('li').first()).toBeVisible()
   await expect(page.getByTestId('dashboard-customer-branches').locator('tbody tr')).toHaveCount(2)
@@ -541,8 +542,10 @@ test('the dashboard shows sales and customers by period and branch; branch staff
   await expect(page.getByTestId('role-badge')).toHaveText(/^(Staff|พนักงาน)$/)
   await page.getByTestId('nav-dashboard').click()
   await expect(page).toHaveURL(/\/dashboard/)
-  await expect(page.getByTestId('dashboard-branches').locator('li')).toHaveCount(1)
+  // One branch: no per-branch card, no branch filter.
+  await expect(page.getByTestId('dashboard-branches')).toHaveCount(0)
   await expect(page.getByTestId('dashboard-branch')).toHaveCount(0)
+  await page.getByTestId('dashboard-tab-customers').click()
   await expect(page.getByTestId('dashboard-customer-branches')).toHaveCount(0)
 })
 

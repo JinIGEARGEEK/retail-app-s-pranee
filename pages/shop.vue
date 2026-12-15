@@ -148,6 +148,11 @@
       </button>
     </div>
   </div>
+  <div v-else class="flex flex-col gap-3" aria-busy="true" data-cy="shop-loading">
+    <USkeleton class="h-8 w-48 rounded-lg" />
+    <USkeleton class="h-10 w-full rounded-full" />
+    <USkeleton v-for="n in 4" :key="n" class="h-28 w-full rounded-3xl" />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -167,6 +172,8 @@ const catalogStore = useCatalogStore()
 const cartStore = useCartStore()
 
 const branch = computed(() => branchStore.selected)
+// Nothing chosen on this device: go straight to step 1, no need to wait for the branch list.
+if (!branchStore.selectedId) navigateTo('/', { replace: true })
 const { first_name, price_tier } = storeToRefs(useUserStore())
 const greeting = computed(() => (first_name.value ? t('shop.greeting', { name: first_name.value }) : t('shop.greetingFallback')))
 

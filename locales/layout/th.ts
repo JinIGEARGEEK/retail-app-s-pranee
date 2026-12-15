@@ -14,6 +14,11 @@ export default {
     customers: 'ลูกค้า',
     payments: 'การชำระเงิน',
   },
+  // Phone tab bar names (the full ones are in `nav`).
+  navShort: {
+    items: 'สินค้า',
+    payments: 'ชำระเงิน',
+  },
   collapseMenu: 'ย่อเมนู',
   expandMenu: 'ขยายเมนู',
   navGroups: {

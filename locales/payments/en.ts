@@ -56,6 +56,8 @@ export default {
     customer: 'Customer',
     account: 'Branch account',
     earlier: 'Earlier slips',
+    queueLeft: '{count} more waiting. After you confirm or reject, the next one opens',
+    queueDone: 'All waiting slips checked',
     noSlipTitle: 'The customer has not sent a slip',
     noSlipDescription: 'Confirm once you see the money in the account, or when paid at the shop',
     confirm: 'Confirm payment',

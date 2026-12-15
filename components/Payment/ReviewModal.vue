@@ -2,7 +2,7 @@
   <UModal
     v-model:open="open"
     :title="t('payments.review.title', { number: row.order_number })"
-    :description="t('payments.review.description')"
+    :description="queueNote ?? t('payments.review.description')"
     :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
@@ -141,8 +141,10 @@ import { slipHasProblem } from '~/composables/utils/usePaymentCheck'
 // One payment, decided without leaving the list: the slip beside the amount
 // it must show, the EasySlip result, and Confirm / Reject. Confirming or
 // rejecting is the order's own status move (PATCH /orders/:id/status).
-const props = defineProps<{ row: PaymentRow }>()
-const emit = defineEmits<{ changed: [order: Order] }>()
+// `waiting` = slips still waiting for staff (the page's count). After a
+// decision the page opens the next waiting slip (a queue), or closes this.
+const props = defineProps<{ row: PaymentRow, waiting?: number }>()
+const emit = defineEmits<{ changed: [order: Order], decided: [order: Order] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
@@ -179,12 +181,20 @@ const load = async () => {
   }
 }
 
-watch(open, (isOpen) => {
-  if (!isOpen) return
+const reload = () => {
   order.value = null
   rejecting.value = false
   load()
-}, { immediate: true })
+}
+watch(open, (isOpen) => { if (isOpen) reload() }, { immediate: true })
+// The queue moved on to the next slip.
+watch(() => props.row.id, () => { if (open.value) reload() })
+
+// "Another 3 waiting after this one": only while this slip is one of them.
+const queueNote = computed(() => {
+  const others = (props.waiting ?? 0) - (order.value?.status === 'pending_review' ? 1 : 0)
+  return props.row.state === 'to_check' && others > 0 ? t('payments.review.queueLeft', { count: others }) : null
+})
 
 const onChecked = (checked: Order) => {
   order.value = checked
@@ -219,8 +229,7 @@ const decide = async (payload: OrderStatusUpdatePayload, doneText: string) => {
     order.value = saved
     rejecting.value = false
     success(doneText)
-    emit('changed', saved)
-    open.value = false
+    emit('decided', saved)
   } catch (err) {
     if (getApiErrorStatus(err) === 409) {
       error(t('payments.review.conflict'))

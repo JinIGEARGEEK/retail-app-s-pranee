@@ -35,7 +35,7 @@
 
       <div class="flex gap-2">
         <!-- y-axis: three recessive ticks -->
-        <div class="relative h-56 w-12 shrink-0 text-right text-[11px] text-(--color-gray) tabular-nums" aria-hidden="true">
+        <div class="relative h-56 w-12 shrink-0 text-right text-[12px] text-(--color-gray) tabular-nums" aria-hidden="true">
           <span v-for="tick in ticks" :key="tick.value" class="absolute right-0 -translate-y-1/2" :style="{ top: `${tick.top}%` }">{{ currencyCompact(tick.value) }}</span>
         </div>
         <div class="min-w-0 flex-1">
@@ -91,7 +91,7 @@
             </template>
           </div>
           <!-- x-axis: a handful of dates so labels never collide -->
-          <div class="relative mt-1.5 h-4 text-[11px] text-(--color-gray)" aria-hidden="true">
+          <div class="relative mt-1.5 h-4 text-[12px] text-(--color-gray)" aria-hidden="true">
             <span
               v-for="label in xLabels"
               :key="label.date"

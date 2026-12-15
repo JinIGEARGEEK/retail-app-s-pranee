@@ -145,6 +145,15 @@ summary {
   --font-family-prompt: "Prompt", sans-serif;
 
   /*
+   * Type scale: even pixel sizes only, and nothing people read below 14px
+   * (Thai glyphs run small). `text-xs` is therefore 14px, the same size as
+   * `text-sm`: secondary text is told apart by colour, not by shrinking it.
+   * Count badges, tab labels and chart axes (not prose) may use `text-[12px]`.
+   */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: calc(1.25 / 0.875);
+
+  /*
    * `font-medium` (titles, labels, buttons — ours and Nuxt UI's own) draws
    * Prompt Regular, the same weight as body text: Prompt Medium (500) read
    * too heavy, and Prompt ships only static weights, so there is nothing
@@ -453,10 +462,10 @@ summary {
   --font-text-static-body-sm-size: 14px;
   --font-text-static-body-sm-line-height: 20px;
   --font-text-static-body-sm-weight: 400;
-  --font-text-static-body-xs-size: 12px;
-  --font-text-static-body-xs-line-height: 18px;
+  --font-text-static-body-xs-size: 14px;
+  --font-text-static-body-xs-line-height: 20px;
   --font-text-static-body-xs-weight: 400;
-  --font-text-static-body-2xs-size: 10px;
+  --font-text-static-body-2xs-size: 12px;
   --font-text-static-body-2xs-line-height: 16px;
   --font-text-static-body-2xs-weight: 400;
   --font-text-static-link-size: 16px;

@@ -43,29 +43,76 @@
       </MoreFilters>
     </div>
 
-    <div v-if="!report" class="grid gap-4">
-      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <USkeleton v-for="n in 4" :key="n" class="h-28 rounded-xl" />
-      </div>
-      <USkeleton class="h-80 rounded-xl" />
-    </div>
+    <DashboardSkeleton v-if="!report" />
 
     <div v-else class="flex flex-col gap-4 transition-opacity" :class="{ 'opacity-60': loading }">
-      <!-- Headline figures -->
-      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <!-- What needs a person right now (not tied to the period below). -->
+      <section :aria-label="t('dashboard.todo.title')" data-cy="dashboard-todo">
+        <h3 class="mb-2 text-lg font-medium">{{ t('dashboard.todo.title') }}</h3>
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <DashboardStatTile
+            :label="t('dashboard.tiles.awaiting')"
+            :value="numberFormat(report.awaiting.orders)"
+            :hint="t('dashboard.tiles.awaitingHint', { amount: currency(report.awaiting.amount) })"
+            to="/payments?state=to_check"
+            :tone="report.awaiting.orders ? 'warning' : 'default'"
+            data-cy="tile-awaiting"
+          />
+          <template v-if="todoReady">
+            <DashboardStatTile
+              :label="t('dashboard.todo.unpaid')"
+              :value="numberFormat(alertsStore.orderCounts.awaiting_payment ?? 0)"
+              :hint="t('dashboard.todo.unpaidHint')"
+              to="/payments?state=awaiting"
+              data-cy="tile-unpaid"
+            />
+            <DashboardStatTile
+              :label="t('dashboard.todo.prepare')"
+              :value="numberFormat(alertsStore.orderCounts.confirmed ?? 0)"
+              :hint="t('dashboard.todo.prepareHint')"
+              to="/orders?status=confirmed"
+              data-cy="tile-prepare"
+            />
+            <DashboardStatTile
+              :label="t('dashboard.todo.stock')"
+              :value="numberFormat(alertsStore.stockAttention)"
+              :hint="t('dashboard.todo.stockHint', { out: alertsStore.stock.out, low: alertsStore.stock.low })"
+              :to="alertsStore.stock.out ? '/items?stock=out' : '/items?stock=low'"
+              :tone="alertsStore.stockAttention ? 'warning' : 'default'"
+              data-cy="tile-stock"
+            />
+          </template>
+          <template v-else>
+            <USkeleton v-for="n in 3" :key="n" class="h-28 rounded-xl" />
+          </template>
+        </div>
+      </section>
+
+      <!-- Headline figures for the period -->
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <DashboardStatTile :label="t('dashboard.tiles.sales')" :value="currency(report.sales)" :trend="trend(report.sales, report.previous.sales)" data-cy="tile-sales" />
         <DashboardStatTile :label="t('dashboard.tiles.orders')" :value="numberFormat(report.orders)" :trend="trend(report.orders, report.previous.orders)" data-cy="tile-orders" />
-        <DashboardStatTile :label="t('dashboard.tiles.average')" :value="currency(report.average)" :trend="trend(report.average, previousAverage)" data-cy="tile-average" />
-        <DashboardStatTile
-          :label="t('dashboard.tiles.awaiting')"
-          :value="numberFormat(report.awaiting.orders)"
-          :hint="t('dashboard.tiles.awaitingHint', { amount: currency(report.awaiting.amount) })"
-          :to="branchId ? `/orders?status=pending_review&branch=${branchId}` : '/orders?status=pending_review'"
-          :tone="report.awaiting.orders ? 'warning' : 'default'"
-          data-cy="tile-awaiting"
-        />
+        <DashboardStatTile class="col-span-2 lg:col-span-1" :label="t('dashboard.tiles.average')" :value="currency(report.average)" :trend="trend(report.average, previousAverage)" data-cy="tile-average" />
       </div>
 
+      <!-- Two views of the period, one at a time: sales, then customers. -->
+      <div class="flex h-9 w-fit max-w-full overflow-x-auto rounded-lg bg-white p-0.5 ring ring-(--color-card-border)" role="tablist" :aria-label="t('dashboard.tabs.label')" data-cy="dashboard-tabs">
+        <button
+          v-for="tab in TABS"
+          :key="tab"
+          type="button"
+          role="tab"
+          :aria-selected="view === tab"
+          class="shrink-0 cursor-pointer rounded-lg px-4 py-1.5 text-sm whitespace-nowrap transition-colors"
+          :class="view === tab ? 'bg-(--color-primary) text-white' : 'text-(--color-dark-gray) hover:bg-(--color-light-gray-1)'"
+          :data-cy="`dashboard-tab-${tab}`"
+          @click="view = tab"
+        >
+          {{ t(`dashboard.tabs.${tab}`) }}
+        </button>
+      </div>
+
+      <template v-if="view === 'sales'">
       <!-- Daily sales -->
       <UCard>
         <template #header>
@@ -88,99 +135,100 @@
         <DashboardSalesChart :days="report.by_day" :previous="report.previous_by_day" :as-table="asTable" />
       </UCard>
 
-      <div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <!-- Branches: ranked bars, one hue -->
-        <UCard>
-          <template #header>
-            <p class="font-medium">{{ t('dashboard.branches.title') }}</p>
-          </template>
-          <ul class="flex flex-col gap-4" data-cy="dashboard-branches">
-            <li v-for="b in report.by_branch" :key="b.branch_id">
-              <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
-                <span class="truncate">{{ b.branch_name }}</span>
-                <span class="shrink-0 font-medium tabular-nums">{{ currency(b.sales) }}</span>
+      <div class="grid items-start gap-4 lg:grid-cols-2">
+          <!-- Sales mix: three two-part splits, each read beside its figures -->
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('dashboard.mix.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('dashboard.mix.hint') }}</p>
+            </template>
+            <div class="flex flex-col gap-5" data-cy="dashboard-mix">
+              <div>
+                <DashboardSplitBar
+                  :title="t('dashboard.fulfillment.title')"
+                  :parts="[
+                    { label: t('dashboard.fulfillment.pickup'), value: report.by_fulfillment.pickup.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.pickup.orders }) },
+                    { label: t('dashboard.fulfillment.delivery'), value: report.by_fulfillment.delivery.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.delivery.orders }) },
+                  ]"
+                  :format="currency"
+                  data-cy="dashboard-fulfillment"
+                />
+                <p class="mt-1 text-xs text-(--color-gray)">{{ t('dashboard.fulfillment.fees', { amount: currency(report.delivery_fees) }) }}</p>
               </div>
-              <div class="h-2 overflow-hidden rounded-full bg-(--color-light-gray-1)">
-                <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${share(b.sales)}%` }" />
-              </div>
-              <p class="mt-1 text-xs text-(--color-gray)">
-                {{ t('dashboard.branches.orders', { count: b.orders }) }} · {{ t('dashboard.branches.share', { pct: share(b.sales) }) }}
-              </p>
-            </li>
-          </ul>
-
-        </UCard>
-
-        <!-- Sales mix: three two-part splits, each read beside its figures -->
-        <UCard>
-          <template #header>
-            <p class="font-medium">{{ t('dashboard.mix.title') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('dashboard.mix.hint') }}</p>
-          </template>
-          <div class="flex flex-col gap-5" data-cy="dashboard-mix">
-            <div>
               <DashboardSplitBar
-                :title="t('dashboard.fulfillment.title')"
+                :title="t('dashboard.mix.tier')"
                 :parts="[
-                  { label: t('dashboard.fulfillment.pickup'), value: report.by_fulfillment.pickup.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.pickup.orders }) },
-                  { label: t('dashboard.fulfillment.delivery'), value: report.by_fulfillment.delivery.sales, hint: t('dashboard.branches.orders', { count: report.by_fulfillment.delivery.orders }) },
+                  { label: t('global.priceTier.general'), value: report.by_tier.general.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.general.orders }) },
+                  { label: t('global.priceTier.contractor'), value: report.by_tier.contractor.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.contractor.orders }) },
                 ]"
                 :format="currency"
-                data-cy="dashboard-fulfillment"
+                data-cy="dashboard-mix-tier"
               />
-              <p class="mt-1 text-xs text-(--color-gray)">{{ t('dashboard.fulfillment.fees', { amount: currency(report.delivery_fees) }) }}</p>
+              <DashboardSplitBar
+                v-if="customers"
+                :title="t('dashboard.mix.customers')"
+                :parts="[
+                  { label: t('dashboard.mix.new'), value: customers.by_customer_type.new.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.new.customers }) },
+                  { label: t('dashboard.mix.returning'), value: customers.by_customer_type.returning.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.returning.customers }) },
+                ]"
+                :format="currency"
+                data-cy="dashboard-mix-customers"
+              />
             </div>
-            <DashboardSplitBar
-              :title="t('dashboard.mix.tier')"
-              :parts="[
-                { label: t('global.priceTier.general'), value: report.by_tier.general.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.general.orders }) },
-                { label: t('global.priceTier.contractor'), value: report.by_tier.contractor.sales, hint: t('dashboard.branches.orders', { count: report.by_tier.contractor.orders }) },
-              ]"
-              :format="currency"
-              data-cy="dashboard-mix-tier"
-            />
-            <DashboardSplitBar
-              v-if="customers"
-              :title="t('dashboard.mix.customers')"
-              :parts="[
-                { label: t('dashboard.mix.new'), value: customers.by_customer_type.new.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.new.customers }) },
-                { label: t('dashboard.mix.returning'), value: customers.by_customer_type.returning.sales, hint: t('dashboard.mix.people', { count: customers.by_customer_type.returning.customers }) },
-              ]"
-              :format="currency"
-              data-cy="dashboard-mix-customers"
-            />
-          </div>
-        </UCard>
+          </UCard>
+        <div class="flex flex-col gap-4">
+          <!-- Branches: ranked bars, one hue -->
+          <UCard v-if="report.by_branch.length > 1">
+            <template #header>
+              <p class="font-medium">{{ t('dashboard.branches.title') }}</p>
+            </template>
+            <ul class="flex flex-col gap-4" data-cy="dashboard-branches">
+              <li v-for="b in report.by_branch" :key="b.branch_id">
+                <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                  <span class="truncate">{{ b.branch_name }}</span>
+                  <span class="shrink-0 font-medium tabular-nums">{{ currency(b.sales) }}</span>
+                </div>
+                <div class="h-2 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                  <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${share(b.sales)}%` }" />
+                </div>
+                <p class="mt-1 text-xs text-(--color-gray)">
+                  {{ t('dashboard.branches.orders', { count: b.orders }) }} · {{ t('dashboard.branches.share', { pct: share(b.sales) }) }}
+                </p>
+              </li>
+            </ul>
 
-        <!-- Best sellers -->
-        <UCard>
-          <template #header>
-            <p class="font-medium">{{ t('dashboard.products.title') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('dashboard.products.hint') }}</p>
-          </template>
-          <p v-if="!report.top_products.length" class="py-8 text-center text-sm text-(--color-gray)">{{ t('dashboard.products.empty') }}</p>
-          <ol v-else class="flex flex-col gap-3" data-cy="dashboard-products">
-            <li v-for="(p, i) in report.top_products" :key="p.product_id" class="flex items-center gap-3">
-              <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--color-light-gray-1) text-xs text-(--color-dark-gray) tabular-nums">{{ i + 1 }}</span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-baseline justify-between gap-3 text-sm">
-                  <NuxtLink :to="`/items/${p.product_id}`" class="truncate text-(--color-primary) hover:underline">{{ p.name }}</NuxtLink>
-                  <span class="shrink-0 font-medium tabular-nums">{{ currency(p.sales) }}</span>
+          </UCard>
+          <!-- Best sellers -->
+          <UCard>
+            <template #header>
+              <p class="font-medium">{{ t('dashboard.products.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('dashboard.products.hint') }}</p>
+            </template>
+            <p v-if="!report.top_products.length" class="py-8 text-center text-sm text-(--color-gray)">{{ t('dashboard.products.empty') }}</p>
+            <ol v-else class="flex flex-col gap-3" data-cy="dashboard-products">
+              <li v-for="(p, i) in report.top_products" :key="p.product_id" class="flex items-center gap-3">
+                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--color-light-gray-1) text-xs text-(--color-dark-gray) tabular-nums">{{ i + 1 }}</span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-baseline justify-between gap-3 text-sm">
+                    <NuxtLink :to="`/items/${p.product_id}`" class="truncate text-(--color-primary) hover:underline">{{ p.name }}</NuxtLink>
+                    <span class="shrink-0 font-medium tabular-nums">{{ currency(p.sales) }}</span>
+                  </div>
+                  <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
+                    <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${(p.sales / report.top_products[0]!.sales) * 100}%` }" />
+                  </div>
+                  <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('dashboard.products.sold', { quantity: numberFormat(p.quantity), unit: p.unit }) }}</p>
                 </div>
-                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-(--color-light-gray-1)">
-                  <div class="h-full rounded-full bg-(--color-brand-blue)" :style="{ width: `${(p.sales / report.top_products[0]!.sales) * 100}%` }" />
-                </div>
-                <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('dashboard.products.sold', { quantity: numberFormat(p.quantity), unit: p.unit }) }}</p>
-              </div>
-            </li>
-          </ol>
-        </UCard>
+              </li>
+            </ol>
+          </UCard>
+        </div>
       </div>
 
       <p v-if="report.cancelled" class="text-xs text-(--color-gray)" data-cy="dashboard-cancelled">{{ t('dashboard.cancelled', { count: report.cancelled }) }}</p>
+      </template>
 
       <!-- Customers: who bought in the same period -->
-      <section v-if="customers" class="mt-2 flex flex-col gap-4" data-cy="dashboard-customers">
+      <section v-else-if="customers" class="flex flex-col gap-4" data-cy="dashboard-customers">
         <div class="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h3 class="text-lg font-medium">{{ t('dashboard.customers.heading') }}</h3>
@@ -295,6 +343,7 @@ const { notifyApiError } = useApiErrorNotifier()
 const reportsStore = useReportsStore()
 const branchStore = useBranchStore()
 const userStore = useUserStore()
+const alertsStore = useAlertsStore()
 
 const RANGES = ['today', '7d', '30d', 'thisMonth', 'lastMonth'] as const
 type RangeKey = typeof RANGES[number] | 'custom'
@@ -370,6 +419,21 @@ const pickedRange = computed<{ start: string, end: string } | null>({
   },
 })
 
+// Sales and customers are two views of the same period, one shown at a time.
+const TABS = ['sales', 'customers'] as const
+const viewQuery = useQuerySyncedRef('tab', 'sales')
+const view = computed<typeof TABS[number]>({
+  get: () => (viewQuery.value === 'customers' ? 'customers' : 'sales'),
+  set: (value) => { viewQuery.value = value },
+})
+
+// "Needs doing now" counts come from the alerts the layout already polls.
+const todoReady = ref(false)
+const loadTodo = async () => {
+  await Promise.allSettled([alertsStore.fetchOrderCounts(), alertsStore.fetchStockAlerts()])
+  todoReady.value = true
+}
+
 const report = ref<SalesReport | null>(null)
 const customers = ref<CustomerReport | null>(null)
 const loading = ref(false)
@@ -391,6 +455,7 @@ const load = async () => {
 
 onMounted(() => {
   load()
+  loadTodo()
   branchStore.ensureLoaded().catch(notifyApiError)
 })
 watch([period, branchId], () => load())

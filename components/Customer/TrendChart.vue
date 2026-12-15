@@ -35,7 +35,7 @@
       <!-- Two small multiples on one time axis: revenue (top) and number of
       orders (bottom), never two scales on one plot. -->
       <div class="flex gap-2">
-        <div class="flex w-12 shrink-0 flex-col text-right text-[11px] text-(--color-gray) tabular-nums" aria-hidden="true">
+        <div class="flex w-12 shrink-0 flex-col text-right text-[12px] text-(--color-gray) tabular-nums" aria-hidden="true">
           <div class="relative h-48">
             <span v-for="tick in salesTicks" :key="tick.value" class="absolute right-0 -translate-y-1/2" :style="{ top: `${tick.top}%` }">{{ currencyCompact(tick.value) }}</span>
           </div>
@@ -77,7 +77,7 @@
               </template>
             </div>
 
-            <p class="mt-1.5 h-4 text-[11px] text-(--color-gray)" aria-hidden="true">{{ t('customers.insights.trend.ordersAxis') }}</p>
+            <p class="mt-1.5 h-4 text-[12px] text-(--color-gray)" aria-hidden="true">{{ t('customers.insights.trend.ordersAxis') }}</p>
 
             <!-- Orders: one line on its own scale. -->
             <div class="relative mt-0.5 h-16">
@@ -131,7 +131,7 @@
           </div>
 
           <!-- x-axis: a handful of labels so they never collide. -->
-          <div class="relative mt-1.5 h-4 text-[11px] text-(--color-gray)" aria-hidden="true">
+          <div class="relative mt-1.5 h-4 text-[12px] text-(--color-gray)" aria-hidden="true">
             <span
               v-for="label in xLabels"
               :key="label.key"

@@ -96,7 +96,7 @@
           <p class="mt-0.5 truncate text-sm">{{ row.contact_name }}</p>
           <p class="mt-0.5 text-xs text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
           <div class="mt-1.5 flex items-center justify-between gap-2 text-sm">
-            <UBadge v-if="row.slip" :color="row.checkColor as BadgeColor" variant="subtle" size="sm">{{ row.checkText }}</UBadge>
+            <UBadge v-if="row.showCheck" :color="row.checkColor as BadgeColor" variant="subtle" size="sm">{{ row.checkText }}</UBadge>
             <span v-else class="text-(--color-gray)">{{ row.checkText }}</span>
             <span class="font-medium text-(--color-brand-ink) tabular-nums">{{ row.amountText }}</span>
           </div>
@@ -114,7 +114,7 @@
       </template>
     </TableData>
 
-    <PaymentReviewModal v-if="reviewing" v-model:open="reviewOpen" :row="reviewing" @changed="onChanged" />
+    <PaymentReviewModal v-if="reviewing" v-model:open="reviewOpen" :row="reviewing" :waiting="summary?.to_check" @changed="onChanged" @decided="onDecided" />
   </div>
 </template>
 
@@ -227,10 +227,12 @@ const displayRows = computed(() => rows.value.map((row) => {
     createdAt: dateTimeFormat(row.created_at),
     methodText: row.method ? t(`payments.method.${row.method}`) : t('payments.method.none'),
     amountText: currency(row.amount_due),
-    checkText: !row.slip ? t('payments.noSlip') : check ? slipCheckLabel(check.status) : t('payments.notChecked'),
+    // Money already in whose slip was never checked: nothing to show, not "not checked".
+    checkText: !row.slip ? t('payments.noSlip') : check ? slipCheckLabel(check.status) : row.state === 'paid' ? t('payments.method.none') : t('payments.notChecked'),
     checkColor: check ? slipCheckColor(check.status) : 'neutral',
     // The check column: a coloured badge, or a dash when there is no slip.
-    checkBadge: row.slip
+    showCheck: !!row.slip && (!!check || row.state !== 'paid'),
+    checkBadge: row.slip && (check || row.state !== 'paid')
       ? { title: check ? slipCheckLabel(check.status) : t('payments.notChecked'), color: check ? slipCheckColor(check.status) : 'neutral', isNoData: false }
       : { title: '', color: 'neutral', isNoData: true },
     stateBadge: { title: paymentStateLabel(row.state), color: paymentStateColor(row.state), isNoData: false },
@@ -270,5 +272,27 @@ const onChanged = () => {
   fetch()
   refreshSummary()
   alertsStore.fetchOrderCounts().catch(() => {})
+}
+// A payment was confirmed or rejected. Opened on a waiting slip, the dialog
+// moves on to the oldest one still waiting; the queue empty, it closes.
+const { info } = useNotify()
+const onDecided = async () => {
+  const fromQueue = reviewing.value?.state === 'to_check'
+  onChanged()
+  if (!fromQueue) {
+    reviewOpen.value = false
+    return
+  }
+  try {
+    const { items } = await paymentsStore.fetchList({ state: 'to_check', sort: 'created_at', per_page: 1 })
+    if (items[0]) {
+      reviewing.value = items[0]
+      return
+    }
+    info(t('payments.review.queueDone'))
+  } catch (err) {
+    notifyApiError(err)
+  }
+  reviewOpen.value = false
 }
 </script>
