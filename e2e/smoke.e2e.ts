@@ -726,3 +726,26 @@ test('on a phone, list filters fold behind one Filters button that counts what i
   await expect(page).not.toHaveURL(/stock=/)
   await expect(page.getByTestId('more-filters-toggle')).not.toContainText('1')
 })
+
+test('staff get a guide and a roadmap, and the dashboard shows what the slip check saved', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.goto('/help')
+  for (const job of ['slips', 'orders', 'delivery']) await expect(page.getByTestId(`help-${job}`)).toBeVisible()
+  await expect(page.getByTestId('help-slips').locator('li')).toHaveCount(5)
+  await page.goto('/roadmap')
+  for (const col of ['now', 'live', 'grow', 'scale']) await expect(page.getByTestId(`roadmap-${col}`)).toBeVisible()
+  await page.goto('/dashboard')
+  await expect(page.getByTestId('dashboard-saved')).toBeVisible()
+  await expect(page.getByTestId('saved-checked-value')).not.toHaveText('0')
+})
+
+test('a customer without LINE is offered to link it from the home page', async ({ page }) => {
+  await login(page, CUSTOMER_EMAIL)
+  await page.goto('/')
+  await expect(page.getByTestId('home-line-banner')).toBeVisible()
+  await page.getByTestId('home-line-link').click()
+  await page.getByTestId('line-demo-manee').click()
+  await page.getByTestId('line-demo-allow').click()
+  await page.goto('/')
+  await expect(page.getByTestId('home-line-banner')).toHaveCount(0)
+})

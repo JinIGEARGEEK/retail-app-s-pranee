@@ -275,6 +275,9 @@ interface PaymentSummary {
   flagged: number
   paid_today_count: number
   paid_today_amount: number
+  // Slips EasySlip has checked, and how many of those matched with no problem.
+  slips_checked: number
+  slips_verified: number
 }
 
 interface OrderStatusEvent {

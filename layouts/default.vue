@@ -384,6 +384,12 @@ const userMenu = computed<DropdownMenuItem[][]>(() => [
     { label: t('layout.nav.profile'), icon: 'material-symbols:person-outline', onSelect: () => navigateTo('/account') },
     { label: t('layout.changePassword'), icon: 'material-symbols:lock-reset', onSelect: () => navigateTo('/account/change-password') },
   ],
+  ...(userStore.isStaff
+    ? [[
+        { label: t('layout.nav.help'), icon: 'material-symbols:help-outline', onSelect: () => navigateTo('/help') },
+        { label: t('layout.nav.roadmap'), icon: 'material-symbols:route', onSelect: () => navigateTo('/roadmap') },
+      ]]
+    : []),
   [{ label: t('layout.logout'), icon: 'material-symbols:logout', color: 'error', onSelect: () => logout() }],
 ])
 

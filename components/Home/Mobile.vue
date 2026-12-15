@@ -7,6 +7,8 @@
       <p class="mt-1 text-sm text-(--color-gray)">{{ t('branches.description') }}</p>
     </div>
 
+    <HomeLineBanner />
+
     <!-- Returning customer: pick up where they left off -->
     <div v-if="!loading && !loadFailed && (resumeBranch || activeOrder)" class="grid gap-3" :class="resumeBranch && activeOrder ? 'md:grid-cols-2' : ''">
       <button

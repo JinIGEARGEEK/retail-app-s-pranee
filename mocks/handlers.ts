@@ -596,6 +596,13 @@ const paymentRow = (o: MockOrder): PaymentRow | null => {
 }
 const paymentRows = (user: MockUser): PaymentRow[] =>
   db().orders.filter(o => canSeeOrder(user, o)).map(paymentRow).filter((r): r is PaymentRow => !!r)
+// Slips waiting for staff are checked on arrival; catch up on any that were not.
+const checkWaitingSlips = async (user: MockUser) => {
+  for (const o of db().orders) {
+    if (o.status === 'pending_review' && o.slip && !o.slip.verification && canSeeOrder(user, o)) o.slip.verification = await verifySlip(o, o.slip, null)
+  }
+  save()
+}
 const paymentSummary = (user: MockUser): PaymentSummary => {
   const rows = paymentRows(user)
   const today = todayDateOnly()
@@ -610,6 +617,8 @@ const paymentSummary = (user: MockUser): PaymentSummary => {
     flagged: rows.filter(r => r.state === 'to_check' && r.slip?.verification && r.slip.verification.status !== 'verified').length,
     paid_today_count: paidToday.length,
     paid_today_amount: Math.round(paidToday.reduce((sum, r) => sum + r.order_total, 0) * 100) / 100,
+    slips_checked: rows.filter(r => r.slip?.verification).length,
+    slips_verified: rows.filter(r => r.slip?.verification?.status === 'verified').length,
   }
 }
 const orderInternal = (orderId: number): OrderInternal => {
@@ -1708,9 +1717,10 @@ const routes: [string, RegExp, Handler][] = [
   })],
 
   // ── Payments (Staff): every order's payment, the slip check, today's money ──
-  ['GET', /^\/payments\/summary$/, authed((_req, _m, user) => {
+  ['GET', /^\/payments\/summary$/, authed(async (_req, _m, user) => {
     const denied = staffOnly(user)
     if (denied) return denied
+    await checkWaitingSlips(user)
     return ok(paymentSummary(user))
   })],
   ['GET', /^\/payments$/, authed(async (req, _m, user) => {
@@ -1723,11 +1733,7 @@ const routes: [string, RegExp, Handler][] = [
     if (to && !DATE_ONLY.test(to)) dateErrors.to = ['invalid']
     else if (from && to && from > to) dateErrors.to = ['invalid']
     if (Object.keys(dateErrors).length) return validation(dateErrors)
-    // Slips waiting for staff are checked on arrival; catch up on any that were not.
-    for (const o of db().orders) {
-      if (o.status === 'pending_review' && o.slip && !o.slip.verification && canSeeOrder(user, o)) o.slip.verification = await verifySlip(o, o.slip, null)
-    }
-    save()
+    await checkWaitingSlips(user)
     const search = (req.params.search || '').trim().toLowerCase()
     let items = paymentRows(user)
       .filter(r => (!from || localDate(r.created_at) >= from) && (!to || localDate(r.created_at) <= to))

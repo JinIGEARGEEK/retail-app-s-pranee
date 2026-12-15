@@ -24,6 +24,11 @@ export default {
     promoUntil: 'until {date}',
   },
   home: {
+    line: {
+      title: 'Get your order updates on LINE',
+      body: 'Link LINE once: sign in faster and see every status change in your chat.',
+      action: 'Link LINE',
+    },
     desktop: {
       headline: 'Order online, pick up at the store or have it delivered',
       noBranch: 'No branch chosen yet',

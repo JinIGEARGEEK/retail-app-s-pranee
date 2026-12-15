@@ -88,6 +88,16 @@
         </div>
       </section>
 
+      <!-- What the slip check did for the team (all time, from the payments summary). -->
+      <section v-if="paymentSummary" :aria-label="t('dashboard.saved.title')" data-cy="dashboard-saved">
+        <h3 class="mb-2 text-lg font-medium">{{ t('dashboard.saved.title') }}</h3>
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <DashboardStatTile :label="t('dashboard.saved.checked')" :value="numberFormat(paymentSummary.slips_checked)" :hint="t('dashboard.saved.checkedHint')" data-cy="saved-checked" />
+          <DashboardStatTile :label="t('dashboard.saved.verified')" :value="numberFormat(paymentSummary.slips_verified)" :hint="t('dashboard.saved.verifiedHint')" data-cy="saved-verified" />
+          <DashboardStatTile class="col-span-2 lg:col-span-1" :label="t('dashboard.saved.time')" :value="timeSaved" :hint="t('dashboard.saved.timeHint', { min: MINUTES_PER_SLIP })" data-cy="saved-time" />
+        </div>
+      </section>
+
       <!-- Headline figures for the period -->
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <DashboardStatTile :label="t('dashboard.tiles.sales')" :value="currency(report.sales)" :trend="trend(report.sales, report.previous.sales)" data-cy="tile-sales" />
@@ -429,10 +439,20 @@ const view = computed<typeof TABS[number]>({
 
 // "Needs doing now" counts come from the alerts the layout already polls.
 const todoReady = ref(false)
+const paymentsStore = usePaymentsStore()
+const paymentSummary = computed(() => paymentsStore.summary)
 const loadTodo = async () => {
-  await Promise.allSettled([alertsStore.fetchOrderCounts(), alertsStore.fetchStockAlerts()])
+  await Promise.allSettled([alertsStore.fetchOrderCounts(), alertsStore.fetchStockAlerts(), paymentsStore.fetchSummary()])
   todoReady.value = true
 }
+
+// An estimate, not a measurement: what a person would spend comparing each slip by eye.
+const MINUTES_PER_SLIP = 2
+const timeSaved = computed(() => {
+  const minutes = (paymentSummary.value?.slips_checked ?? 0) * MINUTES_PER_SLIP
+  const hours = Math.floor(minutes / 60)
+  return hours ? t('dashboard.saved.hoursMin', { h: hours, m: minutes % 60 }) : t('dashboard.saved.min', { m: minutes })
+})
 
 const report = ref<SalesReport | null>(null)
 const customers = ref<CustomerReport | null>(null)

@@ -25,6 +25,17 @@ export default {
     stock: 'Stock to watch',
     stockHint: '{out} out · {low} running low',
   },
+  saved: {
+    title: 'Saved by the system',
+    checked: 'Slips checked for you',
+    checkedHint: 'Amount, receiver and duplicates',
+    verified: 'Matched, no problem',
+    verifiedHint: 'Ready to confirm',
+    time: 'Estimated time saved',
+    timeHint: 'About {min} min per slip by eye',
+    min: '{m} min',
+    hoursMin: '{h} h {m} min',
+  },
   tabs: {
     label: 'View',
     sales: 'Sales',

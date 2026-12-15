@@ -50,6 +50,20 @@
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
           </NuxtLink>
         </li>
+        <li v-if="userStore.isStaff">
+          <NuxtLink to="/help" class="account-row" data-cy="account-help">
+            <UIcon name="material-symbols:help-outline" class="size-5 text-(--color-primary)" />
+            <span class="flex-1">{{ t('layout.nav.help') }}</span>
+            <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
+          </NuxtLink>
+        </li>
+        <li v-if="userStore.isStaff">
+          <NuxtLink to="/roadmap" class="account-row" data-cy="account-roadmap">
+            <UIcon name="material-symbols:route" class="size-5 text-(--color-primary)" />
+            <span class="flex-1">{{ t('layout.nav.roadmap') }}</span>
+            <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />
+          </NuxtLink>
+        </li>
         <li v-if="userStore.isStaff" class="md:hidden">
           <NuxtLink to="/customers" class="account-row" data-cy="account-customers">
             <UIcon name="material-symbols:group-outline" class="size-5 text-(--color-primary)" />

@@ -92,6 +92,8 @@
       </div>
     </section>
 
+    <HomeLineBanner />
+
     <div class="grid grid-cols-[minmax(0,1fr)_24rem] items-start gap-6">
       <!-- Branches: a list on the left, the picked branch's full details on
       the right (no dialog on desktop). Each row also orders straight away. -->

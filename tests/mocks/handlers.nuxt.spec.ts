@@ -1179,6 +1179,9 @@ describe('payments API', () => {
     expect(rows.every(r => r.slip?.verification)).toBe(true)
     const summary = data<PaymentSummary>(await call('GET', '/payments/summary', null, STAFF))
     expect(summary.to_check).toBe(rows.length)
+    // The list read checked every waiting slip, so the summary counts them.
+    expect(summary.slips_checked).toBeGreaterThanOrEqual(rows.length)
+    expect(summary.slips_verified).toBeLessThanOrEqual(summary.slips_checked)
   })
 
   it('lets staff check a slip again, and records who did', async () => {

@@ -13,6 +13,8 @@ export default {
     dashboard: 'Dashboard',
     customers: 'Customers',
     payments: 'Payments',
+    help: 'Staff guide',
+    roadmap: 'Roadmap',
   },
   // Phone tab bar names (the full ones are in `nav`).
   navShort: {

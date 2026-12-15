@@ -13,6 +13,8 @@ export default {
     dashboard: 'แดชบอร์ด',
     customers: 'ลูกค้า',
     payments: 'การชำระเงิน',
+    help: 'คู่มือพนักงาน',
+    roadmap: 'แผนพัฒนาระบบ',
   },
   // Phone tab bar names (the full ones are in `nav`).
   navShort: {

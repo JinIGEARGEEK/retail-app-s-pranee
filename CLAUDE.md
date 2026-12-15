@@ -137,3 +137,8 @@ pnpm typecheck
 - Always pnpm. No `tw-` prefix. Nuxt UI 3 components only. Material Symbols icons only.
 - Keep Vee-Validate `<Field>` for forms. Follow existing patterns in `components/`.
 - Read `biz_spec/` before implementing business behavior; read matching tests before modifying covered code.
+
+## Demo helpers for the owners' meeting
+- `/help` (staff guide, three jobs in plain steps) and `/roadmap` (working now / to go live / to grow): static pages, Staff + Admin only (in `STAFF_ONLY_PREFIXES`), linked from the user menu and the Profile page. Copy lives in `locales/help` and `locales/roadmap`; lists are arrays read with `tm()` + `rt()`.
+- Dashboard "Saved by the system" strip: slips checked, matched with no problem, and an estimated time saved (`MINUTES_PER_SLIP` = 2, an estimate and labelled so). Fed by `slips_checked` / `slips_verified` on `GET /payments/summary`, which also catches up unchecked waiting slips.
+- `HomeLineBanner` on the customer home: asks a customer without LINE to link it (hidden once linked or when LINE is off). Ordering inside LINE (LIFF) is not built.

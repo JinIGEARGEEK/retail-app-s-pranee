@@ -13,6 +13,8 @@ import customers from './customers/en'
 import line from './line/en'
 import imports from './imports/en'
 import payments from './payments/en'
+import help from './help/en'
+import roadmap from './roadmap/en'
 
 // One folder per area, mirroring pages/ — t('checkout.slip.label') etc.
 export default {
@@ -31,4 +33,6 @@ export default {
   line,
   imports,
   payments,
+  help,
+  roadmap,
 }
