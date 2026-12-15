@@ -124,7 +124,7 @@
       risk are tinted when there are any. -->
       <template #toolbar>
         <FilterTiles
-          v-model="segmentFilter"
+          v-model="tileFilter"
           class="p-2 sm:p-2.5"
           :items="segmentTiles"
           :label="t('customers.segments.title')"
@@ -139,7 +139,7 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <NuxtLink :to="`/customers/${cust(r).id}`" class="font-medium text-(--color-primary) hover:underline">{{ fullName(cust(r)) }}</NuxtLink>
             <CustomerSegmentBadge :segment="cust(r).segment" size="sm" />
-            <UBadge v-if="cust(r).price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractor') }}</UBadge>
+            <UBadge v-if="cust(r).price_tier === 'contractor'" color="secondary" variant="subtle" size="sm" class="rounded-lg whitespace-nowrap">{{ t('global.priceTier.contractorShort') }}</UBadge>
             <UBadge v-if="!cust(r).is_active" color="neutral" variant="outline" size="sm" class="rounded-lg">{{ t('customers.status.inactive') }}</UBadge>
           </div>
           <p class="text-xs text-(--color-gray)">
@@ -301,6 +301,21 @@ onMounted(() => {
 })
 watch(branchId, loadOverview)
 
+// The contractor tile is a price-list filter, not a segment: picking it sets
+// the price list and clears the segment; any other tile clears it again.
+const tileFilter = computed({
+  get: () => (tierFilter.value === 'contractor' && segmentFilter.value === 'all' ? 'contractor' : segmentFilter.value),
+  set: (v: string) => {
+    if (v === 'contractor') {
+      tierFilter.value = 'contractor'
+      segmentFilter.value = 'all'
+    } else {
+      if (tierFilter.value === 'contractor') tierFilter.value = 'all'
+      segmentFilter.value = v
+    }
+  },
+})
+
 const segmentTiles = computed<FilterTile[]>(() => [
   { value: 'all', label: t('customers.segmentTabs.all'), title: t('customers.allSegments'), count: segmentCounts.value?.all, tone: 'plain' },
   ...CUSTOMER_SEGMENTS.map(s => ({
@@ -311,6 +326,7 @@ const segmentTiles = computed<FilterTile[]>(() => [
     tone: SEGMENT_STYLE[s].color,
     urgent: s === 'at_risk' && (segmentCounts.value?.[s] ?? 0) > 0,
   })),
+  { value: 'contractor', label: t('global.priceTier.contractorShort'), title: t('global.priceTier.contractor'), count: segmentCounts.value?.contractor, tone: 'secondary' },
 ])
 
 // TableData's slot rows are untyped; these rows are CustomerSummary.

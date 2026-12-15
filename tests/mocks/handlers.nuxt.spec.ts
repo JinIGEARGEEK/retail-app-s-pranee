@@ -489,41 +489,45 @@ describe('mock API', () => {
       expect(pickup).toMatchObject({ delivery_fee: 0, delivery_zone: null })
     })
 
-    it('charges by weight at a branch with its own truck, and applies the running promotion', async () => {
-      const deliver = (items: unknown[]) => call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: '2', items: JSON.stringify(items) }))
-      // Branch 1: ฿20 per kg. Cement is 50 kg a bag: 2 bags = 100 kg.
-      expect(data<Order>(await deliver([{ product_id: 1, quantity: 2 }]))).toMatchObject({ subtotal: 290, weight_kg: 100, delivery_fee: 2000, total: 2290 })
-      // Spend ฿10,000 (12 rolls of wire, 4 kg each = 48 kg): the first 30 kg are free, 18 kg charged.
-      expect(data<Order>(await deliver([{ product_id: 13, quantity: 12 }]))).toMatchObject({ subtotal: 10680, weight_kg: 48, delivery_fee: 360, total: 11040 })
+    it('charges by distance at a branch with its own truck, and applies the running promotion', async () => {
+      const deliver = (zone: string, items: unknown[]) => call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'Somewhere', delivery_zone_id: zone, items: JSON.stringify(items) }))
+      // Branch 1: ฿20 per km. ต.บ้านผือ is 12 km, ต.จำปาโมง 45 km away.
+      expect(data<Order>(await deliver('2', [{ product_id: 1, quantity: 2 }]))).toMatchObject({ subtotal: 290, distance_km: 12, delivery_fee: 240, total: 530 })
+      // Spend ฿10,000 (12 rolls of wire): the first 30 km are free, 15 km charged.
+      expect(data<Order>(await deliver('4', [{ product_id: 13, quantity: 12 }]))).toMatchObject({ subtotal: 10680, distance_km: 45, delivery_fee: 300, total: 10980 })
     })
 
     it('lets staff change the rate and the promotion, and validates them', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: Partial<BranchDelivery>) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, ...delivery } }, STAFF)
-      const promo = { name: 'โปรเดือนหน้า', min_subtotal: 5000, free_kg: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
-      expect(fields(await save({ rate_per_kg: -1 }))['delivery.rate_per_kg']).toEqual(['invalid'])
-      const bad = fields(await save({ promotion: { ...promo, min_subtotal: Number.NaN, free_kg: 0, ends_on: '2026-12-31' } }))
+      const promo = { name: 'โปรเดือนหน้า', min_subtotal: 5000, free_km: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
+      expect(fields(await save({ rate_per_km: -1 }))['delivery.rate_per_km']).toEqual(['invalid'])
+      const bad = fields(await save({ promotion: { ...promo, min_subtotal: Number.NaN, free_km: 0, ends_on: '2026-12-31' } }))
       expect(bad['delivery.promotion.min_subtotal']).toEqual(['invalid'])
-      expect(bad['delivery.promotion.free_kg']).toEqual(['invalid'])
+      expect(bad['delivery.promotion.free_km']).toEqual(['invalid'])
       expect(bad['delivery.promotion.ends_on']).toEqual(['before_start'])
-      const saved = data<Branch>(await save({ rate_per_kg: 25, promotion: promo }))
-      expect(saved.delivery).toMatchObject({ rate_per_kg: 25, promotion: promo })
+      const saved = data<Branch>(await save({ rate_per_km: 25, promotion: promo }))
+      expect(saved.delivery).toMatchObject({ rate_per_km: 25, promotion: promo })
       // The promotion is for next month, so today's orders pay the plain rate.
-      const order = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x', delivery_zone_id: '1', items: JSON.stringify([{ product_id: 13, quantity: 12 }]) })))
-      expect(order.delivery_fee).toBe(1200)
+      const order = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x', delivery_zone_id: '4', items: JSON.stringify([{ product_id: 13, quantity: 12 }]) })))
+      expect(order.delivery_fee).toBe(1125)
     })
 
     it('needs at least one named delivery area with a fee while delivery is on', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: unknown) => call('PUT', '/branches/1', { ...branch, delivery }, STAFF)
-      const flat = { rate_per_kg: null, promotion: null }
+      const flat = { rate_per_km: null, promotion: null }
       expect(fields(await save({ enabled: true, zones: [], ...flat }))['delivery.zones']).toEqual(['required'])
       const bad = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 50 }, { id: 2, name: 'a', fee: -1 }, { id: 3, name: '', fee: 10 }], ...flat }))
       expect(bad['delivery.zones.1.name']).toEqual(['duplicate'])
       expect(bad['delivery.zones.1.fee']).toEqual(['invalid'])
       expect(bad['delivery.zones.2.name']).toEqual(['required'])
       const saved = data<Branch>(await save({ enabled: true, zones: [{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }], ...flat }))
-      expect(saved.delivery.zones).toEqual([{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }])
+      expect(saved.delivery.zones).toEqual([{ id: 1, name: 'ในเมือง', fee: 0, distance_km: 0 }, { id: 5, name: 'นอกเมือง', fee: 80, distance_km: 0 }])
+      // Priced per km, every area needs a distance.
+      const perKm = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 0, distance_km: 0 }, { id: 2, name: 'B', fee: 0, distance_km: -3 }], rate_per_km: 20, promotion: null }))
+      expect(perKm['delivery.zones.0.distance_km']).toEqual(['required'])
+      expect(perKm['delivery.zones.1.distance_km']).toEqual(['invalid'])
     })
 
     it('keeps several transfer accounts with exactly one active, and customers pay to that one', async () => {
@@ -545,7 +549,7 @@ describe('mock API', () => {
 
     it('refuses delivery where the branch doesn\'t deliver', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
-      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], rate_per_kg: null, promotion: null } }, STAFF)
+      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], rate_per_km: null, promotion: null } }, STAFF)
       expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x' }))).fulfillment).toEqual(['delivery_unavailable'])
     })
 
@@ -684,7 +688,7 @@ describe('mock API', () => {
       const everyone = await list({ per_page: '200' })
       const all = counts(everyone)
       expect(all.all).toBe((everyone.body as { total: number }).total)
-      expect(Object.entries(all).filter(([k]) => k !== 'all').reduce((t, [, v]) => t + v, 0)).toBe(all.all)
+      expect(Object.entries(all).filter(([k]) => k !== 'all' && k !== 'contractor').reduce((t, [, v]) => t + v, 0)).toBe(all.all)
 
       // Picking a segment narrows the list, not the counts.
       const vip = await list({ segment: 'vip', per_page: '200' })

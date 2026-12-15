@@ -99,7 +99,7 @@ interface StaffCreated {
 // CRM label from paid orders (composables/utils/useCustomerSegment.ts).
 type CustomerSegment = 'vip' | 'loyal' | 'new' | 'occasional' | 'at_risk' | 'lapsed' | 'prospect'
 // GET /customers `segment_counts`: customers per segment after every filter but `segment`.
-type CustomerSegmentCounts = Record<CustomerSegment | 'all', number>
+type CustomerSegmentCounts = Record<CustomerSegment | 'all', number> & { contractor?: number }
 
 interface CustomerSummary {
   id: number

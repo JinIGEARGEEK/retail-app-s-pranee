@@ -241,10 +241,6 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
     if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) errors.contractor_price = ['invalid']
     else if (Number.isFinite(price) && contractorPrice > price) errors.contractor_price = ['above_price']
   }
-  // Kilograms per unit; empty = not weighed (0).
-  const weightRaw = field(body, 'weight_kg').trim().replace(/,/g, '')
-  const weightKg = weightRaw ? Number(weightRaw) : 0
-  if (!Number.isFinite(weightKg) || weightKg < 0 || weightKg > 100000) errors.weight_kg = ['invalid']
   for (const row of stock) {
     const bad = (n: unknown) => n !== undefined && (!Number.isInteger(n) || (n as number) < 0)
     if (!db().branches.some(b => b.id === row.branch_id) || bad(row.quantity) || bad(row.low_stock_at)) errors.stock = ['invalid']
@@ -254,7 +250,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, weight_kg: Math.round((Number.isFinite(weightKg) ? weightKg : 0) * 1000) / 1000, is_active: isActive },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -307,8 +303,9 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
         id: Number(z?.id),
         name: text(z?.name),
         fee: z?.fee == null || z.fee === '' ? Number.NaN : Number(z.fee),
+        distance_km: z?.distance_km == null || z.distance_km === '' ? 0 : Number(z.distance_km),
       })) as DeliveryZone[],
-      rate_per_kg: delivery.rate_per_kg == null || delivery.rate_per_kg === '' ? null : Number(delivery.rate_per_kg),
+      rate_per_km: delivery.rate_per_km == null || delivery.rate_per_km === '' ? null : Number(delivery.rate_per_km),
       promotion: delivery.promotion == null
         ? null
         : (() => {
@@ -316,7 +313,7 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
             return {
               name: text(p.name),
               min_subtotal: p.min_subtotal == null || p.min_subtotal === '' ? Number.NaN : Number(p.min_subtotal),
-              free_kg: p.free_kg == null || p.free_kg === '' ? null : Number(p.free_kg),
+              free_km: p.free_km == null || p.free_km === '' ? null : Number(p.free_km),
               starts_on: text(p.starts_on) || null,
               ends_on: text(p.ends_on) || null,
             }
@@ -374,17 +371,20 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     else if (seenNames.has(key)) errors[`delivery.zones.${i}.name`] = ['duplicate']
     seenNames.add(key)
     if (!Number.isFinite(z.fee) || z.fee < 0 || Math.round(z.fee * 100) !== z.fee * 100) errors[`delivery.zones.${i}.fee`] = ['invalid']
+    // Km from the branch (up to 2 decimals); required when priced per km.
+    if (!Number.isFinite(z.distance_km) || z.distance_km < 0 || z.distance_km > 1000 || Math.round(z.distance_km * 100) !== z.distance_km * 100) errors[`delivery.zones.${i}.distance_km`] = ['invalid']
+    else if (values.delivery.enabled && values.delivery.rate_per_km != null && z.distance_km <= 0) errors[`delivery.zones.${i}.distance_km`] = ['required']
   })
-  // Per-kg rate (whole baht or satang), when the branch prices by weight.
-  const rate = values.delivery.rate_per_kg
-  if (rate != null && (!Number.isFinite(rate) || rate < 0 || Math.round(rate * 100) !== rate * 100)) errors['delivery.rate_per_kg'] = ['invalid']
-  // The promotion: a spend to reach, kg free (empty = all free) and its days.
+  // Per-km rate (whole baht or satang), when the branch prices by distance.
+  const rate = values.delivery.rate_per_km
+  if (rate != null && (!Number.isFinite(rate) || rate < 0 || Math.round(rate * 100) !== rate * 100)) errors['delivery.rate_per_km'] = ['invalid']
+  // The promotion: a spend to reach, km free (empty = all free) and its days.
   const promo = values.delivery.promotion
   if (promo) {
     const day = /^\d{4}-\d{2}-\d{2}$/
     if (promo.name.length > 60) errors['delivery.promotion.name'] = ['too_long']
     if (!Number.isFinite(promo.min_subtotal) || promo.min_subtotal < 0) errors['delivery.promotion.min_subtotal'] = ['invalid']
-    if (promo.free_kg != null && (!Number.isFinite(promo.free_kg) || promo.free_kg <= 0)) errors['delivery.promotion.free_kg'] = ['invalid']
+    if (promo.free_km != null && (!Number.isFinite(promo.free_km) || promo.free_km <= 0)) errors['delivery.promotion.free_km'] = ['invalid']
     if (promo.starts_on && !day.test(promo.starts_on)) errors['delivery.promotion.starts_on'] = ['invalid']
     if (promo.ends_on && !day.test(promo.ends_on)) errors['delivery.promotion.ends_on'] = ['invalid']
     else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors['delivery.promotion.ends_on'] = ['before_start']
@@ -992,7 +992,7 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
   const now = new Date().toISOString()
   const values = {
     sku, name, unit, description, category_id: categoryId!, price: money(price!),
-    contractor_price: contractorPrice === null ? null : money(contractorPrice), weight_kg: existing?.weight_kg ?? 0, is_active: isActive,
+    contractor_price: contractorPrice === null ? null : money(contractorPrice), is_active: isActive,
   }
   const by = staffName(user)
   if (existing) {
@@ -1139,7 +1139,7 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
     note,
     items,
     subtotal,
-    weight_kg: Math.round(items.reduce((t, i) => t + (db().products.find(p => p.id === i.product_id)?.weight_kg ?? 0) * i.quantity, 0) * 1000) / 1000,
+    distance_km: null,
     delivery_fee: money(fee),
     total: money(subtotal + fee),
     tax_invoice: null,
@@ -1424,8 +1424,7 @@ const routes: [string, RegExp, Handler][] = [
 
     const now = new Date().toISOString()
     const subtotal = Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100
-    const weightKg = Math.round(items.reduce((t, i) => t + (catalog.find(p => p.id === i.product_id)?.weight_kg ?? 0) * i.quantity, 0) * 1000) / 1000
-    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId, weightKg)
+    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId)
     const order: MockOrder = {
       id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
       number: nextOrderNumber(),
@@ -1442,7 +1441,7 @@ const routes: [string, RegExp, Handler][] = [
       note: field(req.body, 'note').trim(),
       items,
       subtotal,
-      weight_kg: weightKg,
+      distance_km: fulfillment === 'delivery' && branch.delivery?.rate_per_km != null ? zone?.distance_km ?? null : null,
       delivery_fee: deliveryFee,
       total: Math.round((subtotal + deliveryFee) * 100) / 100,
       tax_invoice: taxInvoice.value,
@@ -1799,9 +1798,11 @@ const routes: [string, RegExp, Handler][] = [
     // How many of the customers the other filters leave are in each segment
     // (the list page's segment tiles), before the segment filter itself.
     const segmentCounts = Object.fromEntries(['all', ...CUSTOMER_SEGMENTS].map(k => [k, 0])) as CustomerSegmentCounts
+    segmentCounts.contractor = 0
     for (const c of items) {
       segmentCounts.all++
       segmentCounts[c.segment]++
+      if (c.price_tier === 'contractor') segmentCounts.contractor = (segmentCounts.contractor ?? 0) + 1
     }
     items = items.filter(c => !segment || c.segment === segment)
     const sort = req.params.sort || '-last_order_at'
