@@ -8,6 +8,7 @@
       <ButtonPrimary v-if="!isStaff" pill icon="material-symbols:storefront-outline" :label="t('orders.index.shop')" to="/shop" :loading-auto="false" />
       <div class="flex flex-wrap items-center gap-2">
         <ButtonPrimary v-if="isStaff" icon="material-symbols:add" :label="t('orders.create.open')" to="/orders/new" :loading-auto="false" data-cy="orders-create" />
+        <ImportExportMenu v-if="isStaff" kind="orders" :params="buildParams" />
         <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="orders-import" @click="openImport" />
       </div>
     </div>

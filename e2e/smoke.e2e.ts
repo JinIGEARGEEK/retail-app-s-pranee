@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import type { Download } from '@playwright/test'
 import { CUSTOMER_EMAIL, SLIP_PNG, STAFF_EMAIL, login, logout, useEnglish } from './support'
 
 test.beforeEach(async ({ page }) => {
@@ -748,4 +750,42 @@ test('a customer without LINE is offered to link it from the home page', async (
   await page.getByTestId('line-demo-allow').click()
   await page.goto('/')
   await expect(page.getByTestId('home-line-banner')).toHaveCount(0)
+})
+
+test('staff export the filtered lists', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  const read = async (download: Download) => (await readFile((await download.path())!, 'utf8')).replace(/^\uFEFF/, '')
+
+  // Items: the file follows the search box.
+  await page.goto('/items')
+  const all = page.waitForEvent('download')
+  await page.getByTestId('items-export').click()
+  await page.getByTestId('items-export-csv').click()
+  const allRows = (await read(await all)).trim().split('\n')
+  expect(allRows.length).toBeGreaterThan(3)
+  expect(allRows[0]).toContain('SKU')
+
+  await page.goto('/items?search=CEM')
+  await expect(page.getByTestId('clear-filters')).toBeVisible()
+  const some = page.waitForEvent('download')
+  await page.getByTestId('items-export').click()
+  await page.getByTestId('items-export-csv').click()
+  const download = await some
+  expect(download.suggestedFilename()).toMatch(/^spranee-items-\d{4}-\d{2}-\d{2}\.csv$/)
+  const someRows = (await read(download)).trim().split('\n')
+  expect(someRows.length).toBeGreaterThan(1)
+  expect(someRows.length).toBeLessThan(allRows.length)
+  expect(someRows.slice(1).every(r => /CEM/i.test(r))).toBe(true)
+
+  // Orders and customers export too (Excel).
+  await page.goto('/orders')
+  const orders = page.waitForEvent('download')
+  await page.getByTestId('orders-export').click()
+  await page.getByTestId('orders-export-xlsx').click()
+  expect((await orders).suggestedFilename()).toMatch(/^spranee-orders-.*\.xlsx$/)
+  await page.goto('/customers')
+  const customers = page.waitForEvent('download')
+  await page.getByTestId('customers-export').click()
+  await page.getByTestId('customers-export-xlsx').click()
+  expect((await customers).suggestedFilename()).toMatch(/^spranee-customers-.*\.xlsx$/)
 })

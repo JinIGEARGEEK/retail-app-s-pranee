@@ -301,14 +301,7 @@ const fields = computed<ImportFieldDef[]>(() => {
 })
 const required = computed(() => ({ items: ITEM_IMPORT_REQUIRED, customers: CUSTOMER_IMPORT_REQUIRED, orders: ORDER_IMPORT_REQUIRED })[props.kind])
 
-const fieldLabel = (key: string) => {
-  if (props.kind === 'items' && key.startsWith(ITEM_STOCK_PREFIX)) {
-    const branch = branchStore.items.find(b => `${ITEM_STOCK_PREFIX}${b.id}` === key)
-    return t('imports.items.stockAt', { branch: branch?.name ?? key })
-  }
-  const path = `imports.${props.kind}.fields.${key}`
-  return te(path) ? t(path) : key
-}
+const fieldLabel = (key: string) => importFieldLabel(props.kind, key, branchStore.items, t, te)
 const labels = computed(() => Object.fromEntries(fields.value.map(f => [f.key, fieldLabel(f.key)])))
 
 const howLines = computed(() => {
@@ -492,37 +485,6 @@ const downloadAccounts = () => {
   ], 'new-customer-accounts.xlsx', 'Accounts')
 }
 
-// A ready-to-fill file: this kind's headers (as the app names them, so they
-// match on upload) and example rows. All example data is fictional.
-const templateRows = (): string[][] => {
-  const branch = branchStore.items[0]
-  const today = new Date()
-  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const yesterday = new Date(today.getTime() - 86_400_000)
-  if (props.kind === 'items') {
-    const category = catalogStore.categories[0]?.name ?? ''
-    const stock = branchStore.items.map((_, i) => String(i === 0 ? 50 : 20))
-    return [
-      ['TEST-001', 'ตัวอย่าง ปูนกาวติดกระเบื้อง 20 กก.', category, 'ถุง', '185', '172', 'ตัวอย่างสินค้า', 'ใช้งาน', ...stock],
-      ['TEST-002', 'ตัวอย่าง ตะปูตอกไม้ 2 นิ้ว 1 กก.', category, 'กล่อง', '65', '', '', 'ซ่อน', ...stock.map(() => '0')],
-    ]
-  }
-  if (props.kind === 'customers') {
-    return [
-      ['somsak.example@example.com', 'สมศักดิ์', 'ตัวอย่าง', '0812345678', 'ทั่วไป', 'ใช้งาน'],
-      ['builder.example@example.com', 'วิชัย', 'ทดสอบ', '0898765432', 'ผู้รับเหมา', 'ใช้งาน'],
-    ]
-  }
-  const b = branch?.name ?? ''
-  return [
-    ['OLD-0001', ymd(yesterday), 'customer@spranee.demo', '', b, 'CEM-50', '10', '145', 'เสร็จสิ้น', 'รับเองที่สาขา', '', '', '', '', ''],
-    ['OLD-0001', '', '', '', '', 'SAND-C', '2', '450', '', '', '', '', '', '', ''],
-    ['OLD-0002', ymd(today), 'customer@spranee.demo', '', b, 'DB-12', '20', '', 'เสร็จสิ้น', 'จัดส่ง', '99 หมู่ 1 ต.ตัวอย่าง', '150', '', '', 'ตัวอย่างคำสั่งซื้อ'],
-  ]
-}
-
-const downloadTemplate = () => {
-  const keys = fields.value.map(f => f.key).filter(k => !(props.kind === 'customers' && k === 'full_name'))
-  writeSheet([keys.map(fieldLabel), ...templateRows()], t('imports.templateFileName', { kind: props.kind }), 'Import')
-}
+// The empty import file (headers as the app names them, fictional examples).
+const { downloadTemplate } = useDataTransfer(props.kind)
 </script>

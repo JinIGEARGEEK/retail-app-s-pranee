@@ -6,6 +6,7 @@
         <p class="text-sm text-(--color-gray)">{{ userStore.isAdmin ? t('customers.description') : t('customers.descriptionScoped') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <ImportExportMenu kind="customers" small :params="buildParams" />
         <UButton
           v-if="userStore.isAdmin"
           color="primary"

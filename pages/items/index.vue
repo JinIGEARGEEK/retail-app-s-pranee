@@ -6,6 +6,7 @@
         <p class="text-sm text-(--color-gray)">{{ t('items.description') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <ImportExportMenu kind="items" :params="exportParams" />
         <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="items-import" @click="openImport" />
         <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
       </div>
@@ -179,6 +180,9 @@ const buildParams = () => ({
   stock_status: stockFilter.value !== 'all' ? stockFilter.value : undefined,
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : 'name',
 })
+
+// The filters as shown (not the page), for the export.
+const exportParams = () => buildParams()
 
 const {
   rows,

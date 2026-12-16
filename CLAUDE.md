@@ -142,3 +142,8 @@ pnpm typecheck
 - `/help` (staff guide, three jobs in plain steps) and `/roadmap` (working now / to go live / to grow): static pages, Staff + Admin only (in `STAFF_ONLY_PREFIXES`), linked from the user menu and the Profile page. Copy lives in `locales/help` and `locales/roadmap`; lists are arrays read with `tm()` + `rt()`.
 - Dashboard "Saved by the system" strip: slips checked, matched with no problem, and an estimated time saved (`MINUTES_PER_SLIP` = 2, an estimate and labelled so). Fed by `slips_checked` / `slips_verified` on `GET /payments/summary`, which also catches up unchecked waiting slips.
 - `HomeLineBanner` on the customer home: asks a customer without LINE to link it (hidden once linked or when LINE is off). Ordering inside LINE (LIFF) is not built.
+
+## Export and import templates
+- `ImportExportMenu` (Orders, Items, Customers headers): "Export" as Excel or CSV only (the template download lives in the import modal). Export follows the page's current filters and sort (`buildParams`), fetches every page (200 a page, up to `MAX_EXPORT_RECORDS` = 5000, a toast says when it was cut short).
+- `composables/utils/dataExport.ts` (pure builders) and `useDataTransfer.ts` (fetch, file writing, the template; `xlsx` is loaded on first use). CSV starts with a BOM so Excel reads Thai. Items and customers exports use the import's own headings and values, so the file can be edited and imported back; orders export is one row per item line (delivery fee and order total on the first line only) and has no customer email, so it is for reading, not re-import.
+- The import modal's "Download template" uses the same `useDataTransfer` code.
