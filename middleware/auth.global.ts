@@ -1,6 +1,7 @@
 import { CUSTOMER_ONLY_PATHS, STAFF_ONLY_PREFIXES } from '~/constants/roles'
 
 const PUBLIC_URL = [
+  '/welcome',
   '/login',
   '/register',
 ]
@@ -24,6 +25,8 @@ export default defineNuxtRouteMiddleware((to) => {
   const isPublicPage = PUBLIC_URL.includes(to.path)
 
   if (!authenticated && !isPublicPage) {
+    // Demo: the first page is the role picker (pages/welcome.vue).
+    if (to.fullPath === '/' && useRuntimeConfig().public.MOCK_API) return navigateTo('/welcome')
     return navigateTo({ path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined })
   }
 
