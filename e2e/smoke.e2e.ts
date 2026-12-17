@@ -179,6 +179,9 @@ test('a new customer signs up with LINE, then signs back in with LINE', async ({
   await page.goto('/account')
   await expect(page.getByTestId('account-line-status')).toContainText('Manee')
   await page.getByTestId('account-logout').click()
+  // Signing out lands on the demo's role chooser; the LINE button is on the sign-in page.
+  await expect(page).not.toHaveURL(/\/account/)
+  await page.goto('/login')
   await page.getByTestId('line-login').click()
   await page.getByTestId('line-demo-manee').click()
   await page.getByTestId('line-demo-allow').click()
@@ -354,10 +357,10 @@ test('staff keep team notes, ship by carrier; the customer sees tracking but not
   // The LINE message the customer gets (always in Thai), newest at the bottom.
   await page.getByTestId('order-line-preview').click()
   const latestBubble = page.getByTestId('line-flex-bubble').last()
-  await expect(latestBubble.getByTestId('line-flex-status')).toHaveText('กำลังจัดส่ง')
+  await expect(latestBubble.getByTestId('line-flex-status')).toHaveText('กำลังส่งของให้คุณ')
   await expect(latestBubble).toContainText('TH0123456789')
   await expect(latestBubble.getByTestId('line-flex-button')).toHaveText('ดูสถานะคำสั่งซื้อ')
-  await expect(page.getByTestId('line-preview-alt')).toContainText('กำลังจัดส่ง')
+  await expect(page.getByTestId('line-preview-alt')).toContainText('กำลังส่งของให้คุณ')
   await page.keyboard.press('Escape')
 
   await logout(page)
@@ -748,6 +751,8 @@ test('a customer without LINE is offered to link it from the home page', async (
   await page.getByTestId('home-line-link').click()
   await page.getByTestId('line-demo-manee').click()
   await page.getByTestId('line-demo-allow').click()
+  // Let the return trip finish linking before leaving the callback page.
+  await expect(page).not.toHaveURL(/\/auth\/line/)
   await page.goto('/')
   await expect(page.getByTestId('home-line-banner')).toHaveCount(0)
 })
