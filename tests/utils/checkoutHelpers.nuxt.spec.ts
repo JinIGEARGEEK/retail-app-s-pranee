@@ -32,7 +32,7 @@ describe('delivery fee', () => {
     enabled: true,
     zones: [{ id: 1, name: 'Near', fee: 0, distance_km: 2 }, { id: 2, name: 'Mid', fee: 150, distance_km: 12 }, { id: 4, name: 'Far', fee: 250, distance_km: 45 }],
     rate_per_km: null, min_days: null, max_days: null,
-    promotions: [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null }],
+    promotions: [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null, excluded_product_ids: [] }],
   }
   it('charges the picked area\'s fee, nothing for pickup, and waives it from the threshold', () => {
     expect(deliveryFeeFor(delivery, 1000, 'delivery', 2)).toBe(150)
@@ -62,7 +62,7 @@ describe('delivery fee', () => {
         { id: 2, name: 'Far', fee: 999, distance_km: 45 },
       ],
       rate_per_km: 20, min_days: null, max_days: null,
-      promotions: [{ id: 1, name: 'Monthly', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' }],
+      promotions: [{ id: 1, name: 'Monthly', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31', excluded_product_ids: [] }],
     }
     const fee = (subtotal: number, zone: number, today = '2026-12-15', d = truck) => deliveryFeeFor(d, subtotal, 'delivery', zone, today)
 
@@ -84,14 +84,14 @@ describe('delivery fee', () => {
       expect(fee(12000, 2, '2027-01-01')).toBe(900)
       expect(fee(12000, 2, '2026-12-31')).toBe(300)
       expect(fee(12000, 2, '2026-12-01')).toBe(300)
-      expect(fee(12000, 2, '2030-01-01', { ...truck, promotions: [{ ...truck.promotions[0]!, starts_on: null, ends_on: null }] })).toBe(300)
+      expect(fee(12000, 2, '2030-01-01', { ...truck, promotions: [{ ...truck.promotions[0]!, starts_on: null, ends_on: null, excluded_product_ids: [] }] })).toBe(300)
       expect(fee(12000, 2, '2026-12-15', { ...truck, promotions: [] })).toBe(900)
     })
 
     it('runs the promotion whose dates hold today when a branch has several', () => {
       const two: BranchDelivery = { ...truck, promotions: [
-        { id: 1, name: 'Dec', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' },
-        { id: 2, name: 'Jan', min_subtotal: 5000, free_km: null, starts_on: '2027-01-01', ends_on: null },
+        { id: 1, name: 'Dec', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31', excluded_product_ids: [] },
+        { id: 2, name: 'Jan', min_subtotal: 5000, free_km: null, starts_on: '2027-01-01', ends_on: null, excluded_product_ids: [] },
       ] }
       expect(fee(12000, 2, '2026-12-15', two)).toBe(300)
       expect(fee(6000, 2, '2026-12-15', two)).toBe(900)
@@ -101,8 +101,8 @@ describe('delivery fee', () => {
 
     it('gives the best promotion when several run on the same days', () => {
       const tiers: BranchDelivery = { ...truck, promotions: [
-        { id: 1, name: 'Small', min_subtotal: 5000, free_km: 10, starts_on: '2026-12-01', ends_on: '2026-12-31' },
-        { id: 2, name: 'Big', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-10', ends_on: null },
+        { id: 1, name: 'Small', min_subtotal: 5000, free_km: 10, starts_on: '2026-12-01', ends_on: '2026-12-31', excluded_product_ids: [] },
+        { id: 2, name: 'Big', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-10', ends_on: null, excluded_product_ids: [] },
       ] }
       expect(fee(3000, 2, '2026-12-15', tiers)).toBe(900) // 45 km (area 2) at 20, none earned
       expect(fee(6000, 2, '2026-12-15', tiers)).toBe(700) // first 10 km free
@@ -112,6 +112,19 @@ describe('delivery fee', () => {
       expect(untilFreeDelivery(tiers, 3000, 900, '2026-12-15')).toBe(2000)
       expect(untilFreeDelivery(tiers, 6000, 700, '2026-12-15')).toBe(4000)
       expect(untilFreeDelivery(tiers, 12000, 300, '2026-12-15')).toBeNull()
+    })
+
+    it('leaves excluded items out of the spend a promotion counts', () => {
+      const lines = [{ product_id: 5, amount: 8000 }, { product_id: 6, amount: 4000 }, { product_id: 0, amount: 500 }]
+      const withOut = (excluded: number[]): BranchDelivery => ({ ...truck, promotions: [{ ...truck.promotions[0]!, excluded_product_ids: excluded }] })
+      // 12,500 in the cart: all of it counts, so 30 km are free (45 - 30 = 15 km at 20).
+      expect(deliveryFeeFor(withOut([]), 12500, 'delivery', 2, '2026-12-15', lines)).toBe(300)
+      // Item 5 (8,000) left out: only 4,500 counts, below the 10,000 needed.
+      expect(deliveryFeeFor(withOut([5]), 12500, 'delivery', 2, '2026-12-15', lines)).toBe(900)
+      expect(untilFreeDelivery(withOut([5]), 12500, 900, '2026-12-15', lines)).toBe(5500)
+      // Without lines the whole subtotal counts; a hand-typed line (id 0) always counts.
+      expect(deliveryFeeFor(withOut([5]), 12500, 'delivery', 2, '2026-12-15')).toBe(300)
+      expect(deliveryFeeFor(withOut([0]), 12500, 'delivery', 2, '2026-12-15', lines)).toBe(300)
     })
 
     it('ships everything free when the promotion names no km limit', () => {

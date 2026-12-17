@@ -52,6 +52,17 @@
       </PageHeader>
 
       <div class="flex flex-col gap-4">
+        <!-- A special order waiting for the shop: what put it over the limits. -->
+        <UAlert
+          v-if="order.status === 'pending_approval' && order.approval"
+          color="primary"
+          variant="subtle"
+          icon="material-symbols:approval-outline"
+          :title="t(`orders.detail.approval.${approvalAudience}Title`)"
+          :description="t(`orders.detail.approval.${approvalAudience}Description`, { reasons: approvalReasonsText })"
+          :class="{ 'rounded-2xl': !isStaff }"
+          data-cy="order-approval-alert"
+        />
         <UAlert
           v-if="order.status === 'payment_rejected'"
           color="error"
@@ -150,7 +161,7 @@
                   :key="status"
                   color="error"
                   :variant="pendingReasonStatus === status ? 'soft' : 'outline'"
-                  :label="t(`orders.staff.actions.${status}`)"
+                  :label="actionLabel(status)"
                   :aria-pressed="pendingReasonStatus === status"
                   :disabled="updating"
                   :data-cy="`staff-status-${status}`"
@@ -161,7 +172,7 @@
                   :key="status"
                   color="primary"
                   :trailing-icon="'material-symbols:arrow-forward'"
-                  :label="t(`orders.staff.actions.${status}`)"
+                  :label="actionLabel(status)"
                   :loading="updating && statusForm.status === status"
                   :disabled="updating || !!pendingReasonStatus || dispatchOpen"
                   :data-cy="`staff-status-${status}`"
@@ -246,8 +257,8 @@
             <div v-else-if="pendingReasonStatus || noteOpen" class="flex flex-col gap-3 border-t border-(--color-light-gray-2) bg-(--color-light-gray-1)/50 px-4 py-3">
               <InputTextarea
                 v-model="statusForm.note"
-                :label="pendingReasonStatus ? t('orders.staff.reason') : t('orders.staff.note')"
-                :placeholder="pendingReasonStatus ? t('orders.staff.reasonPlaceholder') : t('orders.staff.notePlaceholder')"
+                :label="pendingReasonStatus ? (declining ? t('orders.detail.approval.declineReason') : t('orders.staff.reason')) : t('orders.staff.note')"
+                :placeholder="pendingReasonStatus ? (declining ? t('orders.detail.approval.declinePlaceholder') : t('orders.staff.reasonPlaceholder')) : t('orders.staff.notePlaceholder')"
                 name="note"
                 :rules="pendingReasonStatus ? 'required' : ''"
                 rows="2"
@@ -278,7 +289,7 @@
                   v-if="pendingReasonStatus"
                   type="submit"
                   color="error"
-                  :label="t('orders.staff.confirmAction', { action: t(`orders.staff.actions.${pendingReasonStatus}`) })"
+                  :label="t('orders.staff.confirmAction', { action: actionLabel(pendingReasonStatus) })"
                   :loading="updating"
                   :disabled="meta.touched && !meta.valid"
                   data-cy="staff-status-save"
@@ -493,12 +504,12 @@ import { openStateAt } from '~/composables/utils/useOpeningHours'
 const { t } = useI18n()
 const route = useRoute()
 
-const { currency, dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
+const { currency, dateFormat, dateTimeFormat, phoneFormat, numberFormat } = useFormatter()
 const { success, error } = useNotify()
 const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
 const showFormErrors = useApiFormErrors()
 const goBack = useBackNavigation('/orders')
-const { isStaff } = storeToRefs(useUserStore())
+const { isStaff, isAdmin, role } = storeToRefs(useUserStore())
 // Customers get the customer app's soft cards; staff keep the standard ones.
 const cardUi = computed(() => (isStaff.value ? undefined : CUSTOMER_CARD_UI))
 const ordersStore = useOrdersStore()
@@ -529,7 +540,7 @@ const linePreviewOpen = ref(false)
 const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
 const latestNote = computed(() => historyNewestFirst.value[0]?.note ?? '')
-const nextStatuses = computed(() => (order.value ? staffNextStatuses(order.value) : []))
+const nextStatuses = computed(() => (order.value ? staffNextStatuses(order.value, role.value) : []))
 // What the customer still has to transfer: a top-up after a short slip, else the total.
 const amountDue = computed(() => (order.value ? orderAmountDue(order.value) : 0))
 const payHeading = computed(() => (order.value?.status === 'payment_rejected'
@@ -573,6 +584,20 @@ onBeforeUnmount(() => clearInterval(poll))
 // ── Staff: status update ───────────────────────────────────────────────
 // Moves that need a reason the customer reads (reject/cancel) confirm in a
 // second row; every other next step is a single click.
+// Declining a special order is a cancel, worded as "decline" for the one case.
+const actionLabel = (status: OrderStatus) =>
+  order.value?.status === 'pending_approval' && status === 'cancelled' ? t('orders.staff.actions.decline') : t(`orders.staff.actions.${status}`)
+const declining = computed(() => order.value?.status === 'pending_approval' && pendingReasonStatus.value === 'cancelled')
+// Who reads the alert: the Admin (who decides), Staff (who wait) or the customer.
+const approvalAudience = computed(() => (!isStaff.value ? 'customer' : isAdmin.value ? 'admin' : 'staff'))
+// "Total of ฿20,000 or more, one item 100 or more" for the alert.
+const approvalReasonsText = computed(() => {
+  const a = order.value?.approval
+  if (!a) return ''
+  return a.reasons.map(r => r === 'total'
+    ? t('orders.detail.approval.reasonTotal', { amount: currency(a.min_total ?? 0) })
+    : t('orders.detail.approval.reasonQuantity', { quantity: numberFormat(a.min_quantity ?? 0) })).join(', ')
+})
 const reasonStatuses = computed(() => nextStatuses.value.filter(statusRequiresNote))
 const forwardStatuses = computed(() => nextStatuses.value.filter(s => !statusRequiresNote(s)))
 const statusForm = reactive({ status: null as OrderStatus | null, note: '', amount_due: undefined as number | undefined })

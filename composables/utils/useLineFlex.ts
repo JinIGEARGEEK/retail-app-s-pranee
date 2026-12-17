@@ -10,6 +10,7 @@ export const LINE_LOCALE = 'th'
 // Brand blue header; the status colour only marks the status pill/title.
 export const LINE_BRAND = '#2E3192'
 const STATUS_HEX: Record<OrderStatus, string> = {
+  pending_approval: '#2E3192',
   awaiting_payment: '#C2410C',
   pending_review: '#B45309',
   payment_rejected: '#C0392B',

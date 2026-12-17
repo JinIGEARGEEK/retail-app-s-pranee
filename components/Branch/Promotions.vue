@@ -41,7 +41,10 @@
             <span class="font-medium">{{ labelOf(index) }}</span>
             <UBadge :color="STATUS_COLOR[promotionStatus(promo)]" variant="subtle" size="sm" :data-cy="`branch-promo-status-${index}`">{{ t(`branches.manage.form.promo.status.${promotionStatus(promo)}`) }}</UBadge>
           </p>
-          <p class="text-sm text-(--color-dark-gray)" :data-cy="`branch-promo-summary-${index}`">{{ summary(promo) }}</p>
+          <p class="text-sm text-(--color-dark-gray)" :data-cy="`branch-promo-summary-${index}`">
+            {{ summary(promo) }}
+            <span v-if="excludedText(promo)" class="block text-(--color-gray)" :data-cy="`branch-promo-excluded-${index}`">{{ excludedText(promo) }}</span>
+          </p>
           <p class="text-sm text-(--color-gray)">{{ period(promo) }}</p>
           <div class="absolute top-3 right-3 lg:static">
             <UDropdownMenu :items="menu(index)">
@@ -97,6 +100,28 @@
           </div>
           <InputDatePicker v-model="draft.starts_on" :label="t('branches.manage.form.promo.startsOn')" name="promo_starts_on" data-cy="branch-promo-starts" />
           <InputDatePicker v-model="draft.ends_on" :label="t('branches.manage.form.promo.endsOn')" name="promo_ends_on" data-cy="branch-promo-ends" />
+          <div class="sm:col-span-2" data-cy="branch-promo-excluded">
+            <p class="mb-1 text-sm">{{ t('branches.manage.form.promo.excluded') }}</p>
+            <USelectMenu
+              v-model="draft.excluded_product_ids"
+              :items="catalog"
+              value-key="value"
+              multiple
+              :placeholder="t('branches.manage.form.promo.excludedPlaceholder')"
+              :search-input="{ placeholder: t('branches.manage.form.promo.excludedSearch') }"
+              class="w-full"
+              size="lg"
+              data-cy="branch-promo-excluded-select"
+            >
+              <template #default="{ modelValue }">
+                <span v-if="!modelValue?.length" class="truncate text-(--color-gray)">{{ t('branches.manage.form.promo.excludedPlaceholder') }}</span>
+                <span v-else class="flex flex-wrap gap-1">
+                  <UBadge v-for="id in modelValue" :key="id" color="neutral" variant="subtle" size="sm" class="rounded-lg">{{ itemName(id) }}</UBadge>
+                </span>
+              </template>
+            </USelectMenu>
+            <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.excludedHint') }}</p>
+          </div>
           <p v-if="problem" class="text-sm text-(--ui-error) sm:col-span-2" role="alert" data-cy="branch-promo-problem">{{ problem }}</p>
         </Form>
       </template>
@@ -125,6 +150,7 @@ export interface PromoForm {
   free_km: number | string
   starts_on: string
   ends_on: string
+  excluded_product_ids: number[]
 }
 
 const promos = defineModel<PromoForm[]>({ required: true })
@@ -159,20 +185,41 @@ const menu = (index: number) => [[
   { label: t('global.table.rowActions.delete'), icon: 'material-symbols:delete-outline', color: 'error' as const, onSelect: () => emit('remove', index), 'data-cy': `branch-promo-remove-${index}` },
 ]]
 
+// ── Items a promotion leaves out ──
+// The catalog (Staff API), loaded when the dialog first opens.
+const itemsStore = useItemsStore()
+const catalog = ref<{ value: number, label: string }[]>([])
+let loaded = false
+const loadItems = async () => {
+  if (loaded) return
+  loaded = true
+  try {
+    const { items } = await itemsStore.fetchList({ per_page: 200, sort: 'name' })
+    catalog.value = items.map(i => ({ value: i.id, label: i.name }))
+  }
+  catch {
+    loaded = false
+  }
+}
+const itemName = (id: number) => catalog.value.find(i => i.value === id)?.label ?? `#${id}`
+const excludedText = (p: PromoForm) => p.excluded_product_ids.length ? t('branches.manage.form.promo.excludedCount', { items: p.excluded_product_ids.length }) : ''
+
 // ── Dialog ──
 const open = ref(false)
 const problem = ref('')
-const draft = reactive<PromoForm & { index: number | null }>({ index: null, id: 0, name: '', min_subtotal: '', free_km: '', starts_on: '', ends_on: '' })
+const draft = reactive<PromoForm & { index: number | null }>({ index: null, id: 0, name: '', min_subtotal: '', free_km: '', starts_on: '', ends_on: '', excluded_product_ids: [] })
 
 const openCreate = () => {
-  Object.assign(draft, { index: null, id: Math.max(0, ...promos.value.map(p => p.id)) + 1, name: '', min_subtotal: '', free_km: '', starts_on: '', ends_on: '' })
+  Object.assign(draft, { index: null, id: Math.max(0, ...promos.value.map(p => p.id)) + 1, name: '', min_subtotal: '', free_km: '', starts_on: '', ends_on: '', excluded_product_ids: [] })
   problem.value = ''
   open.value = true
+  void loadItems()
 }
 const openEdit = (index: number) => {
-  Object.assign(draft, { index, ...promos.value[index]! })
+  Object.assign(draft, { index, ...promos.value[index]!, excluded_product_ids: [...promos.value[index]!.excluded_product_ids] })
   problem.value = ''
   open.value = true
+  void loadItems()
 }
 
 const save = () => {

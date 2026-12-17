@@ -15,6 +15,21 @@ describe('useOrderStatus', () => {
     expect(staffNextStatuses({ status: 'pending_review', fulfillment: 'pickup' })).toEqual(['confirmed', 'payment_rejected', 'cancelled'])
   })
 
+  it('lets only an Admin decide a special order waiting for approval', () => {
+    const order = { status: 'pending_approval' as const, fulfillment: 'pickup' as const }
+    expect(staffNextStatuses(order, 'Admin')).toEqual(['awaiting_payment', 'cancelled'])
+    expect(staffNextStatuses(order, 'Staff')).toEqual([])
+    expect(staffNextStatuses(order)).toEqual([])
+    // The customer can still withdraw it, but cannot pay yet.
+    expect(customerCanCancel('pending_approval')).toBe(true)
+    expect(customerCanSendSlip('pending_approval')).toBe(false)
+  })
+
+  it('draws an approval step first for a special order', () => {
+    expect(orderTrackerSteps('pickup', true, true)).toEqual(['pending_approval', 'awaiting_payment', 'pending_review', 'confirmed', 'preparing', 'ready_for_pickup', 'completed'])
+    expect(orderTrackerSteps('pickup')[0]).toBe('pending_review')
+  })
+
   it('routes a prepared order by fulfillment method', () => {
     expect(staffNextStatuses({ status: 'preparing', fulfillment: 'pickup' })).toEqual(['ready_for_pickup'])
     expect(staffNextStatuses({ status: 'preparing', fulfillment: 'delivery' })).toEqual(['out_for_delivery'])

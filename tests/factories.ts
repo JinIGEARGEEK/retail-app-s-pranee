@@ -67,6 +67,7 @@ export const makeOrder = (overrides: Partial<Order> = {}): Order => ({
   slip: null,
   shipment: null,
   status: 'pending_review',
+  approval: null,
   status_history: [{ status: 'pending_review', note: '', created_at: new Date('2026-12-03T03:00:00Z'), created_by_name: 'Test Customer' }],
   created_at: new Date('2026-12-03T03:00:00Z'),
   updated_at: new Date('2026-12-03T03:00:00Z'),

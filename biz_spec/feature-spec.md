@@ -41,6 +41,7 @@ Nuxt 4 SPA. The backend contract is `api-system-spec.md`; until it exists, the a
 ## 4. Order statuses
 | Status | TH | Meaning | Next (staff) |
 |---|---|---|---|
+| `pending_approval` | รอร้านอนุมัติ | A **special order**: a Customer's order over its branch's limits (`approval.min_total` on the order total, `approval.min_quantity` on any single line; either one triggers, empty = no limit). Held, no payment yet (a slip sent with it is ignored); stock is held. Only an **Admin** decides | awaiting_payment (approved; the customer can then pay), cancelled (declined, reason required). Staff see it but have no move. The customer can also cancel |
 | `awaiting_payment` | รอชำระเงิน | Placed without a slip (pay later); stock is held, no auto-cancel | confirmed (paid at the counter), cancelled; customer sends slip → pending_review |
 | `pending_review` | รอตรวจสอบการชำระเงิน | Placed, slip waiting for staff | confirmed, payment_rejected, cancelled |
 | `payment_rejected` | การชำระเงินไม่ผ่าน | Slip not accepted (reason required; optional `amount_due` when the slip was short, so the customer tops up just that) | cancelled; customer re-sends slip → pending_review |

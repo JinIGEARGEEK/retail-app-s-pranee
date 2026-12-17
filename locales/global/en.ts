@@ -197,6 +197,7 @@ const lang = {
   },
   status: {
     order: {
+      pending_approval: 'Waiting for shop approval',
       awaiting_payment: 'Waiting for payment',
       pending_review: 'Checking payment',
       payment_rejected: 'Payment not accepted',

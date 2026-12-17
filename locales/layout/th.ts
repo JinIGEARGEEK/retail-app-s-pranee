@@ -35,6 +35,8 @@ export default {
   badges: {
     pendingReview: 'รอตรวจสลิป {count} รายการ',
     stock: 'หมด {out} รายการ ใกล้หมด {low} รายการ',
+    ordersToDo: '{count} ออเดอร์ที่ต้องดำเนินการ',
+    newApprovals: 'มีออเดอร์พิเศษรออนุมัติ | มีออเดอร์พิเศษรออนุมัติ {count} รายการ',
     newOrders: 'มีคำสั่งซื้อใหม่ | มีคำสั่งซื้อใหม่ {count} รายการ',
   },
   bell: {

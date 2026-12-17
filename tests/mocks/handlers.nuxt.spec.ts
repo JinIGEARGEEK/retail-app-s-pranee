@@ -42,14 +42,16 @@ describe('mock API', () => {
     for (const status of statuses.slice(0, 6)) expect(all.filter(o => o.status === status), status).toHaveLength(4)
     // Three placed without a slip, still waiting for the transfer.
     expect(all.filter(o => o.status === 'awaiting_payment')).toHaveLength(3)
+    // Three special orders over a branch's limits, waiting for the Admin.
+    expect(all.filter(o => o.status === 'pending_approval')).toHaveLength(3)
     // 60 days of history: finished orders only.
     expect(all.filter(o => o.status === 'completed').length).toBeGreaterThan(40)
     expect(all.filter(o => o.status === 'cancelled').length).toBeGreaterThanOrEqual(4)
     const mine = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { per_page: '200' }))
-    expect(new Set(mine.map(o => o.status))).toEqual(new Set([...statuses, 'awaiting_payment']))
+    expect(new Set(mine.map(o => o.status))).toEqual(new Set([...statuses, 'awaiting_payment', 'pending_approval']))
     // Every history starts with the customer placing it, in time order, in the past.
     for (const o of all) {
-      expect(o.status_history[0]!.status).toBe(o.status === 'awaiting_payment' ? 'awaiting_payment' : 'pending_review')
+      expect(o.status_history[0]!.status).toBe(o.status === 'awaiting_payment' || o.status === 'pending_approval' ? o.status : 'pending_review')
       expect(o.status_history.at(-1)!.status).toBe(o.status)
       const times = o.status_history.map(h => String(h.created_at))
       expect([...times].sort()).toEqual(times)
@@ -623,12 +625,13 @@ describe('mock API', () => {
     it('lets staff change the rate and the promotion, and validates them', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: Partial<BranchDelivery>) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, ...delivery } }, STAFF)
-      const promo = { id: 2, name: 'โปรเดือนหน้า', min_subtotal: 5000, free_km: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
+      const promo = { id: 2, name: 'โปรเดือนหน้า', min_subtotal: 5000, free_km: 50, starts_on: '2027-01-01', ends_on: '2027-01-31', excluded_product_ids: [] }
       expect(fields(await save({ rate_per_km: -1 }))['delivery.rate_per_km']).toEqual(['invalid'])
-      const bad = fields(await save({ promotions: [{ ...promo, min_subtotal: Number.NaN, free_km: 0, ends_on: '2026-12-31' }] }))
+      const bad = fields(await save({ promotions: [{ ...promo, min_subtotal: Number.NaN, free_km: 0, ends_on: '2026-12-31', excluded_product_ids: [0] }] }))
       expect(bad['delivery.promotions.0.min_subtotal']).toEqual(['invalid'])
       expect(bad['delivery.promotions.0.free_km']).toEqual(['invalid'])
       expect(bad['delivery.promotions.0.ends_on']).toEqual(['before_start'])
+      expect(bad['delivery.promotions.0.excluded_product_ids']).toEqual(['invalid'])
       const saved = data<Branch>(await save({ rate_per_km: 25, promotions: [promo] }))
       expect(saved.delivery).toMatchObject({ rate_per_km: 25, promotions: [promo] })
       // The promotion is for next month, so today's orders pay the plain rate.

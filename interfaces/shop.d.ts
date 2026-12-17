@@ -58,6 +58,8 @@ interface DeliveryPromotion {
   free_km: number | null
   starts_on: string | null
   ends_on: string | null
+  // Catalog items whose line totals do not count toward `min_subtotal` (empty = all count).
+  excluded_product_ids: number[]
 }
 
 // Delivery: on/off, the areas it reaches (at least one when on), and how
@@ -75,6 +77,15 @@ interface BranchDelivery {
   promotions: DeliveryPromotion[]
 }
 
+// Limits above which a customer's order is held for Staff / Admin approval
+// (useOrderApproval.ts). Null = no limit; either one triggers.
+interface BranchApproval {
+  // The order total (items + delivery), in baht.
+  min_total: number | null
+  // Any single line's quantity.
+  min_quantity: number | null
+}
+
 interface Branch {
   id: number
   code: string
@@ -90,6 +101,7 @@ interface Branch {
   // Every account the branch has, exactly one active (Staff only).
   payment_accounts: BranchPaymentAccountEntry[]
   delivery: BranchDelivery
+  approval: BranchApproval
   // Open for orders. Customers only see open branches; Staff see all, and a
   // closed branch keeps its orders and stock.
   is_active: boolean
@@ -198,11 +210,13 @@ interface CartLine {
 type FulfillmentMethod = 'pickup' | 'delivery'
 
 // Lifecycle (see composables/utils/useOrderStatus.ts for the allowed moves):
+// (over a branch's approval limits) pending_approval → awaiting_payment | cancelled
 // (placed without a slip) awaiting_payment → (slip) → pending_review
 // pending_review → confirmed → preparing → ready_for_pickup | out_for_delivery → completed
 // pending_review → payment_rejected → (new slip) → pending_review
 // awaiting_payment | pending_review | payment_rejected | confirmed → cancelled
 type OrderStatus =
+  | 'pending_approval'
   | 'awaiting_payment'
   | 'pending_review'
   | 'payment_rejected'
@@ -212,6 +226,12 @@ type OrderStatus =
   | 'out_for_delivery'
   | 'completed'
   | 'cancelled'
+
+interface OrderApproval {
+  reasons: ('total' | 'quantity')[]
+  min_total: number | null
+  min_quantity: number | null
+}
 
 interface OrderItem {
   // 0 for a line staff typed in by hand (no catalog item, no stock).
@@ -344,6 +364,10 @@ interface Order {
   amount_due: number | null
   status: OrderStatus
   status_history: OrderStatusEvent[]
+  // A special order: what put it over the branch's limits, and the limits at
+  // the time (so the page can say "total of 20,000 baht or more"). Null for a
+  // normal order. Kept after the decision.
+  approval: OrderApproval | null
   // Delivery orders, once out for delivery: who's bringing it.
   shipment: OrderShipment | null
   // Delivery trips carrying (part of) the order, on the detail response only.

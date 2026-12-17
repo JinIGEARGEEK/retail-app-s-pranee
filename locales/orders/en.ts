@@ -22,6 +22,7 @@ export default {
     // Short names for the status tiles; the full name is in the tooltip.
     tabs: {
       all: 'All',
+      pending_approval: 'Approval',
       awaiting_payment: 'Unpaid',
       pending_review: 'Check slip',
       payment_rejected: 'Rejected',
@@ -57,6 +58,18 @@ export default {
     tracking: 'Order status',
     stepOf: 'Step {current} of {total}',
     autoRefresh: 'Updates automatically',
+    approval: {
+      customerTitle: 'Special order: waiting for the shop to approve',
+      customerDescription: "This order meets the branch's special conditions ({reasons}), so the shop must approve it before you can pay. We will let you know once it is decided.",
+      staffTitle: 'Special order: waiting for an Admin to approve',
+      staffDescription: "It meets the branch's special conditions ({reasons}). Only an Admin can approve it, and the customer cannot pay until then.",
+      adminTitle: 'Special order: waiting for your approval',
+      adminDescription: "It meets the branch's special conditions ({reasons}). The customer cannot pay until you approve it, or decline it with a reason.",
+      reasonTotal: 'Total of {amount} or more',
+      reasonQuantity: 'One item, {quantity} or more',
+      declineReason: 'Reason for declining (the customer will read this)',
+      declinePlaceholder: 'e.g. Not enough stock for this amount, please contact the shop',
+    },
     rejectedTitle: 'Your payment was not accepted',
     rejectedDescription: 'Please transfer again or attach the correct slip below.',
     reason: 'Reason: {reason}',
@@ -270,6 +283,7 @@ export default {
   staff: {
     heading: 'Next step',
     hints: {
+      pending_approval: "A special order over the branch's limits. Approve it so the customer can pay, or decline it with a reason.",
       awaiting_payment: 'The customer has not sent a slip yet. Confirm only once you can see the transfer in the account.',
       pending_review: 'Check the slip against the amount due before confirming.',
       payment_rejected: 'Waiting for a new slip from the customer, or cancel the order.',
@@ -286,6 +300,8 @@ export default {
     confirmAction: 'Confirm: {action}',
     newStatus: 'New status',
     actions: {
+      awaiting_payment: 'Approve order',
+      decline: 'Decline',
       confirmed: 'Confirm payment',
       payment_rejected: 'Reject payment',
       preparing: 'Start preparing',

@@ -7,6 +7,7 @@ import type { MockOrder, MockProduct, MockSlip, MockStock, MockUser } from './db
 import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
+import { MAX_APPROVAL_QUANTITY, MAX_APPROVAL_TOTAL, approvalReasons } from '~/composables/utils/useOrderApproval'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
@@ -57,6 +58,9 @@ const fail = (status: number, code: string, message: string, fields?: Record<str
   status,
   body: { error: { code, message, ...(fields ? { fields } : {}) } },
 })
+
+// What each order line adds to a delivery promotion's spend (see qualifyingSpend).
+const spendOf = (list: OrderItem[]) => list.map(i => ({ product_id: i.product_id, amount: i.line_total }))
 
 const validation = (fields: Record<string, string[]>) => fail(422, 'VALIDATION_ERROR', 'Some fields are not valid', fields)
 
@@ -283,6 +287,7 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   const raw = (body ?? {}) as Record<string, unknown>
   const pay = (raw.payment ?? {}) as Record<string, unknown>
   const delivery = (raw.delivery ?? {}) as Record<string, unknown>
+  const approval = (raw.approval ?? {}) as Record<string, unknown>
   const text = (v: unknown) => (v == null ? '' : String(v).trim())
   const toAccount = (a: Record<string, unknown>, fallbackId: number, active: boolean): BranchPaymentAccountEntry => ({
     id: Number(a?.id) || fallbackId,
@@ -314,6 +319,11 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     // (a lone `payment` in the body is taken as the branch's only account).
     payment: accounts.find(a => a.is_active) ?? accounts[0]!,
     payment_accounts: accounts,
+    // Limits for holding a customer's order for approval; empty = no limit.
+    approval: {
+      min_total: approval.min_total == null || approval.min_total === '' ? null : Number(approval.min_total),
+      min_quantity: approval.min_quantity == null || approval.min_quantity === '' ? null : Number(approval.min_quantity),
+    } as BranchApproval,
     delivery: {
       // Off unless asked for: delivery needs its areas set up first.
       enabled: delivery.enabled === true || delivery.enabled === 'true',
@@ -333,6 +343,7 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
         free_km: p?.free_km == null || p.free_km === '' ? null : Number(p.free_km),
         starts_on: text(p?.starts_on) || null,
         ends_on: text(p?.ends_on) || null,
+        excluded_product_ids: Array.isArray(p?.excluded_product_ids) ? [...new Set((p.excluded_product_ids as unknown[]).map(Number))] : [],
       })) as DeliveryPromotion[],
     },
   }
@@ -371,6 +382,10 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
       if (!values.payment[key]) errors[`payment.${key}`] = ['required']
     }
   }
+  // Approval limits: a positive amount (baht or satang) and a whole quantity, or none.
+  const { min_total: limitTotal, min_quantity: limitQuantity } = values.approval
+  if (limitTotal != null && (!Number.isFinite(limitTotal) || limitTotal <= 0 || limitTotal > MAX_APPROVAL_TOTAL || Math.round(limitTotal * 100) !== limitTotal * 100)) errors['approval.min_total'] = ['invalid']
+  if (limitQuantity != null && (!Number.isInteger(limitQuantity) || limitQuantity < 1 || limitQuantity > MAX_APPROVAL_QUANTITY)) errors['approval.min_quantity'] = ['invalid']
   // Delivery areas: at least one while delivery is on, each named once
   // with a fee of 0 or more (whole baht or satang).
   const zones = values.delivery.zones
@@ -412,6 +427,7 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     if (promo.name.length > 60) errors[key('name')] = ['too_long']
     if (!Number.isFinite(promo.min_subtotal) || promo.min_subtotal < 0) errors[key('min_subtotal')] = ['invalid']
     if (promo.free_km != null && (!Number.isFinite(promo.free_km) || promo.free_km <= 0)) errors[key('free_km')] = ['invalid']
+    if (promo.excluded_product_ids.some(id => !Number.isInteger(id) || id <= 0)) errors[key('excluded_product_ids')] = ['invalid']
     if (promo.starts_on && !day.test(promo.starts_on)) errors[key('starts_on')] = ['invalid']
     if (promo.ends_on && !day.test(promo.ends_on)) errors[key('ends_on')] = ['invalid']
     else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors[key('ends_on')] = ['before_start']
@@ -599,6 +615,8 @@ const PAYMENT_STATE: Partial<Record<OrderStatus, PaymentState>> = {
   cancelled: 'cancelled',
 }
 const paymentRow = (o: MockOrder): PaymentRow | null => {
+  // Not approved yet: nothing to pay, so no payment row.
+  if (o.status === 'pending_approval') return null
   const state = PAYMENT_STATE[o.status] ?? 'paid'
   // A cancelled order nobody paid for has no payment to show.
   if (state === 'cancelled' && !o.slip) return null
@@ -1341,6 +1359,7 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
     amount_due: null,
     shipment: null,
     status: status as OrderStatus,
+    approval: null,
     // Placed, then finished, both at the order's own time; no stock moves
     // and no notification (it happened elsewhere, in the past).
     status_history: [
@@ -1649,7 +1668,12 @@ const routes: [string, RegExp, Handler][] = [
 
     const now = new Date().toISOString()
     const subtotal = Math.round(items.reduce((s, i) => s + i.line_total, 0) * 100) / 100
-    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId)
+    const deliveryFee = deliveryFeeFor(branch.delivery, subtotal, fulfillment, zoneId, undefined, spendOf(items))
+    const orderTotal = Math.round((subtotal + deliveryFee) * 100) / 100
+    // A customer's order over the branch's limits is held for Staff / Admin
+    // to approve: no slip, no payment, until they do. Staff place theirs freely.
+    const reasons = byStaff ? [] : approvalReasons(branch.approval, { total: orderTotal, items })
+    const needsApproval = reasons.length > 0
     const order: MockOrder = {
       id: Math.max(0, ...db().orders.map(o => o.id)) + 1,
       number: nextOrderNumber(),
@@ -1668,13 +1692,14 @@ const routes: [string, RegExp, Handler][] = [
       subtotal,
       distance_km: fulfillment === 'delivery' && branch.delivery?.rate_per_km != null ? zone?.distance_km ?? null : null,
       delivery_fee: deliveryFee,
-      total: Math.round((subtotal + deliveryFee) * 100) / 100,
+      total: orderTotal,
       tax_invoice: taxInvoice.value,
-      slip: hasSlip ? await storeSlip(slip as File) : null,
+      slip: hasSlip && !needsApproval ? await storeSlip(slip as File) : null,
       earlier_slips: [],
       amount_due: null,
       shipment: null,
-      status: paidNow ? 'confirmed' : hasSlip ? 'pending_review' : 'awaiting_payment',
+      status: needsApproval ? 'pending_approval' : paidNow ? 'confirmed' : hasSlip ? 'pending_review' : 'awaiting_payment',
+      approval: needsApproval ? { reasons, min_total: branch.approval?.min_total ?? null, min_quantity: branch.approval?.min_quantity ?? null } : null,
       status_history: [],
       created_at: now,
       updated_at: now,
@@ -1742,7 +1767,7 @@ const routes: [string, RegExp, Handler][] = [
       order.items = newItems
       order.subtotal = Math.round(newItems.reduce((t, i) => t + i.line_total, 0) * 100) / 100
       const zone = branch?.delivery?.zones.find(z => z.name === order.delivery_zone)
-      if (order.fulfillment === 'delivery' && zone) order.delivery_fee = deliveryFeeFor(branch!.delivery, order.subtotal, 'delivery', zone.id)
+      if (order.fulfillment === 'delivery' && zone) order.delivery_fee = deliveryFeeFor(branch!.delivery, order.subtotal, 'delivery', zone.id, undefined, spendOf(newItems))
       order.total = Math.round((order.subtotal + order.delivery_fee) * 100) / 100
     }
     Object.assign(order, {
@@ -1884,7 +1909,9 @@ const routes: [string, RegExp, Handler][] = [
     if (!order) return fail(404, 'NOT_FOUND', 'Order not found')
     const status = field(req.body, 'status') as OrderStatus
     const note = field(req.body, 'note').trim()
-    if (!staffNextStatuses(order).includes(status)) return fail(409, 'INVALID_STATUS', `Cannot move an order from ${order.status} to ${status}`)
+    // Deciding a special order is the Admin's alone.
+    if (order.status === 'pending_approval' && user.role !== 'Admin') return fail(403, 'FORBIDDEN', 'Only an admin can approve or decline a special order')
+    if (!staffNextStatuses(order, user.role).includes(status)) return fail(409, 'INVALID_STATUS', `Cannot move an order from ${order.status} to ${status}`)
     if (statusRequiresNote(status) && !note) return validation({ note: ['required'] })
     // Rejecting a short transfer: the missing amount, which the customer
     // then tops up (blank = send a slip for the whole order again).

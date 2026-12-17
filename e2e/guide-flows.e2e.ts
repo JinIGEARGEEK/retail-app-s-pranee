@@ -176,6 +176,8 @@ test('admin: several delivery promotions can run on the same days', async ({ pag
   await expect(page.getByTestId('branch-promo-0')).toBeVisible()
   await addPromo.click()
   await page.locator('input[data-cy="branch-promo-min"]').fill('5000')
+  // Items can be left out of the spend this promotion counts.
+  await expect(page.getByTestId('branch-promo-excluded-select')).toBeVisible()
   // No dates = open ended, so it shares days with the first, and that is fine.
   await page.getByTestId('branch-promo-save').click()
   await expect(page.getByTestId('branch-promo-1')).toBeVisible()

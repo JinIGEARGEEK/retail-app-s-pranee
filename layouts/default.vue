@@ -280,6 +280,7 @@ const userInitials = computed(() => nameInitials(first_name.value, last_name.val
 
 const homePath = computed(() => (isStaff.value ? '/orders' : '/shop'))
 
+const ordersToApprove = computed(() => (isAdmin.value ? alertsStore.pendingApproval : 0))
 const ordersItem = computed<NavItem>(() => ({
   key: 'orders',
   icon: 'material-symbols:receipt-long-outline',
@@ -288,8 +289,9 @@ const ordersItem = computed<NavItem>(() => ({
   // The phone tab has room for one short word, not "คำสั่งซื้อของฉัน".
   shortLabel: isStaff.value ? undefined : t('layout.navShort.myOrders'),
   path: '/orders',
-  badge: isStaff.value ? alertsStore.pendingReview : 0,
-  badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),
+  // Slips to check, plus (Admin only) special orders waiting for a decision.
+  badge: isStaff.value ? alertsStore.pendingReview + ordersToApprove.value : 0,
+  badgeLabel: t('layout.badges.ordersToDo', { count: alertsStore.pendingReview + ordersToApprove.value }),
 }))
 const profileItem = computed<NavItem>(() => ({
   key: 'profile',
@@ -428,7 +430,9 @@ const refreshAlerts = async () => {
   try {
     if (isStaff.value) {
       const arrived = await alertsStore.refreshStaff()
-      if (arrived > 0) info(t('layout.badges.newOrders', { count: arrived }))
+      if (arrived.orders > 0) info(t('layout.badges.newOrders', { count: arrived.orders }))
+      // Only an Admin can decide a special order, so only they are told.
+      if (isAdmin.value && arrived.approvals > 0) info(t('layout.badges.newApprovals', { count: arrived.approvals }))
     } else {
       await alertsStore.fetchNotifications()
     }

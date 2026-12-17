@@ -7,6 +7,7 @@ export default {
   title: 'Order status update',
   altText: 'S-Pranee: order {number}: {status}',
   messages: {
+    pending_approval: 'This order meets special conditions and the shop is reviewing it. We will ask you to pay once it is approved.',
     awaiting_payment: 'We\'ve got your order. Transfer the amount and attach the slip so we can start preparing it.',
     pending_review: 'We\'ve got your order and slip and are checking the payment.',
     payment_rejected: 'We couldn\'t accept the payment. Please attach a new slip.',

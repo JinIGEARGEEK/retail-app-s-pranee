@@ -5,13 +5,13 @@
         <!-- Placed without a slip: a blue "pay next" mark instead of the green tick. -->
         <div
           class="flex size-24 items-center justify-center rounded-full bg-linear-to-br shadow-lg ring-4 ring-white"
-          :class="unpaid ? 'from-(--color-chart-1) to-(--color-brand-blue) shadow-(--color-brand-blue)/25' : 'from-(--color-success-toast) to-(--color-success-text) shadow-(--color-success-toast)/30'"
+          :class="unpaid || awaitingApproval ? 'from-(--color-chart-1) to-(--color-brand-blue) shadow-(--color-brand-blue)/25' : 'from-(--color-success-toast) to-(--color-success-text) shadow-(--color-success-toast)/30'"
         >
-          <UIcon :name="unpaid ? 'material-symbols:qr-code-2' : 'material-symbols:check-rounded'" class="size-14 text-white" />
+          <UIcon :name="awaitingApproval ? 'material-symbols:approval-outline' : unpaid ? 'material-symbols:qr-code-2' : 'material-symbols:check-rounded'" class="size-14 text-white" />
         </div>
       </div>
-      <h2 class="mt-6 text-xl font-medium text-(--color-brand-ink)">{{ unpaid ? t('checkout.success.unpaidTitle') : t('checkout.success.title') }}</h2>
-      <p class="mt-2 max-w-sm text-(--color-gray)">{{ unpaid ? t('checkout.success.unpaidDescription') : t('checkout.success.description') }}</p>
+      <h2 class="mt-6 text-xl font-medium text-(--color-brand-ink)">{{ awaitingApproval ? t('checkout.success.approvalTitle') : unpaid ? t('checkout.success.unpaidTitle') : t('checkout.success.title') }}</h2>
+      <p class="mt-2 max-w-sm text-(--color-gray)" data-cy="order-placed-message">{{ awaitingApproval ? t('checkout.success.approvalDescription') : unpaid ? t('checkout.success.unpaidDescription') : t('checkout.success.description') }}</p>
 
       <dl v-if="order" class="mt-6 grid w-full max-w-sm grid-cols-2 gap-3">
         <div class="rounded-3xl bg-white/90 px-4 py-3.5 shadow-soft ring-1 ring-white backdrop-blur">
@@ -62,6 +62,8 @@ const orderId = computed(() => {
 const order = ref<Order | null>(null)
 // Placed without a slip: the next step is paying, on the order page.
 const unpaid = computed(() => order.value?.status === 'awaiting_payment')
+// Over the branch's limits: the shop approves it before any payment.
+const awaitingApproval = computed(() => order.value?.status === 'pending_approval')
 
 onMounted(async () => {
   if (!orderId.value) return

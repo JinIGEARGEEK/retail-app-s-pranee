@@ -372,6 +372,40 @@
           </div>
         </UCard>
       </div>
+      <div v-show="tab === 'approval'" class="flex max-w-3xl flex-col gap-4" data-cy="branch-tab-approval">
+        <!-- Special orders: over either limit, a customer's order waits for Staff / Admin. -->
+        <UCard data-cy="branch-approval-card">
+          <template #header>
+            <p class="font-medium">{{ t('branches.manage.form.approval.heading') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('branches.manage.form.approval.hint') }}</p>
+          </template>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <InputText
+              v-model="form.approval.min_total"
+              :label="t('branches.manage.form.approval.total')"
+              :placeholder="t('branches.manage.form.approval.totalPlaceholder')"
+              name="approval.min_total"
+              :rules="String(form.approval.min_total).trim() ? 'positive_amount' : ''"
+              inputmode="decimal"
+              thousands
+              :decimals="2"
+              size="lg"
+              data-cy="branch-approval-total"
+            />
+            <InputText
+              v-model="form.approval.min_quantity"
+              :label="t('branches.manage.form.approval.quantity')"
+              :placeholder="t('branches.manage.form.approval.quantityPlaceholder')"
+              name="approval.min_quantity"
+              :rules="String(form.approval.min_quantity).trim() ? 'stock_quantity|min_value:1' : ''"
+              inputmode="numeric"
+              size="lg"
+              data-cy="branch-approval-quantity"
+            />
+          </div>
+          <p class="mt-3 text-xs text-(--color-gray)">{{ t('branches.manage.form.approval.quantityHint') }}</p>
+        </UCard>
+      </div>
       <div v-show="tab === 'promos'" class="flex flex-col gap-4" data-cy="branch-tab-promos">
         <BranchPromotions v-model="form.delivery.promos" :pricing="form.delivery.pricing" @remove="(index) => askRemove({ kind: 'promo', index })" />
       </div>
@@ -405,6 +439,11 @@ const form = reactive({
   address: props.branch?.address ?? '',
   map_url: props.branch?.map_url ?? '',
   is_active: props.branch?.is_active ?? true,
+  // Limits that hold a customer's order for approval; empty = no limit.
+  approval: {
+    min_total: (props.branch?.approval?.min_total ?? '') as number | string,
+    min_quantity: (props.branch?.approval?.min_quantity ?? '') as number | string,
+  },
   delivery: {
     enabled: (props.branch?.delivery ?? defaultDelivery()).enabled,
     zones: (props.branch?.delivery.zones ?? []).map(z => ({ id: z.id, name: z.name, fee: z.fee as number | string, distance_km: (z.distance_km || '') as number | string })),
@@ -421,6 +460,7 @@ const form = reactive({
       free_km: (p.free_km ?? '') as number | string,
       starts_on: p.starts_on ?? '',
       ends_on: p.ends_on ?? '',
+      excluded_product_ids: [...(p.excluded_product_ids ?? [])],
     })),
   },
   // Exactly one is active: the one customers transfer to.
@@ -481,12 +521,12 @@ const { open: removeOpen, targetName: removeName, request: askRemove, confirm: c
 })
 
 // ── Tabs ──
-type BranchTab = 'details' | 'hours' | 'payment' | 'delivery' | 'promos'
+type BranchTab = 'details' | 'hours' | 'payment' | 'delivery' | 'promos' | 'approval'
 const tab = ref<BranchTab>('details')
 // The promotions tab only exists while the branch delivers.
-const tabItems = computed(() => (['details', 'hours', 'payment', 'delivery', ...(form.delivery.enabled ? ['promos' as const] : [])] as const).map(value => ({ value, label: t(`branches.manage.form.tabs.${value}`) })))
+const tabItems = computed(() => (['details', 'hours', 'payment', 'delivery', ...(form.delivery.enabled ? ['promos' as const] : []), 'approval'] as const).map(value => ({ value, label: t(`branches.manage.form.tabs.${value}`) })))
 const tabOf = (field: string): BranchTab =>
-  field.startsWith('opening_hours') ? 'hours' : field.startsWith('payment') ? 'payment' : field.startsWith('delivery.promotions') ? 'promos' : field.startsWith('delivery') ? 'delivery' : 'details'
+  field.startsWith('opening_hours') ? 'hours' : field.startsWith('payment') ? 'payment' : field.startsWith('delivery.promotions') ? 'promos' : field.startsWith('approval') ? 'approval' : field.startsWith('delivery') ? 'delivery' : 'details'
 const tabHasError = (errors: Record<string, string | undefined>, value: string) =>
   Object.keys(errors).some(k => errors[k] && tabOf(k) === value) || (value === 'hours' && hoursInvalid.value) || (value === 'details' && !!activeError.value)
 // A failed save opens the first tab that has something to fix.
@@ -526,6 +566,10 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     address: form.address.trim(),
     map_url: form.map_url.trim() || null,
     is_active: form.is_active,
+    approval: {
+      min_total: String(form.approval.min_total).trim() ? toNumber(form.approval.min_total) : null,
+      min_quantity: String(form.approval.min_quantity).trim() ? toNumber(form.approval.min_quantity) : null,
+    },
     delivery: {
       enabled: form.delivery.enabled,
       zones: form.delivery.enabled
@@ -542,6 +586,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
             free_km: form.delivery.pricing === 'km' && String(p.free_km).trim() ? toNumber(p.free_km) : null,
             starts_on: p.starts_on || null,
             ends_on: p.ends_on || null,
+            excluded_product_ids: p.excluded_product_ids,
           }))
         : props.branch?.delivery.promotions ?? [],
     },

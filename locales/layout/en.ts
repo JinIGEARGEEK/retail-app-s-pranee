@@ -35,6 +35,8 @@ export default {
   badges: {
     pendingReview: '{count} orders waiting for payment check',
     stock: '{out} out of stock, {low} running low',
+    ordersToDo: '{count} orders need action',
+    newApprovals: 'New special order waiting for your approval | {count} special orders waiting for your approval',
     newOrders: 'New order received | {count} new orders received',
   },
   bell: {

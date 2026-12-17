@@ -194,7 +194,8 @@ const statusChips = computed<FilterTile[]>(() => {
       label: t(`orders.index.tabs.${s}`),
       title: orderStatusLabel(s),
       count: counts.value[s] ?? 0,
-      urgent: s === 'pending_review' && (counts.value[s] ?? 0) > 0,
+      // A slip waiting for a check; for the Admin also a special order waiting for a decision.
+      urgent: (s === 'pending_review' || (s === 'pending_approval' && userStore.isAdmin)) && (counts.value[s] ?? 0) > 0,
       tone: orderStatusColor(s),
     })),
   ]

@@ -9,9 +9,13 @@ export const useAlertsStore = defineStore('alerts', {
     unread: 0,
     // Highest pending_review count seen, so a rise can say "new order".
     lastPending: null as number | null,
+    // Same for special orders waiting for an Admin.
+    lastApprovals: null as number | null,
   }),
   getters: {
     pendingReview: state => state.orderCounts.pending_review ?? 0,
+    // Special orders waiting for an Admin to decide.
+    pendingApproval: state => state.orderCounts.pending_approval ?? 0,
     stockAttention: state => state.stock.out + state.stock.low,
   },
   actions: {
@@ -49,13 +53,17 @@ export const useAlertsStore = defineStore('alerts', {
       this.unread = 0
       await $api.post('/notifications/read-all')
     },
-    // Staff: returns how many orders arrived since the last refresh.
-    async refreshStaff (): Promise<number> {
+    // Staff: how many orders (slips to check) and special orders (to approve)
+    // arrived since the last refresh.
+    async refreshStaff (): Promise<{ orders: number, approvals: number }> {
       const [counts] = await Promise.all([this.fetchOrderCounts(), this.fetchStockAlerts()])
       const pending = counts.pending_review ?? 0
-      const arrived = this.lastPending === null ? 0 : Math.max(0, pending - this.lastPending)
+      const approvals = counts.pending_approval ?? 0
+      const orders = this.lastPending === null ? 0 : Math.max(0, pending - this.lastPending)
+      const newApprovals = this.lastApprovals === null ? 0 : Math.max(0, approvals - this.lastApprovals)
       this.lastPending = pending
-      return arrived
+      this.lastApprovals = approvals
+      return { orders, approvals: newApprovals }
     },
     reset () {
       this.$reset()

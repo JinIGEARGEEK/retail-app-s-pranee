@@ -193,6 +193,7 @@ export default {
   },
   status: {
     order: {
+      pending_approval: 'รอร้านอนุมัติ',
       awaiting_payment: 'รอชำระเงิน',
       pending_review: 'ร้านกำลังตรวจสลิป',
       payment_rejected: 'สลิปไม่ผ่าน',

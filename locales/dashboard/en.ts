@@ -18,6 +18,8 @@ export default {
   loading: 'Loading the dashboard',
   todo: {
     title: 'Needs doing now',
+    approval: 'To approve',
+    approvalHint: 'Special orders over a branch limit',
     unpaid: 'Not paid yet',
     unpaidHint: 'The customer has not sent a slip',
     prepare: 'To prepare',

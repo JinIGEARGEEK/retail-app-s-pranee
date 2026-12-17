@@ -262,7 +262,7 @@ const paymentOptions = computed(() => [
 
 // ── Totals ──
 const subtotal = computed(() => roundSatang(lines.value.reduce((t, l) => t + l.unit_price * l.quantity, 0)))
-const deliveryFee = computed(() => deliveryFeeFor(delivery.value, subtotal.value, form.fulfillment, form.delivery_zone_id))
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, subtotal.value, form.fulfillment, form.delivery_zone_id, undefined, lines.value.map(l => ({ product_id: l.product_id, amount: l.unit_price * l.quantity }))))
 const total = computed(() => roundSatang(subtotal.value + deliveryFee.value))
 
 // ── Submit ──

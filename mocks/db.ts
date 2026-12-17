@@ -1,5 +1,6 @@
 import { WEEK_DAYS, defaultOpeningHours, isoWeekday, openingDay } from '~/composables/utils/useOpeningHours'
 import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
+import { approvalReasons } from '~/composables/utils/useOrderApproval'
 // In-browser demo database for the mock API (mocks/adapter.ts). Persisted to
 // localStorage so orders survive a reload; resetDemoData() restores the seed.
 // ALL DATA HERE IS FICTIONAL DEMO DATA — bank details, people and prices are
@@ -94,7 +95,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 20
+const VERSION = 21
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -154,6 +155,7 @@ const BPL_DELIVERY: BranchDelivery = {
       const last = new Date(y!, m! - 1, 0)
       return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
     })(),
+    excluded_product_ids: [],
   }],
 }
 const NNK_DELIVERY: BranchDelivery = {
@@ -171,13 +173,16 @@ const NNK_DELIVERY: BranchDelivery = {
 const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
 // The demo orders below (open ones and 120 days of history) were priced
 // before per-km pricing: flat fee by area, free from ฿3,000 at สาขาบ้านพลับ.
+// Both demo branches hold big orders for approval (the limits are fictional).
+const DEMO_APPROVAL: BranchApproval = { min_total: 20000, min_quantity: 100 }
+
 const legacyDeliveryOf = (branchId: number): BranchDelivery => ({
   enabled: true,
   zones: deliveryOf(branchId).zones,
   rate_per_km: null,
   min_days: null,
   max_days: null,
-  promotions: branchId === 1 ? [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null }] : [],
+  promotions: branchId === 1 ? [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null, excluded_product_ids: [] }] : [],
 })
 // The area an address falls in (by its ตำบล), else the branch's first one.
 const zoneFor = (branchId: number, address: string) => {
@@ -314,10 +319,20 @@ const seed = (): MockDb => {
     { status: 'cancelled', count: 4, ageHours: [48, 96, 168, 240], demoCustomer: true },
     // Last, so the orders above keep their numbers: placed without a slip.
     { status: 'awaiting_payment', count: 3, ageHours: [2, 9, 30], demoCustomer: true },
+    // Special orders over a branch's limits, waiting for the shop to approve.
+    { status: 'pending_approval', count: 3, ageHours: [1, 5, 14], demoCustomer: true },
+  ]
+  // Their baskets are big on purpose: the first two trip both limits, the
+  // third only the quantity one.
+  const APPROVAL_BASKETS: OrderItem[][] = [
+    [item(1, 150)],
+    [item(1, 140), item(2, 40)],
+    [item(1, 120), item(2, 10)],
   ]
   const pathTo = (status: OrderStatus, fulfillment: FulfillmentMethod, k: number): OrderStatus[] => {
     const handOver: OrderStatus = fulfillment === 'delivery' ? 'out_for_delivery' : 'ready_for_pickup'
     switch (status) {
+      case 'pending_approval': return ['pending_approval']
       case 'awaiting_payment': return ['awaiting_payment']
       case 'pending_review': return ['pending_review']
       case 'payment_rejected': return ['pending_review', 'payment_rejected']
@@ -340,7 +355,7 @@ const seed = (): MockDb => {
         ? 'pickup'
         : plan.status === 'out_for_delivery' ? 'delivery' : (k % 2 === 0 ? 'delivery' : 'pickup')
       const branchId = (n % 2) + 1
-      const items = baskets[n % baskets.length]!
+      const items = plan.status === 'pending_approval' ? APPROVAL_BASKETS[k]! : baskets[n % baskets.length]!
       const subtotal = sum(items)
       const zone = zoneFor(branchId, person.address)
       const deliveryFee = deliveryFeeFor(legacyDeliveryOf(branchId), subtotal, fulfillment, zone.id)
@@ -385,12 +400,13 @@ const seed = (): MockDb => {
         total,
         tax_invoice: wantsTaxInvoice ? { ...SAMPLE_TAX_INVOICE } : null,
         // A rejected payment's slip is short by ฿100, matching the reason.
-        slip: plan.status === 'awaiting_payment' ? null : { url: placeholderSlip(plan.status === 'payment_rejected' ? total - 100 : total), file_name: 'slip.png', uploaded_at: at(0) },
+        slip: plan.status === 'awaiting_payment' || plan.status === 'pending_approval' ? null : { url: placeholderSlip(plan.status === 'payment_rejected' ? total - 100 : total), file_name: 'slip.png', uploaded_at: at(0) },
         earlier_slips: [],
         // The rejection says the slip was ฿100 short: that is what is left to pay.
         amount_due: plan.status === 'payment_rejected' ? 100 : null,
         shipment: shipped && shippedAt ? { ...shipments[n % shipments.length]!, shipped_at: shippedAt } : null,
         status: plan.status,
+        approval: plan.status === 'pending_approval' ? { reasons: approvalReasons(DEMO_APPROVAL, { total, items }), ...DEMO_APPROVAL } : null,
         status_history: history,
         created_at: at(0),
         updated_at: history.at(-1)!.created_at,
@@ -491,6 +507,7 @@ const seed = (): MockDb => {
         amount_due: null,
         shipment: shippedAt ? { ...pick(shipments), shipped_at: shippedAt } : null,
         status: path.at(-1)!,
+        approval: null,
         status_history: history,
         created_at: at(0),
         updated_at: history.at(-1)!.created_at,
@@ -524,6 +541,7 @@ const seed = (): MockDb => {
       {
         id: 1, code: 'BPL', name: 'สาขาบ้านพลับ', address: 'ที่อยู่ตัวอย่าง (สาขาบ้านพลับ)', tel: '042-000-000', opening_hours: bplHours(), map_url: null, is_active: true,
         delivery: BPL_DELIVERY,
+        approval: { ...DEMO_APPROVAL },
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาบ้านพลับ (ตัวอย่าง)', account_number: '000-0-00000-1', promptpay_id: '0-0000-00000-00-1' },
         payment_accounts: [
           { id: 1, bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาบ้านพลับ (ตัวอย่าง)', account_number: '000-0-00000-1', promptpay_id: '0-0000-00000-00-1', is_active: true },
@@ -533,6 +551,7 @@ const seed = (): MockDb => {
       {
         id: 2, code: 'NNK', name: 'สาขาหนองนกเขียน', address: 'ที่อยู่ตัวอย่าง (สาขาหนองนกเขียน)', tel: '042-000-001', opening_hours: defaultOpeningHours(), map_url: null, is_active: true,
         delivery: NNK_DELIVERY,
+        approval: { ...DEMO_APPROVAL },
         payment: { bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาหนองนกเขียน (ตัวอย่าง)', account_number: '000-0-00000-2', promptpay_id: null },
         payment_accounts: [
           { id: 1, bank_name: 'ธนาคารตัวอย่าง (Demo Bank)', account_name: 'หจก. ส.ปราณี สาขาหนองนกเขียน (ตัวอย่าง)', account_number: '000-0-00000-2', promptpay_id: null, is_active: true },
@@ -559,6 +578,7 @@ const seed = (): MockDb => {
         amount_due: null,
         shipment: null,
         status: 'completed',
+        approval: null,
         status_history: [
           { status: 'pending_review', note: '', created_at: daysAgo(6, 9), created_by_name: 'สมชาย ใจดี' },
           { status: 'confirmed', note: '', created_at: daysAgo(6, 10), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
@@ -577,6 +597,7 @@ const seed = (): MockDb => {
         amount_due: null,
         shipment: null,
         status: 'preparing',
+        approval: null,
         status_history: [
           { status: 'pending_review', note: '', created_at: daysAgo(1, 9), created_by_name: 'สมชาย ใจดี' },
           { status: 'confirmed', note: '', created_at: daysAgo(1, 10), created_by_name: 'ผู้ดูแลระบบ ส.ปราณี' },
@@ -703,6 +724,7 @@ export const db = (): MockDb => {
         legacyDelivery.promotions = legacyDelivery.promotion ? [{ id: 1, ...legacyDelivery.promotion }] : []
         delete legacyDelivery.promotion
       }
+      for (const p of b.delivery?.promotions ?? []) p.excluded_product_ids ??= []
       // Data saved before per-day hours: start from the seed's week.
       // …and before multiple breaks: one break_start/break_end pair per day.
       for (const d of b.opening_hours ?? []) {

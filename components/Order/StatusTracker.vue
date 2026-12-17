@@ -67,6 +67,7 @@ const { t } = useI18n()
 const { dateTimeFormat } = useFormatter()
 
 const STEP_ICONS: Partial<Record<OrderStatus, string>> = {
+  pending_approval: 'material-symbols:approval-outline',
   awaiting_payment: 'material-symbols:qr-code-2',
   pending_review: 'material-symbols:receipt-long-outline',
   confirmed: 'material-symbols:verified-outline',
@@ -80,7 +81,7 @@ type StepState = 'done' | 'current' | 'todo' | 'error'
 
 const steps = computed(() => {
   // Placed without a slip: a "pay" step comes first.
-  const flow = orderTrackerSteps(props.order.fulfillment, props.order.status_history.some(e => e.status === 'awaiting_payment'))
+  const flow = orderTrackerSteps(props.order.fulfillment, props.order.status_history.some(e => e.status === 'awaiting_payment'), !!props.order.approval)
   // The furthest happy-path step reached; a rejected payment sits on the
   // "checking payment" step.
   const checkIndex = flow.indexOf('pending_review')

@@ -147,8 +147,23 @@
             </div>
           </UCard>
 
+          <!-- 4a. A special order (over the branch's limits): no payment yet,
+          the shop approves it first. -->
+          <UCard v-if="needsApproval" :ui="CUSTOMER_CARD_UI" class="ring-2 ring-(--color-primary)/30" data-cy="checkout-approval-notice">
+            <template #header>
+              <p class="text-lg">{{ t('checkout.approval.title') }}</p>
+              <p class="text-xs text-(--color-gray)">{{ t('checkout.approval.reasons', { reasons: approvalText }) }}</p>
+            </template>
+            <ol class="flex flex-col gap-2 text-sm">
+              <li v-for="step in 3" :key="step" class="flex gap-3">
+                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--color-primary-bg) text-xs font-medium text-(--color-primary)">{{ step }}</span>
+                <span>{{ t(`checkout.approval.steps.${step}`) }}</span>
+              </li>
+            </ol>
+          </UCard>
+
           <!-- 4. Payment -->
-          <UCard :ui="CUSTOMER_CARD_UI">
+          <UCard v-else :ui="CUSTOMER_CARD_UI">
             <template #header>
               <p class="text-lg">{{ t('checkout.sections.payment') }}</p>
               <p class="text-xs text-(--color-gray)">{{ t('checkout.payment.instructions') }}</p>
@@ -231,7 +246,7 @@
                 pill
                 class="flex-1 lg:order-first"
                 :outline="!!cartProblem"
-                :label="t('checkout.placeOrder')"
+                :label="needsApproval ? t('checkout.approval.submit') : t('checkout.placeOrder')"
                 :loading="submitting"
                 :loading-auto="false"
                 data-cy="checkout-submit"
@@ -254,6 +269,7 @@ import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
 import { nextPromotion, deliveryDateWindow, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
+import { approvalReasons } from '~/composables/utils/useOrderApproval'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
 // account and attach the slip, then place the order (POST /orders).
@@ -262,7 +278,7 @@ const { t } = useI18n()
 definePageMeta({ hideTabBar: true })
 useHead({ title: t('checkout.pageTitle') })
 
-const { currency, dateFormat, toDateInputValue } = useFormatter()
+const { currency, dateFormat, numberFormat, toDateInputValue } = useFormatter()
 const tripsStore = useTripsStore()
 const dateLabel = (day: string) => dateFormat(day)
 const { error } = useNotify()
@@ -304,9 +320,11 @@ const zoneOptions = computed(() => (delivery.value?.zones ?? []).map(z => ({
 watch(() => delivery.value?.zones, (zones) => {
   if (zones?.length === 1 && !form.delivery_zone_id) form.delivery_zone_id = zones[0]!.id
 }, { immediate: true })
-const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
-const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value) : null))
-const promoFreeKm = computed(() => nextPromotion(delivery.value, cartStore.total)?.free_km ?? null)
+// What each cart line adds to a promotion's spend (a promotion can leave items out).
+const spendLines = computed(() => cartStore.lines.map(l => ({ product_id: l.product.id, amount: l.product.price * l.quantity })))
+const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id, undefined, spendLines.value))
+const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value, undefined, spendLines.value) : null))
+const promoFreeKm = computed(() => nextPromotion(delivery.value, cartStore.total, undefined, spendLines.value)?.free_km ?? null)
 // How long delivery takes, as the branch states it (min to max days after the order).
 const deliveryPeriod = computed(() => {
   const min = delivery.value?.min_days
@@ -317,6 +335,14 @@ const deliveryPeriod = computed(() => {
   return t('checkout.fields.deliveryPeriod', { from: min, to: max })
 })
 const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
+
+// Over the branch's limits: a special order, held for the shop to approve.
+// Same rule the server applies (useOrderApproval.ts), so this is only a preview.
+const approvalWhy = computed(() => approvalReasons(branch.value?.approval, { total: grandTotal.value, items: cartStore.lines }))
+const needsApproval = computed(() => approvalWhy.value.length > 0)
+const approvalText = computed(() => approvalWhy.value.map(r => r === 'total'
+  ? t('orders.detail.approval.reasonTotal', { amount: currency(branch.value?.approval.min_total ?? 0) })
+  : t('orders.detail.approval.reasonQuantity', { quantity: numberFormat(branch.value?.approval.min_quantity ?? 0) })).join(', '))
 
 const deliveryHint = computed(() => {
   const d = delivery.value
@@ -405,7 +431,8 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       tax_invoice: form.wantTaxInvoice
         ? { name: form.tax.name.trim(), tax_id: form.tax.tax_id.replace(/\D/g, ''), branch_label: form.tax.branch_label.trim(), address: form.tax.address.trim() }
         : null,
-    }, slip.value)
+    // A special order has no payment yet, so no slip goes with it.
+    }, needsApproval.value ? null : slip.value)
     markClean()
     cartStore.clear()
     await navigateTo({ path: '/checkout/success', query: { order: order.id } }, { replace: true })

@@ -49,7 +49,17 @@
       <!-- What needs a person right now (not tied to the period below). -->
       <section :aria-label="t('dashboard.todo.title')" data-cy="dashboard-todo">
         <h3 class="mb-2 text-lg font-medium">{{ t('dashboard.todo.title') }}</h3>
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3" :class="userStore.isAdmin ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
+          <!-- Admin only: special orders held until they approve or decline. -->
+          <DashboardStatTile
+            v-if="userStore.isAdmin && todoReady"
+            :label="t('dashboard.todo.approval')"
+            :value="numberFormat(alertsStore.pendingApproval)"
+            :hint="t('dashboard.todo.approvalHint')"
+            to="/orders?status=pending_approval"
+            :tone="alertsStore.pendingApproval ? 'warning' : 'default'"
+            data-cy="tile-approval"
+          />
           <DashboardStatTile
             :label="t('dashboard.tiles.awaiting')"
             :value="numberFormat(report.awaiting.orders)"
