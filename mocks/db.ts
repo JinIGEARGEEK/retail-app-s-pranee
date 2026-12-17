@@ -5,13 +5,15 @@ import { deliveryFeeFor } from '~/composables/utils/useDeliveryFee'
 // ALL DATA HERE IS FICTIONAL DEMO DATA — bank details, people and prices are
 // placeholders, not S-Pranee's real ones.
 
-export interface MockUser extends Omit<User, 'latest_login' | 'created_at' | 'updated_at' | 'line' | 'has_password'> {
+export interface MockUser extends Omit<User, 'latest_login' | 'created_at' | 'updated_at' | 'line' | 'has_password' | 'preferred_branch_id'> {
   // Empty for an account made with LINE only (`has_password: false`).
   password: string
   created_at: string
   // Server-side only: never sent to the client.
   line_user_id?: string | null
   line?: LineAccount | null
+  // Optional in the seed: a customer who never chose one has none.
+  preferred_branch_id?: number | null
 }
 
 // Units available to sell per product per branch. Placing an order takes

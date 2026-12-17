@@ -389,8 +389,8 @@ const sortedBranches = computed(() => {
     ? branchStore.items.filter(b => b.name.toLowerCase().includes(q) || b.address?.toLowerCase().includes(q))
     : branchStore.items
   return [
-    ...list.filter(b => b.id === branchStore.selectedId),
-    ...list.filter(b => b.id !== branchStore.selectedId),
+    ...list.filter(b => b.id === branchStore.homeId),
+    ...list.filter(b => b.id !== branchStore.homeId),
   ]
 })
 

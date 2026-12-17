@@ -20,6 +20,9 @@ interface User {
   is_active: boolean
   must_change_password: boolean
   price_tier: PriceTier
+  // Customer: their regular branch (สาขาประจำ), saved on the account so it
+  // follows them to any phone. Null = not chosen.
+  preferred_branch_id: number | null
   // The LINE account linked for LINE Login and LINE OA messages (null = none).
   line: LineAccount | null
   // False for an account made with LINE only: it signs in with LINE until it

@@ -71,6 +71,17 @@ describe('mock API', () => {
     expect(fields(dup).email).toEqual(['duplicate'])
   })
 
+  it('saves a customer\'s regular branch on the account, only an open one', async () => {
+    expect(data<User>(await call('GET', '/auth/me')).preferred_branch_id).toBeNull()
+    expect(data<User>(await call('PUT', '/auth/preferred-branch', { branch_id: 2 })).preferred_branch_id).toBe(2)
+    // It is on the account: a fresh read (like another phone) sees it.
+    expect(data<User>(await call('GET', '/auth/me')).preferred_branch_id).toBe(2)
+    expect(fields(await call('PUT', '/auth/preferred-branch', { branch_id: 999 })).branch_id).toEqual(['not_found'])
+    expect(data<User>(await call('PUT', '/auth/preferred-branch', { branch_id: null })).preferred_branch_id).toBeNull()
+    // Staff have no regular branch.
+    expect((await call('PUT', '/auth/preferred-branch', { branch_id: 1 }, STAFF)).status).toBe(403)
+  })
+
   describe('LINE Login', () => {
     const lineAuth = (code: string) => call('POST', '/auth/line', { code, redirect_uri: 'http://localhost/auth/line/callback' }, null)
     const details = { first_name: 'Manee', last_name: 'Meena', tel: '0891112222', email: 'manee@example.com' }

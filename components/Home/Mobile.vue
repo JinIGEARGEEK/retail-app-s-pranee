@@ -7,8 +7,6 @@
       <p class="mt-1 text-sm text-(--color-gray)">{{ t('branches.description') }}</p>
     </div>
 
-    <HomeLineBanner />
-
     <!-- Returning customer: pick up where they left off -->
     <div v-if="!loading && !loadFailed && (resumeBranch || activeOrder)" class="grid gap-3" :class="resumeBranch && activeOrder ? 'md:grid-cols-2' : ''">
       <button
@@ -48,6 +46,11 @@
             <OrderStatusBadge class="text-sm" :status="activeOrder.status" size="md" />
             <span v-if="activeCount > 1" class="text-sm text-(--color-gray)">{{ t('branches.home.moreActive', { count: activeCount - 1 }) }}</span>
           </div>
+          <span
+            v-if="customerCanSendSlip(activeOrder.status)"
+            class="mt-3 flex w-full items-center justify-center rounded-full bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) px-4 py-2.5 text-base font-medium text-white"
+            data-cy="home-active-order-next"
+          >{{ t(`orders.index.nextAction.${activeOrder.status}`) }}</span>
         </div>
         <UIcon name="material-symbols:chevron-right" class="size-5 shrink-0 text-(--color-primary)" aria-hidden="true" />
       </NuxtLink>
@@ -106,18 +109,18 @@
                 :data-cy="`branch-select-${branch.id}`"
                 @click="choose(branch)"
               >
-                <span class="max-w-full truncate font-medium">{{ branch.name }}</span>
-                <span class="flex items-center gap-1.5 text-xs text-(--color-dark-gray)" :data-cy="`branch-open-${branch.id}`">
-                  <span class="size-2 shrink-0 rounded-full" :class="OPEN_DOT[openStateAt(branch.opening_hours).state]" aria-hidden="true" />
+                <span class="max-w-full truncate text-base font-medium text-(--color-brand-ink)">{{ branch.name }}</span>
+                <span class="flex items-center gap-1.5 text-sm text-(--color-dark-gray)" :data-cy="`branch-open-${branch.id}`">
+                  <span class="size-2.5 shrink-0 rounded-full" :class="OPEN_DOT[openStateAt(branch.opening_hours).state]" aria-hidden="true" />
                   {{ openStateText(branch.opening_hours) }}
                 </span>
               </button>
               <UButton
-                color="neutral"
-                variant="ghost"
-                size="lg"
-                class="min-h-11 min-w-11 shrink-0 rounded-lg"
-                icon="material-symbols:info-outline"
+                color="primary"
+                variant="soft"
+                size="md"
+                class="mr-1 min-h-11 shrink-0 rounded-full px-3"
+                :label="t('branches.home.infoShort')"
                 :aria-label="t('branches.home.detailsOf', { name: branch.name })"
                 :data-cy="`branch-info-${branch.id}`"
                 @click="openDetail(branch)"
@@ -218,6 +221,9 @@
         </template>
       </UModal>
 
+      <!-- Not urgent, so it sits below what the customer came to do. -->
+      <HomeLineBanner />
+
       <p class="flex items-start gap-2 text-sm text-(--color-dark-gray)" data-cy="home-anytime">
         <UIcon name="material-symbols:info-outline" class="mt-0.5 size-4 shrink-0 text-(--color-primary)" aria-hidden="true" />
         {{ t('branches.home.anytime') }}
@@ -255,6 +261,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { openStateAt, sortBreaks } from '~/composables/utils/useOpeningHours'
+import { customerCanSendSlip } from '~/composables/utils/useOrderStatus'
 
 // Customer home on phones (below lg): pick the branch to order from. Prices,
 // stock and the account to transfer to all come from the branch. Returning
@@ -289,11 +296,11 @@ const groups = computed(() => {
   const list = q
     ? branchStore.items.filter(b => b.name.toLowerCase().includes(q) || b.address?.toLowerCase().includes(q))
     : branchStore.items
-  const mine = list.filter(b => b.id === branchStore.selectedId)
-  const others = list.filter(b => b.id !== branchStore.selectedId)
+  const mine = list.filter(b => b.id === branchStore.homeId)
+  const others = list.filter(b => b.id !== branchStore.homeId)
   return [
     { key: 'mine', title: t('branches.home.groups.mine'), items: mine },
-    { key: 'others', title: branchStore.selectedId ? t('branches.home.groups.others') : t('branches.home.groups.all'), items: others },
+    { key: 'others', title: branchStore.homeId ? t('branches.home.groups.others') : t('branches.home.groups.all'), items: others },
   ].filter(g => g.items.length)
 })
 

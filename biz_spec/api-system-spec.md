@@ -16,6 +16,7 @@ The backend this frontend expects. The in-browser demo API (`mocks/handlers.ts`)
 | POST | `/auth/login` | `{ email, password }` → `AuthResponse { access_token, user }` (`user.branch_ids`); 401 `INVALID_CREDENTIALS`; 403 `ACCOUNT_DISABLED` when `is_active` is false |
 | POST | `/auth/register` | `RegisterPayload` → 201 `AuthResponse` (role Customer); 422 `email: duplicate` |
 | GET | `/auth/me` | → `User` |
+| PUT | `/auth/preferred-branch` | Customer only. `{ branch_id: number \| null }` → `User` with `preferred_branch_id` set (null clears it); 422 `branch_id: not_found\|closed` (only an open branch); 403 for Staff / Admin. The customer's regular branch (สาขาประจำ), kept on the account so it follows them to any phone: the home page lists it first and a device with no branch picked starts there |
 
 A disabled account's existing tokens stop working (401) as soon as it is disabled.
 | POST | `/auth/logout` | → 204 |

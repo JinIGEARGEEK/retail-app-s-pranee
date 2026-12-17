@@ -24,6 +24,7 @@ export default {
     promoUntil: 'ถึง {date}',
   },
   home: {
+    infoShort: 'ข้อมูลสาขา',
     line: {
       title: 'รับแจ้งสถานะคำสั่งซื้อทาง LINE',
       body: 'เชื่อม LINE ครั้งเดียว เข้าสู่ระบบได้เร็วขึ้น และเห็นทุกสถานะในแชท',

@@ -25,10 +25,7 @@
           <dt class="text-(--color-gray)">{{ t('account.tel') }}</dt>
           <dd>{{ userStore.tel ? phoneFormat(userStore.tel) : '-' }}</dd>
         </div>
-        <div v-if="!userStore.isStaff" class="flex items-center justify-between gap-3 px-4 py-3">
-          <dt class="text-(--color-gray)">{{ t('account.branch') }}</dt>
-          <dd class="truncate">{{ branchStore.selected?.name ?? t('account.noBranch') }}</dd>
-        </div>
+        <AccountRegularBranch v-if="!userStore.isStaff" />
       </dl>
     </UCard>
 

@@ -62,7 +62,7 @@ const validation = (fields: Record<string, string[]>) => fail(422, 'VALIDATION_E
 
 const toUser = (u: MockUser): User => {
   const { password, line_user_id: _lineUserId, line, ...rest } = u
-  return { ...rest, line: line ?? null, has_password: !!password, latest_login: null, created_at: new Date(u.created_at), updated_at: null }
+  return { ...rest, preferred_branch_id: u.preferred_branch_id ?? null, line: line ?? null, has_password: !!password, latest_login: null, created_at: new Date(u.created_at), updated_at: null }
 }
 
 // LINE Login (demo): the code comes from the simulated consent page. A real
@@ -1448,6 +1448,21 @@ const routes: [string, RegExp, Handler][] = [
     if (!user.password) return fail(409, 'PASSWORD_REQUIRED', 'Set a password before unlinking LINE')
     user.line_user_id = null
     user.line = null
+    save()
+    return ok(toUser(user))
+  })],
+  // A customer's regular branch (สาขาประจำ). Only an open branch can be chosen; null clears it.
+  ['PUT', /^\/auth\/preferred-branch$/, authed((req, _m, user) => {
+    if (user.role !== 'Customer') return fail(403, 'FORBIDDEN', 'Only customers have a regular branch')
+    const raw = (req.body as Record<string, unknown> | null)?.branch_id
+    if (raw === null || raw === undefined || raw === '') {
+      user.preferred_branch_id = null
+    } else {
+      const branch = db().branches.find(b => b.id === Number(raw))
+      if (!branch) return validation({ branch_id: ['not_found'] })
+      if (!branch.is_active) return validation({ branch_id: ['closed'] })
+      user.preferred_branch_id = branch.id
+    }
     save()
     return ok(toUser(user))
   })],

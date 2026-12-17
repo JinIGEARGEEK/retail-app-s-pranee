@@ -16,6 +16,9 @@ export const useBranchStore = defineStore('branch', {
   }),
   getters: {
     selected: (state): Branch | null => state.items.find(b => b.id === state.selectedId) ?? null,
+    // The branch the home page lists first: the account's regular branch,
+    // else the one last picked on this device.
+    homeId: (state): number | null => useUserStore().preferred_branch_id ?? state.selectedId,
   },
   actions: {
     async fetchAll () {
@@ -25,6 +28,9 @@ export const useBranchStore = defineStore('branch', {
       this.loaded = true
       // A remembered branch that no longer exists is dropped.
       if (this.selectedId && !this.items.some(b => b.id === this.selectedId)) this.select(null)
+      // A new phone starts at the customer's regular branch.
+      const regular = useUserStore().preferred_branch_id
+      if (!this.selectedId && regular && this.items.some(b => b.id === regular)) this.select(regular)
       return this.items
     },
     // Loads the list once; pages that only need the selected branch call this.

@@ -24,6 +24,7 @@ export default {
     promoUntil: 'until {date}',
   },
   home: {
+    infoShort: 'Branch info',
     line: {
       title: 'Get your order updates on LINE',
       body: 'Link LINE once: sign in faster and see every status change in your chat.',

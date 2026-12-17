@@ -3,30 +3,34 @@
   LINE. Link goes through LINE (useLineLogin, mode 'link'); unlinking asks
   first, and needs a password on the account (else it couldn't sign in). -->
   <UCard v-if="enabled" :ui="{ body: 'p-4 sm:p-4' }" data-cy="account-line">
-    <div class="flex items-center gap-3">
-      <img v-if="line?.picture_url" :src="line.picture_url" alt="" class="size-10 shrink-0 rounded-full object-cover">
-      <span
-        v-else
-        class="flex size-10 shrink-0 items-center justify-center rounded-full font-medium"
-        :class="line ? 'bg-[#06C755] text-white' : 'bg-(--color-light-gray-2) text-(--color-gray)'"
-      >{{ line ? line.display_name.charAt(0) : 'L' }}</span>
-      <div class="min-w-0 flex-1">
-        <p class="font-medium">{{ t('account.line.title') }}</p>
-        <p class="text-sm text-(--color-gray)" data-cy="account-line-status">
-          {{ line ? t('account.line.linked', { name: line.display_name }) : t('account.line.notLinked') }}
-        </p>
+    <!-- Phone: what it is on top (icon + title + one line), the button under
+    it across the full width so it is easy to tap. -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        <img v-if="line?.picture_url" :src="line.picture_url" alt="" class="size-12 shrink-0 rounded-full object-cover">
+        <span
+          v-else
+          class="flex size-12 shrink-0 items-center justify-center rounded-full text-base font-medium"
+          :class="line ? 'bg-[#06C755] text-white' : 'bg-[#06C755]/15 text-[#047a38]'"
+        >{{ line ? line.display_name.charAt(0) : 'L' }}</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-base font-medium text-(--color-brand-ink)">{{ t('account.line.title') }}</p>
+          <p class="mt-0.5 text-sm text-(--color-dark-gray)" data-cy="account-line-status">
+            {{ line ? t('account.line.linked', { name: line.display_name }) : t('account.line.notLinked') }}
+          </p>
+        </div>
       </div>
       <ButtonPrimary
         v-if="line"
         outline
         color="error"
-        small
+        class="w-full sm:w-auto"
         :label="t('account.line.unlink')"
         :loading-auto="false"
         data-cy="account-line-unlink"
         @click="askUnlink"
       />
-      <AuthLineButton v-else class="w-auto! px-4" mode="link" :label="t('account.line.link')" data-cy="account-line-link" />
+      <AuthLineButton v-else class="w-full! px-4 sm:w-auto!" mode="link" :label="t('account.line.link')" data-cy="account-line-link" />
     </div>
 
     <UModal v-model:open="confirmOpen" :title="t('account.line.unlinkTitle')" :description="t('account.line.unlinkDescription')">

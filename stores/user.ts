@@ -12,6 +12,7 @@ export const useUserStore = defineStore('user', {
     is_active: false,
     must_change_password: false,
     price_tier: 'general',
+    preferred_branch_id: null,
     line: null,
     has_password: true,
     latest_login: null,
