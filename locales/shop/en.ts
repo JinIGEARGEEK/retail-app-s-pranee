@@ -3,7 +3,6 @@ export default {
   heading: 'Choose items',
   greeting: 'Hello, {name}',
   greetingFallback: 'Hello',
-  subheading: 'What do you need today?',
   contractorBanner: 'You\'re buying at contractor prices.',
   generalPrice: 'General price {price}',
   changeBranch: 'Change branch',

@@ -1,11 +1,11 @@
 <template>
   <div v-if="branch" class="lg:grid lg:grid-cols-[1fr_20rem] lg:gap-6">
     <div class="min-w-0">
-      <!-- Hero: a small tag, then the greeting large. -->
-      <div class="mb-5 pt-1">
-        <p class="inline-flex rounded-full bg-white/80 px-3 py-1 text-xs text-(--color-dark-gray) shadow-xs ring-1 ring-(--color-brand-orange)/25">{{ t('shop.subheading') }}</p>
-        <h2 class="mt-2.5 text-xl leading-tight tracking-tight text-(--color-brand-ink)" data-cy="shop-greeting">{{ greeting }}</h2>
-        <p v-if="price_tier === 'contractor'" class="mt-3 flex w-fit items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-1.5 text-sm text-(--color-primary) shadow-xs ring-1 ring-(--color-primary)/15" data-cy="shop-contractor-banner">
+      <!-- Hero: the greeting on desktop only. On a phone the home page already
+      greets, and the products should start as high as possible. -->
+      <div class="lg:mb-5 lg:pt-1">
+        <h2 class="hidden text-xl leading-tight tracking-tight text-(--color-brand-ink) lg:block" data-cy="shop-greeting">{{ greeting }}</h2>
+        <p v-if="price_tier === 'contractor'" class="mb-3 flex w-fit lg:mt-3 lg:mb-0 items-center gap-1.5 rounded-full bg-white/80 px-3.5 py-1.5 text-sm text-(--color-primary) shadow-xs ring-1 ring-(--color-primary)/15" data-cy="shop-contractor-banner">
           <UIcon name="material-symbols:engineering-outline" class="size-5" aria-hidden="true" />
           {{ t('shop.contractorBanner') }}
         </p>
@@ -126,7 +126,7 @@
     </aside>
 
     <!-- Mobile: a sticky bar above the tab bar opens the cart. -->
-    <div v-if="!cartStore.isEmpty" class="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 md:bottom-4 lg:hidden">
+    <div v-if="!cartStore.isEmpty" class="fixed inset-x-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-10 md:bottom-4 lg:hidden">
       <button
         type="button"
         class="flex w-full cursor-pointer items-center justify-between gap-3 rounded-full bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) py-2 pr-2 pl-2.5 text-white shadow-xl shadow-(--color-brand-blue)/30"

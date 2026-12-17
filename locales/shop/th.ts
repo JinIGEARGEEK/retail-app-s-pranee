@@ -3,7 +3,6 @@ export default {
   heading: 'เลือกสินค้า',
   greeting: 'สวัสดี {name}',
   greetingFallback: 'สวัสดี',
-  subheading: 'วันนี้ต้องการสินค้าอะไรดี',
   contractorBanner: 'คุณได้รับราคาผู้รับเหมา',
   generalPrice: 'ราคาทั่วไป {price}',
   changeBranch: 'เปลี่ยนสาขา',

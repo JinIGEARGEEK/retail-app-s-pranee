@@ -200,6 +200,13 @@
     <!-- Mobile bottom tab bar (hidden on full-screen flows like checkout). -->
     <!-- Staff: a plain bar along the bottom. Customers: a floating frosted
     pill, the current tab a deep-indigo pill inside it. -->
+    <!-- Customers: a soft fade under the floating bar, so cards slide behind it
+    instead of colliding with its edge. -->
+    <div
+      v-if="showTabBar && !isStaff"
+      class="pointer-events-none fixed inset-x-0 bottom-0 z-5 h-28 bg-linear-to-t from-(--color-customer-bg) from-30% to-transparent md:hidden print:hidden"
+      aria-hidden="true"
+    />
     <nav
       v-if="showTabBar"
       class="fixed z-20 flex md:hidden"

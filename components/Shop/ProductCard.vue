@@ -19,11 +19,11 @@
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col px-2.5 py-1.5 sm:px-3 sm:py-2">
-      <!-- Name (what it is) → description (detail, one line) → SKU (small
-      gray code; contractors search by it, nobody needs it to stand out). -->
+      <!-- Name (what it is) → description (detail, up to two lines). The SKU
+      sits on the price row, small and gray: contractors search by it, nobody
+      needs it to stand out. -->
       <p class="line-clamp-2 text-sm leading-snug font-medium sm:text-base" :class="product.in_stock ? 'text-(--color-brand-ink)' : 'text-(--color-gray)'">{{ product.name }}</p>
-      <p v-if="product.description" class="mt-0.5 line-clamp-1 text-xs text-(--color-gray) sm:text-sm">{{ product.description }}</p>
-      <p class="mt-1 text-xs leading-none tracking-wide text-(--color-gray)" :aria-label="t('shop.sku', { sku: product.sku })">{{ product.sku }}</p>
+      <p v-if="product.description" class="mt-0.5 line-clamp-2 text-xs text-(--color-gray) sm:text-sm">{{ product.description }}</p>
       <!-- Contractor accounts: their price, with the general one struck through. -->
       <p v-if="discounted" class="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2 text-xs" :data-cy="`product-contractor-${product.id}`">
         <span class="rounded bg-(--color-primary-bg) px-1.5 py-0.5 text-xs leading-none text-(--color-primary)">{{ t('global.priceTier.contractor') }}</span>
@@ -32,12 +32,19 @@
       <div class="flex flex-wrap items-baseline gap-x-1" :class="discounted ? 'pt-0.5' : 'mt-auto pt-2'">
         <span class="text-lg font-medium sm:text-xl" :class="product.in_stock ? 'text-(--color-brand-ink)' : 'text-(--color-gray)'" :data-cy="`product-price-${product.id}`">{{ currency(product.price) }}</span>
         <span class="text-xs text-(--color-gray)">/ {{ product.unit }}</span>
+        <!-- Stock is only worth saying when it is short (or all of it is in
+        the cart); "120 left" does not help anyone decide. -->
         <span
-          v-if="product.in_stock"
-          class="ml-auto text-xs"
-          :class="allIn ? 'font-medium text-(--color-primary)' : isLow ? 'font-medium text-(--color-danger-text)' : 'text-(--color-gray)'"
+          v-if="product.in_stock && (allIn || isLow)"
+          class="ml-auto text-xs font-medium"
+          :class="allIn ? 'text-(--color-primary)' : 'text-(--color-danger-text)'"
           :data-cy="`product-remaining-${product.id}`"
         >{{ allIn ? t('shop.allInCart') : t('shop.remaining', { count: product.stock, unit: product.unit }) }}</span>
+        <span
+          v-else
+          class="ml-auto text-xs tracking-wide text-(--color-gray)"
+          :aria-label="t('shop.sku', { sku: product.sku })"
+        >{{ product.sku }}</span>
       </div>
       <!-- One control: "Add" puts 1 in the cart, then it becomes the cart's
       own stepper (type 500 for 500 bricks; down to 0 takes it out). The
@@ -57,7 +64,7 @@
           v-else
           pill
           soft
-          class="px-5"
+          class="px-6 ring-2! ring-(--color-primary)/50!"
           fit-content
           :icon="product.in_stock ? 'material-symbols:add-shopping-cart' : undefined"
           :label="product.in_stock ? t('shop.add') : t('shop.outOfStock')"
