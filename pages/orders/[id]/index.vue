@@ -400,6 +400,11 @@
                   <dd v-if="order.delivery_zone" class="font-medium" data-cy="order-delivery-zone">{{ order.delivery_zone }}</dd>
                   <dd class="whitespace-pre-line">{{ order.delivery_address }}</dd>
                 </div>
+                <div v-if="deliveryPeriod" data-cy="order-delivery-period">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.deliveryPeriod') }}</dt>
+                  <dd>{{ deliveryPeriod.days }}</dd>
+                  <dd class="text-xs text-(--color-dark-gray)">{{ deliveryPeriod.expected }}</dd>
+                </div>
                 <div>
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.contact') }}</dt>
                   <dd>
@@ -504,6 +509,20 @@ const loading = ref(true)
 useHead({ title: computed(() => order.value?.number ?? t('orders.detail.pageTitle')) })
 
 const branch = computed(() => branchStore.items.find(b => b.id === order.value?.branch_id) ?? null)
+// The branch's stated delivery period, counted from the day the order was placed.
+// Only while a delivery is still on its way (not finished or cancelled).
+const deliveryPeriod = computed(() => {
+  const o = order.value
+  const d = branch.value?.delivery
+  if (!o || o.fulfillment !== 'delivery' || isTerminal.value || d?.min_days == null || d.max_days == null) return null
+  const placed = new Date(o.created_at)
+  const day = (n: number) => dateFormat(new Date(placed.getFullYear(), placed.getMonth(), placed.getDate() + n))
+  const days = d.max_days === 0
+    ? t('orders.detail.deliveryPeriodSameDay')
+    : d.min_days === d.max_days ? t('orders.detail.deliveryPeriodOne', { days: d.max_days }) : t('orders.detail.deliveryPeriodRange', { from: d.min_days, to: d.max_days })
+  const expected = d.min_days === d.max_days ? day(d.max_days) : `${day(d.min_days)} - ${day(d.max_days)}`
+  return { days, expected: t('orders.detail.deliveryExpected', { dates: expected }) }
+})
 const linePreviewOpen = ref(false)
 const isTerminal = computed(() => !!order.value && TERMINAL_ORDER_STATUSES.includes(order.value.status))
 const historyNewestFirst = computed(() => [...(order.value?.status_history ?? [])].reverse())
