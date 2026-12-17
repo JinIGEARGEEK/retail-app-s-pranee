@@ -34,6 +34,7 @@
           @edit="openEdit"
           @delete="requestDelete"
           @remove="requestRemoveStop"
+          @suggest="useSuggestedHours"
         />
         <UCard v-if="!trips.length && !loading" data-cy="trips-empty">
           <p class="font-medium">{{ t('trips.emptyTitle') }}</p>
@@ -173,6 +174,21 @@ const { open: removeOpen, targetName: removeName, request: requestRemoveStopRaw,
   },
 })
 const requestRemoveStop = (trip: Trip, stop: TripStop) => requestRemoveStopRaw({ trip, stop })
+
+// ── Take the suggested hours (distance and stops) ──
+const useSuggestedHours = async (trip: Trip) => {
+  if (trip.suggested_hours === null) return
+  try {
+    await tripsStore.updateTrip(trip.id, {
+      branch_id: trip.branch_id, date: trip.date, vehicle_type_id: trip.vehicle_type_id, plate: trip.plate, driver_name: trip.driver_name, note: trip.note, hours: trip.suggested_hours,
+    })
+    success(t('trips.card.hoursUpdated'))
+    await reload()
+  } catch (err) {
+    const code = getApiErrorFields(err)?.hours?.[0]
+    error(code ? t(`global.apiFieldError.${code}`) : getApiErrorMessage(err, t('global.genericError')))
+  }
+}
 
 // ── Delete a trip that is still being loaded ──
 const { open: deleteOpen, targetName: deleteName, requestDelete, confirmDelete } = useDeleteConfirm<Trip>({

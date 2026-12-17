@@ -9,6 +9,10 @@
         <p class="text-xs text-(--color-gray)">
           {{ trip.number }} · {{ t('trips.card.hours', { hours: trip.hours }) }}<template v-if="trip.plate"> · {{ trip.plate }}</template><template v-if="trip.driver_name"> · {{ trip.driver_name }}</template><template v-if="showBranch"> · {{ trip.branch_name }}</template>
         </p>
+        <p v-if="trip.suggested_hours !== null" class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-(--color-gray)" :data-cy="`trip-suggested-${trip.id}`">
+          <span>{{ t('trips.card.farthest', { km: num(trip.distance_km ?? 0) }) }} · {{ t('trips.card.suggested', { hours: trip.suggested_hours }) }}</span>
+          <ButtonPrimary v-if="trip.status === 'planned' && trip.suggested_hours !== trip.hours" small soft :label="t('trips.card.useSuggested')" :loading-auto="false" :data-cy="`trip-use-suggested-${trip.id}`" @click="emit('suggest', trip)" />
+        </p>
         <p v-if="trip.note" class="mt-1 text-sm text-(--color-dark-gray)">{{ trip.note }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -97,7 +101,7 @@ import type { BadgeColor } from '~/composables/utils/useBadgeColor'
 // One trip: vehicle, load against its limits, the orders on it and the
 // actions for its stage (loading → on the road → delivered).
 const props = defineProps<{ trip: Trip, busy?: boolean, showBranch?: boolean }>()
-const emit = defineEmits<{ add: [trip: Trip], start: [trip: Trip], finish: [trip: Trip], edit: [trip: Trip], delete: [trip: Trip], remove: [trip: Trip, stop: TripStop] }>()
+const emit = defineEmits<{ add: [trip: Trip], start: [trip: Trip], finish: [trip: Trip], edit: [trip: Trip], delete: [trip: Trip], remove: [trip: Trip, stop: TripStop], suggest: [trip: Trip] }>()
 
 const { t } = useI18n()
 const { dateTimeFormat } = useFormatter()

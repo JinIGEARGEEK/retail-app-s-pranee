@@ -326,4 +326,15 @@ describe('mock API: trips', () => {
     // Weight, length and the crane flag changed; width and height kept what they had.
     expect(data<ManagedProduct>(await call('GET', '/products/1'))).toMatchObject({ weight_kg: 49, length_cm: 61, width_cm: 40, height_cm: 12, needs_crane: true })
   })
+
+  it('suggests the trip hours from the farthest drop-off and the stops', async () => {
+    const order = await readyOrder([{ product_id: 1, quantity: 2 }])
+    const trip = await newTrip({ vehicle_type_id: 1 })
+    expect(trip).toMatchObject({ distance_km: null, suggested_hours: null })
+    await call('PUT', `/trips/${trip.id}/stops`, { stops: [{ order_id: order.id, lines: [{ line: 0, quantity: 2 }] }] })
+    // One stop 3 km away: 2 × 3 / 40 + 20 min = 0.5 h.
+    expect(data<Trip>(await call('GET', `/trips/${trip.id}`))).toMatchObject({ distance_km: 3, suggested_hours: 0.5, hours: 2 })
+    // The suggestion can be taken as the trip's hours.
+    expect((await call('PUT', `/trips/${trip.id}`, { date: trip.date, vehicle_type_id: 1, plate: '', driver_name: '', note: '', hours: 0.5 })).status).toBe(200)
+  })
 })

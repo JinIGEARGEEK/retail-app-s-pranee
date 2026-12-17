@@ -52,6 +52,19 @@ export const dailyTripCapacity = (type: Pick<VehicleType, 'count' | 'trips_per_d
 export const MIN_TRIP_HOURS = 0.5
 export const MAX_TRIP_HOURS = 24
 export const DEFAULT_TRIP_HOURS = 2
+// Planning figures for the suggested trip time: an average speed on the road
+// and time spent at each drop-off.
+export const AVERAGE_SPEED_KMH = 40
+export const MINUTES_PER_STOP = 20
+
+// Suggested hours for a trip: out and back to the farthest drop-off plus time at
+// every stop, rounded up to the half hour. Null while nothing is on the trip.
+export const suggestTripHours = (distancesKm: (number | null)[]): number | null => {
+  if (!distancesKm.length) return null
+  const farthest = Math.max(0, ...distancesKm.map(d => d ?? 0))
+  const hours = (2 * farthest) / AVERAGE_SPEED_KMH + (distancesKm.length * MINUTES_PER_STOP) / 60
+  return Math.min(MAX_TRIP_HOURS, Math.max(MIN_TRIP_HOURS, Math.ceil(hours * 2) / 2))
+}
 export const MAX_VEHICLES = 200
 export const MAX_TRIPS_PER_DAY = 20
 export const MAX_ITEM_WEIGHT_KG = 100_000

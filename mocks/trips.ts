@@ -4,7 +4,7 @@
 import { db, save } from './db'
 import type { MockOrder, MockTrip, MockUser } from './db'
 import type { MockRequest, MockResult } from './handlers'
-import { DEFAULT_TRIP_HOURS, MAX_TRIPS_PER_DAY, MAX_TRIP_HOURS, MAX_VEHICLES, MIN_TRIP_HOURS, addLoads, dailyTripCapacity, lineLoad, tripWarnings } from '~/composables/utils/useTrips'
+import { DEFAULT_TRIP_HOURS, MAX_TRIPS_PER_DAY, MAX_TRIP_HOURS, MAX_VEHICLES, MIN_TRIP_HOURS, addLoads, dailyTripCapacity, lineLoad, suggestTripHours, tripWarnings } from '~/composables/utils/useTrips'
 
 type Handler = (req: MockRequest, match: RegExpMatchArray) => Promise<MockResult> | MockResult
 
@@ -146,7 +146,7 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     })
     return {
       order_id: order.id, order_number: order.number, order_status: order.status, contact_name: order.contact_name,
-      delivery_zone: order.delivery_zone, delivery_address: order.delivery_address, lines,
+      delivery_zone: order.delivery_zone, delivery_address: order.delivery_address, distance_km: order.distance_km ?? null, lines,
       load: addLoads(lines.map(l => lineLoad(productOf(l.product_id), l.quantity))),
       is_whole_order: order.items.every((it, i) => (stop.lines.find(l => l.line === i)?.quantity ?? 0) === it.quantity),
     }
@@ -161,6 +161,8 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
       branch_id: t.branch_id, branch_name: db().branches.find(b => b.id === t.branch_id)?.name ?? '',
       date: t.date, vehicle_type_id: t.vehicle_type_id, vehicle_type_name: type.name,
       plate: t.plate, driver_name: t.driver_name, note: t.note, hours: t.hours, status: t.status,
+      distance_km: stops.length ? Math.max(0, ...stops.map(s => s.distance_km ?? 0)) : null,
+      suggested_hours: suggestTripHours(stops.map(s => s.distance_km)),
       stops, load,
       capacity: { max_weight_kg: type.max_weight_kg, max_volume_m3: type.max_volume_m3, max_length_m: type.max_length_m, has_crane: type.has_crane },
       warnings: tripWarnings(load, type),

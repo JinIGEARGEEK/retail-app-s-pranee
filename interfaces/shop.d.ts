@@ -620,6 +620,8 @@ interface TripStop {
   contact_name: string
   delivery_zone: string | null
   delivery_address: string | null
+  // Distance from the branch to the delivery area; null when unknown.
+  distance_km: number | null
   lines: TripStopLine[]
   load: TripLoad
   // False when only part of the order rides on this trip.
@@ -640,6 +642,9 @@ interface Trip {
   note: string
   // Estimated time on the road, in hours (counts against the vehicle's day).
   hours: number
+  // Farthest drop-off and the hours that distance and the stops suggest (null while empty).
+  distance_km: number | null
+  suggested_hours: number | null
   status: TripStatus
   stops: TripStop[]
   load: TripLoad

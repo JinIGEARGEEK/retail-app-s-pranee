@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addLoads, dailyTripCapacity, fillPercent, lineLoad, tripWarnings, EMPTY_LOAD } from '~/composables/utils/useTrips'
+import { addLoads, dailyTripCapacity, fillPercent, lineLoad, suggestTripHours, tripWarnings, EMPTY_LOAD } from '~/composables/utils/useTrips'
 
 const cement = { weight_kg: 50, length_cm: 60, width_cm: 40, height_cm: 12, needs_crane: false }
 const rebar = { weight_kg: 8.9, length_cm: 1000, width_cm: 2, height_cm: 2, needs_crane: false }
@@ -52,5 +52,22 @@ describe('trip warnings', () => {
     expect(fillPercent(1200, 1000)).toBe(120)
     expect(fillPercent(5, null)).toBe(0)
     expect(dailyTripCapacity({ count: 2, trips_per_day: 4 })).toBe(8)
+  })
+})
+
+describe('suggested trip hours', () => {
+  it('is nothing while the trip is empty', () => {
+    expect(suggestTripHours([])).toBeNull()
+  })
+
+  it('goes out and back to the farthest drop-off at 40 km/h plus 20 minutes a stop, to the half hour', () => {
+    expect(suggestTripHours([3])).toBe(0.5)
+    expect(suggestTripHours([45, 12])).toBe(3)
+    expect(suggestTripHours([20])).toBe(1.5)
+  })
+
+  it('counts a drop-off with no distance as stop time only, and stays within the limits', () => {
+    expect(suggestTripHours([null, null, null])).toBe(1)
+    expect(suggestTripHours([5000])).toBe(24)
   })
 })
