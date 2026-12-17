@@ -4,9 +4,9 @@
       <h2 class="sr-only">{{ t('global.welcome.title') }}</h2>
 
       <!-- Customer: two ways to see it -->
-      <section class="rounded-xl border border-white/25 bg-white/10 p-4" data-cy="role-customer">
-        <p class="text-sm font-medium text-white">{{ t('global.welcome.customer') }}</p>
-        <p class="mb-3 text-xs text-white/70">{{ t('global.welcome.customerHint') }}</p>
+      <section class="rounded-xl border border-white/30 bg-[#15164a]/55 p-4" data-cy="role-customer">
+        <p class="text-base font-medium text-white">{{ t('global.welcome.customer') }}</p>
+        <p class="mb-3 text-sm text-white">{{ t('global.welcome.customerHint') }}</p>
         <div class="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -34,18 +34,18 @@
         :key="role.key"
         type="button"
         :disabled="busy"
-        class="cursor-pointer rounded-xl border border-white/25 bg-white/10 p-4 text-left transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"
+        class="cursor-pointer rounded-xl border border-white/30 bg-[#15164a]/55 p-4 text-left transition hover:bg-[#15164a]/75 disabled:cursor-not-allowed disabled:opacity-60"
         :data-cy="`role-${role.key}`"
         @click="enter(role.email, role.to)"
       >
-        <span class="block text-sm font-medium text-white">{{ t(`global.welcome.${role.key}`) }}</span>
-        <span class="block text-xs text-white/70">{{ t(`global.welcome.${role.key}Hint`) }}</span>
+        <span class="block text-base font-medium text-white">{{ t(`global.welcome.${role.key}`) }}</span>
+        <span class="block text-sm text-white">{{ t(`global.welcome.${role.key}Hint`) }}</span>
       </button>
 
-      <NuxtLink to="/login" class="mt-1 text-center text-xs text-white/80 underline" data-cy="role-other">
+      <NuxtLink to="/login" class="mt-1 text-center text-sm text-white underline" data-cy="role-other">
         {{ t('global.welcome.other') }}
       </NuxtLink>
-      <button type="button" class="cursor-pointer text-center text-xs text-white/70 underline hover:text-white" data-cy="role-reset-demo" @click="onResetDemo">
+      <button type="button" class="cursor-pointer text-center text-sm text-white underline" data-cy="role-reset-demo" @click="onResetDemo">
         {{ t('global.demo.reset') }}
       </button>
     </div>

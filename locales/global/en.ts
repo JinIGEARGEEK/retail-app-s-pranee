@@ -226,7 +226,7 @@ const lang = {
   },
   welcome: {
     title: 'Choose a role',
-    subtitle: 'Try the system: pick a role (all data is fictional)',
+    subtitle: 'Try the system: pick a role\n(all data is fictional)',
     customer: 'Customer',
     customerHint: 'Choose a branch, order and track',
     mobile: 'Mobile',

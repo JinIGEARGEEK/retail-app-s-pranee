@@ -25,7 +25,7 @@
         <UIcon :name="icon" class="size-7" />
         {{ title }}
       </div>
-      <p v-if="subtitle" class="relative z-10 mb-6 text-center text-xs text-white/70">
+      <p v-if="subtitle" class="relative z-10 mb-6 whitespace-pre-line text-center text-sm text-white">
         {{ subtitle }}
       </p>
 
