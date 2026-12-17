@@ -101,7 +101,7 @@
             <div class="flex items-center justify-between gap-2">
               <p class="font-medium">{{ t('orders.detail.tracking') }}</p>
               <div class="flex items-center gap-3">
-                <span v-if="!isTerminal" class="flex items-center gap-1 text-xs text-(--color-gray)">
+                <span v-if="!isTerminal" class="hidden items-center gap-1 text-xs text-(--color-gray) md:flex">
                   <UIcon name="material-symbols:sync" class="size-4" />{{ t('orders.detail.autoRefresh') }}
                 </span>
                 <!-- Staff: what the customer gets on LINE for each status change. -->
@@ -333,10 +333,7 @@
               <OrderItemsList :items="order.items" :total="order.total" :subtotal="order.subtotal" :delivery-fee="order.delivery_fee" :distance-km="order.distance_km" :fulfillment="order.fulfillment" />
             </UCard>
 
-            <UCard v-if="order.slip && !staffChecksSlip" :ui="cardUi">
-              <template #header>
-                <p class="font-medium">{{ t('orders.detail.slip') }}</p>
-              </template>
+            <OrderFoldCard v-if="order.slip && !staffChecksSlip" :title="t('orders.detail.slip')" :collapsible="!isStaff" :ui="cardUi" cy="order-slip-toggle">
               <OrderSlipView :slip="order.slip" />
               <div v-if="order.earlier_slips.length" class="mt-4">
                 <p class="text-xs text-(--color-gray)">{{ t('orders.detail.earlierSlips') }}</p>
@@ -344,7 +341,7 @@
                   <OrderSlipView v-for="(slip, index) in order.earlier_slips" :key="index" :slip="slip" compact />
                 </div>
               </div>
-            </UCard>
+            </OrderFoldCard>
           </div>
 
           <div class="flex flex-col gap-4">
@@ -426,10 +423,7 @@
               </dl>
             </UCard>
 
-            <UCard :ui="cardUi">
-              <template #header>
-                <p class="font-medium">{{ t('orders.detail.history') }}</p>
-              </template>
+            <OrderFoldCard :title="t('orders.detail.history')" :collapsible="!isStaff" :ui="cardUi" cy="order-history-toggle">
               <ol class="flex flex-col gap-3" data-cy="order-history">
                 <li v-for="(event, index) in historyNewestFirst" :key="index" class="flex gap-3 text-sm">
                   <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="index === 0 ? 'bg-(--color-brand-orange)' : 'bg-(--color-light-gray-2)'" />
@@ -440,7 +434,7 @@
                   </div>
                 </li>
               </ol>
-            </UCard>
+            </OrderFoldCard>
           </div>
         </div>
       </div>

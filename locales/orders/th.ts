@@ -45,6 +45,7 @@ export default {
     notFound: 'ไม่พบคำสั่งซื้อนี้ หรือคุณไม่มีสิทธิ์เข้าถึง',
     placedAt: 'สั่งซื้อเมื่อ {at}',
     tracking: 'สถานะคำสั่งซื้อ',
+    stepOf: 'ขั้นตอนที่ {current} จาก {total}',
     autoRefresh: 'อัปเดตอัตโนมัติ',
     rejectedTitle: 'การชำระเงินไม่ผ่านการตรวจสอบ',
     rejectedDescription: 'กรุณาโอนเงินใหม่หรือแนบสลิปที่ถูกต้องด้านล่าง',

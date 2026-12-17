@@ -45,6 +45,7 @@ export default {
     notFound: 'This order does not exist or you do not have access to it.',
     placedAt: 'Placed {at}',
     tracking: 'Order status',
+    stepOf: 'Step {current} of {total}',
     autoRefresh: 'Updates automatically',
     rejectedTitle: 'Your payment was not accepted',
     rejectedDescription: 'Please transfer again or attach the correct slip below.',

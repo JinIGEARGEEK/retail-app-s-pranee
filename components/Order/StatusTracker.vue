@@ -3,7 +3,28 @@
   fulfillment method, each with the time it was reached. A rejected payment
   marks the first step in red; a cancelled order greys the whole tracker
   (the page shows the reason in an alert above). -->
-  <ol class="flex flex-col gap-0 md:flex-row md:gap-2" :class="{ 'opacity-50': order.status === 'cancelled' }" data-cy="order-tracker">
+  <!-- Phones get a short summary (where it is now, one segment per step) so
+  the page is not a long list; the full list shows from md up. -->
+  <div class="md:hidden" :class="{ 'opacity-50': order.status === 'cancelled' }" data-cy="order-progress">
+    <p class="text-base font-medium text-(--color-brand-ink)" data-cy="order-progress-label">{{ summary.label }}</p>
+    <p class="text-xs text-(--color-gray)">
+      {{ t('orders.detail.stepOf', { current: summary.position, total: steps.length }) }}<template v-if="summary.at"> · {{ dateTimeFormat(summary.at) }}</template>
+    </p>
+    <div class="mt-3 flex gap-1" aria-hidden="true">
+      <span
+        v-for="step in steps"
+        :key="step.status"
+        class="h-1.5 flex-1 rounded-full"
+        :class="{
+          'bg-(--color-primary)': step.state === 'done',
+          'bg-(--color-brand-orange)': step.state === 'current',
+          'bg-(--color-danger-toast)': step.state === 'error',
+          'bg-(--color-light-gray-2)': step.state === 'todo',
+        }"
+      />
+    </div>
+  </div>
+  <ol class="hidden flex-col gap-0 md:flex md:flex-row md:gap-2" :class="{ 'opacity-50': order.status === 'cancelled' }" data-cy="order-tracker">
     <li
       v-for="(step, index) in steps"
       :key="step.status"
@@ -42,6 +63,7 @@
 <script setup lang="ts">
 const props = defineProps<{ order: Order }>()
 
+const { t } = useI18n()
 const { dateTimeFormat } = useFormatter()
 
 const STEP_ICONS: Partial<Record<OrderStatus, string>> = {
@@ -74,5 +96,18 @@ const steps = computed(() => {
     else if (index === reachedIndex) state = props.order.status === 'cancelled' ? 'done' : 'current'
     return { status, state, at: state === 'todo' ? null : lastAt(status) }
   })
+})
+
+// The step the order is on (the red one when payment was rejected).
+const summary = computed(() => {
+  const list = steps.value
+  const found = list.findIndex(s => s.state === 'error')
+  const index = found !== -1 ? found : Math.max(0, list.map(s => s.state).lastIndexOf('current'), list.map(s => s.state).lastIndexOf('done'))
+  const step = list[index]!
+  return {
+    label: props.order.status === 'cancelled' ? orderStatusLabel('cancelled') : orderStatusLabel(props.order.status === 'payment_rejected' ? 'payment_rejected' : step.status),
+    position: index + 1,
+    at: step.at,
+  }
 })
 </script>
