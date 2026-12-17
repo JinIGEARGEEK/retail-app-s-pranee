@@ -35,6 +35,13 @@
         <div class="sm:col-span-2">
           <InputText v-model="form.hours" :label="t('trips.form.hours')" name="hours" rules="required|positive_amount" inputmode="decimal" :decimals="1" size="lg" data-cy="trip-hours" />
           <p class="mt-1 text-xs text-(--color-gray)" data-cy="trip-hours-hint">{{ hoursHint }}</p>
+          <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-(--color-gray)" data-cy="trip-hours-suggestion">
+            <template v-if="trip?.suggested_hours != null">
+              <span>{{ t('trips.card.farthest', { km: trip.distance_km ?? 0 }) }} · {{ t('trips.card.suggested', { hours: trip.suggested_hours }) }}</span>
+              <ButtonPrimary v-if="Number(form.hours) !== trip.suggested_hours" small soft :label="t('trips.card.useSuggested')" :loading-auto="false" data-cy="trip-hours-use-suggested" @click="form.hours = trip.suggested_hours" />
+            </template>
+            <span v-else>{{ t('trips.form.hoursSuggestionHint', { speed: AVERAGE_SPEED_KMH, minutes: MINUTES_PER_STOP }) }}</span>
+          </p>
         </div>
         <InputText v-model="form.plate" :label="t('trips.form.plate')" :placeholder="t('trips.form.platePlaceholder')" name="plate" rules="max:20" size="lg" data-cy="trip-plate" />
         <InputText v-model="form.driver_name" :label="t('trips.form.driver')" name="driver_name" rules="max:60" size="lg" data-cy="trip-driver" />

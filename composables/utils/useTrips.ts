@@ -42,6 +42,26 @@ export const tripWarnings = (load: TripLoad, capacity: Capacity): TripWarning[] 
   return warnings
 }
 
+export type FitLimit = 'weight' | 'volume' | 'length' | 'crane' | 'unknown'
+
+// How many units of one item a vehicle takes on a single trip, and which limit
+// stops more. `units` is null when the item has neither weight nor size to go by
+// (nothing can be worked out); 0 when this vehicle cannot carry it at all
+// (too long, or it needs a crane the vehicle lacks).
+export const maxUnitsFit = (product: ItemSize, capacity: Capacity): { units: number | null, limit: FitLimit } => {
+  if (product.needs_crane && !capacity.has_crane) return { units: 0, limit: 'crane' }
+  const longest = Math.max(0, ...[product.length_cm, product.width_cm, product.height_cm].filter((v): v is number => v != null))
+  if (capacity.max_length_m != null && longest > capacity.max_length_m * 100) return { units: 0, limit: 'length' }
+  const { length_cm: l, width_cm: w, height_cm: h } = product
+  // Unrounded, so a small item is not counted short by the 3-decimal rounding of a load.
+  const unitVolume = l != null && w != null && h != null ? (l * w * h) / 1_000_000 : 0
+  const byWeight = product.weight_kg != null && product.weight_kg > 0 ? Math.floor(capacity.max_weight_kg / product.weight_kg) : null
+  const byVolume = capacity.max_volume_m3 != null && unitVolume > 0 ? Math.floor(capacity.max_volume_m3 / unitVolume) : null
+  if (byWeight === null && byVolume === null) return { units: null, limit: 'unknown' }
+  if (byVolume === null || (byWeight !== null && byWeight <= byVolume)) return { units: byWeight!, limit: 'weight' }
+  return { units: byVolume, limit: 'volume' }
+}
+
 // How full a vehicle is, 0-100+ (over 100 = too much).
 export const fillPercent = (used: number, max: number | null | undefined) =>
   max ? Math.round((used / max) * 100) : 0

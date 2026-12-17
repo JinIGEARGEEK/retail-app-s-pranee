@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addLoads, dailyTripCapacity, fillPercent, lineLoad, suggestTripHours, tripWarnings, EMPTY_LOAD } from '~/composables/utils/useTrips'
+import { addLoads, dailyTripCapacity, fillPercent, lineLoad, maxUnitsFit, suggestTripHours, tripWarnings, EMPTY_LOAD } from '~/composables/utils/useTrips'
 
 const cement = { weight_kg: 50, length_cm: 60, width_cm: 40, height_cm: 12, needs_crane: false }
 const rebar = { weight_kg: 8.9, length_cm: 1000, width_cm: 2, height_cm: 2, needs_crane: false }
@@ -69,5 +69,32 @@ describe('suggested trip hours', () => {
   it('counts a drop-off with no distance as stop time only, and stays within the limits', () => {
     expect(suggestTripHours([null, null, null])).toBe(1)
     expect(suggestTripHours([5000])).toBe(24)
+  })
+})
+
+describe('how many units fit on a vehicle', () => {
+  const pickup = { max_weight_kg: 1000, max_volume_m3: 2, max_length_m: 2.5, has_crane: false }
+  const bag = { weight_kg: 50, length_cm: 60, width_cm: 40, height_cm: 12, needs_crane: false }
+
+  it('stops at the weight limit when that comes first', () => {
+    // 1000 / 50 = 20 by weight; 2 / 0.0288 = 69 by volume.
+    expect(maxUnitsFit(bag, pickup)).toEqual({ units: 20, limit: 'weight' })
+  })
+
+  it('stops at the volume limit when that comes first', () => {
+    const light = { weight_kg: 1, length_cm: 100, width_cm: 100, height_cm: 100, needs_crane: false }
+    expect(maxUnitsFit(light, pickup)).toEqual({ units: 2, limit: 'volume' })
+  })
+
+  it('uses only the limit it can work out', () => {
+    expect(maxUnitsFit({ ...bag, weight_kg: null }, pickup)).toEqual({ units: 69, limit: 'volume' })
+    expect(maxUnitsFit(bag, { ...pickup, max_volume_m3: null })).toEqual({ units: 20, limit: 'weight' })
+    expect(maxUnitsFit({ weight_kg: null, length_cm: null, width_cm: null, height_cm: null, needs_crane: false }, pickup)).toEqual({ units: null, limit: 'unknown' })
+  })
+
+  it('is none when the item is too long or needs a crane the vehicle lacks', () => {
+    expect(maxUnitsFit({ ...bag, length_cm: 1000 }, pickup)).toEqual({ units: 0, limit: 'length' })
+    expect(maxUnitsFit({ ...bag, needs_crane: true }, pickup)).toEqual({ units: 0, limit: 'crane' })
+    expect(maxUnitsFit({ ...bag, needs_crane: true }, { ...pickup, has_crane: true }).units).toBe(20)
   })
 })

@@ -44,6 +44,8 @@
       <template #cell-branch="{ row: r }">{{ branchName(asType(r)) }}</template>
     </TableData>
 
+    <TripCapacityExample v-if="rows.length" class="mt-6" :types="rows" />
+
     <UModal v-model:open="formOpen" :title="editing ? t('trips.vehicles.form.editTitle', { name: editing.name }) : t('trips.vehicles.form.createTitle')">
       <template #body>
         <Form id="vehicle-form" class="grid gap-4 sm:grid-cols-2" @submit="onSubmit">
