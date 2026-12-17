@@ -116,6 +116,7 @@ interface GuideFlow { key: string, to: string, as?: string }
 const CONTRACTOR = 'prasert@example.com'
 const ORDERS = '/orders'
 const SLIPS = '/payments?state=to_check'
+const TRIPS = '/trips'
 const ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
   Customer: [
     { key: 'order', flows: [{ key: 'pickup', to: '/' }, { key: 'delivery', to: '/' }, { key: 'later', to: '/' }, { key: 'contractor', to: '/', as: CONTRACTOR }] },
@@ -126,6 +127,7 @@ const ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
     { key: 'slips', flows: [{ key: 'confirm', to: SLIPS }, { key: 'reject', to: SLIPS }] },
     { key: 'orders', flows: [{ key: 'pickup', to: ORDERS }, { key: 'ship', to: ORDERS }, { key: 'cancel', to: ORDERS }, { key: 'edit', to: ORDERS }] },
     { key: 'create', flows: [{ key: 'paid', to: '/orders/new' }, { key: 'manual', to: '/orders/new' }] },
+    { key: 'trips', flows: [{ key: 'plan', to: TRIPS }, { key: 'time', to: TRIPS }, { key: 'send', to: TRIPS }] },
     { key: 'items', flows: [{ key: 'receive', to: '/items' }, { key: 'count', to: '/items' }] },
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard' }, { key: 'customers', to: '/dashboard?tab=customers' }] },
     { key: 'customers', flows: [{ key: 'note', to: '/customers' }, { key: 'tag', to: '/customers' }] },
@@ -134,8 +136,10 @@ const ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard' }, { key: 'customers', to: '/dashboard?tab=customers' }] },
     { key: 'slips', flows: [{ key: 'confirm', to: SLIPS }, { key: 'reject', to: SLIPS }] },
     { key: 'orders', flows: [{ key: 'status', to: ORDERS }, { key: 'export', to: ORDERS }, { key: 'import', to: ORDERS }] },
-    { key: 'items', flows: [{ key: 'create', to: '/items/new' }, { key: 'price', to: '/items' }, { key: 'stock', to: '/items' }] },
-    { key: 'branches', flows: [{ key: 'hours', to: '/branches' }, { key: 'delivery', to: '/branches' }, { key: 'accounts', to: '/branches' }] },
+    { key: 'trips', flows: [{ key: 'plan', to: TRIPS }, { key: 'time', to: TRIPS }, { key: 'send', to: TRIPS }] },
+    { key: 'items', flows: [{ key: 'create', to: '/items/new' }, { key: 'price', to: '/items' }, { key: 'stock', to: '/items' }, { key: 'size', to: '/items/new' }] },
+    { key: 'branches', flows: [{ key: 'hours', to: '/branches' }, { key: 'delivery', to: '/branches' }, { key: 'promo', to: '/branches' }, { key: 'accounts', to: '/branches' }] },
+    { key: 'vehicles', flows: [{ key: 'types', to: '/vehicles' }, { key: 'example', to: '/vehicles' }] },
     { key: 'staff', flows: [{ key: 'add', to: '/staff' }, { key: 'password', to: '/staff' }] },
     { key: 'customers', flows: [{ key: 'segments', to: '/customers' }, { key: 'disable', to: '/customers' }] },
   ],
