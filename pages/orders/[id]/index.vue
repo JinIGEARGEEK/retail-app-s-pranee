@@ -397,6 +397,14 @@
                   <dd v-if="order.delivery_zone" class="font-medium" data-cy="order-delivery-zone">{{ order.delivery_zone }}</dd>
                   <dd class="whitespace-pre-line">{{ order.delivery_address }}</dd>
                 </div>
+                <div v-if="order.trips?.length" data-cy="order-trips">
+                  <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.trips') }}</dt>
+                  <dd v-for="trip in order.trips" :key="trip.number" class="flex flex-wrap items-center gap-x-2">
+                    <span>{{ trip.vehicle_type_name }} · {{ dateFormat(trip.date) }}</span>
+                    <UBadge color="neutral" variant="subtle" size="sm">{{ t(`trips.status.${trip.status}`) }}</UBadge>
+                    <UBadge v-if="trip.is_part" color="info" variant="subtle" size="sm">{{ t('orders.detail.tripPart') }}</UBadge>
+                  </dd>
+                </div>
                 <div v-if="deliveryPeriod" data-cy="order-delivery-period">
                   <dt class="text-xs text-(--color-gray)">{{ t('orders.detail.deliveryPeriod') }}</dt>
                   <dd>{{ deliveryPeriod.days }}</dd>

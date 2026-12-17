@@ -346,6 +346,8 @@ interface Order {
   status_history: OrderStatusEvent[]
   // Delivery orders, once out for delivery: who's bringing it.
   shipment: OrderShipment | null
+  // Delivery trips carrying (part of) the order, on the detail response only.
+  trips?: OrderTrip[]
   created_at: Date
   updated_at: Date
 }
@@ -563,6 +565,8 @@ interface VehicleType {
   name: string
   count: number
   trips_per_day: number
+  // Hours one vehicle works in a day (0.5-24); null = the day is not limited by hours.
+  hours_per_day: number | null
   max_weight_kg: number
   max_volume_m3: number | null
   // Longest item it can carry, in metres (null = no limit set).
@@ -574,11 +578,15 @@ interface VehicleType {
 type VehicleTypeSavePayload = Omit<VehicleType, 'id'>
 
 // Free trips of one vehicle type on one day (all branches share a type).
+// The hours figures are null when the type has no hours limit.
 interface VehicleAvailability {
   vehicle_type_id: number
   capacity: number
   booked: number
   free: number
+  capacity_hours: number | null
+  booked_hours: number
+  free_hours: number | null
 }
 
 // What a set of items weighs and takes up. Volume counts only items with
@@ -630,6 +638,8 @@ interface Trip {
   plate: string
   driver_name: string
   note: string
+  // Estimated time on the road, in hours (counts against the vehicle's day).
+  hours: number
   status: TripStatus
   stops: TripStop[]
   load: TripLoad
@@ -647,6 +657,7 @@ interface TripSavePayload {
   plate: string
   driver_name: string
   note: string
+  hours: number
 }
 
 interface TripStopInput {
@@ -669,4 +680,20 @@ interface TripCandidate {
   lines: (TripStopLine & { ordered: number, remaining: number, unit_load: TripLoad })[]
   // What is still to ship.
   load: TripLoad
+}
+
+// What a customer sees of the trip their delivery rides on.
+interface OrderTrip {
+  number: string
+  // 'YYYY-MM-DD'
+  date: string
+  vehicle_type_name: string
+  status: TripStatus
+  // True when only part of the order is on this trip.
+  is_part: boolean
+}
+
+// Days a branch can't take a delivery because every vehicle is booked.
+interface DeliveryAvailability {
+  full_days: string[]
 }

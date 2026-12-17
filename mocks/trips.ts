@@ -4,7 +4,7 @@
 import { db, save } from './db'
 import type { MockOrder, MockTrip, MockUser } from './db'
 import type { MockRequest, MockResult } from './handlers'
-import { MAX_TRIPS_PER_DAY, MAX_VEHICLES, addLoads, dailyTripCapacity, lineLoad, tripWarnings } from '~/composables/utils/useTrips'
+import { DEFAULT_TRIP_HOURS, MAX_TRIPS_PER_DAY, MAX_TRIP_HOURS, MAX_VEHICLES, MIN_TRIP_HOURS, addLoads, dailyTripCapacity, lineLoad, tripWarnings } from '~/composables/utils/useTrips'
 
 type Handler = (req: MockRequest, match: RegExpMatchArray) => Promise<MockResult> | MockResult
 
@@ -30,13 +30,68 @@ const num = (v: unknown) => (v == null || v === '' ? null : Number(v))
 const body = (req: MockRequest) => (req.body ?? {}) as Record<string, unknown>
 const READY: OrderStatus[] = ['confirmed', 'preparing']
 
+const tripNumber = (t: MockTrip) => `T${t.date.replaceAll('-', '').slice(2)}-${String(t.id).padStart(3, '0')}`
+// A type can be used at a branch when it is shared or that branch's own.
+const usableAt = (type: VehicleType, branchId: number) => type.branch_id === null || type.branch_id === branchId
+
+// Trips and hours of a type on a day (every branch shares a type's vehicles).
+const bookedOn = (typeId: number, date: string, exceptTripId?: number) => {
+  const trips = db().trips.filter(t => t.vehicle_type_id === typeId && t.date === date && t.id !== exceptTripId)
+  return { trips: trips.length, hours: trips.reduce((sum, t) => sum + t.hours, 0) }
+}
+
+const availabilityOf = (type: VehicleType, date: string, exceptTripId?: number): VehicleAvailability => {
+  const capacity = dailyTripCapacity(type)
+  const used = bookedOn(type.id, date, exceptTripId)
+  const capacityHours = type.hours_per_day === null ? null : Math.round(type.count * type.hours_per_day * 10) / 10
+  return {
+    vehicle_type_id: type.id, capacity, booked: used.trips, free: Math.max(0, capacity - used.trips),
+    capacity_hours: capacityHours, booked_hours: used.hours, free_hours: capacityHours === null ? null : Math.max(0, Math.round((capacityHours - used.hours) * 10) / 10),
+  }
+}
+
+// A day is full when no vehicle the branch can use has a trip or half an hour left.
+// A branch with no vehicles set up is not limited at all.
+const isFullDay = (branchId: number, date: string) => {
+  const types = db().vehicle_types.filter(v => usableAt(v, branchId) && v.count > 0)
+  if (!types.length) return false
+  return types.every((v) => {
+    const a = availabilityOf(v, date)
+    return a.free <= 0 || (a.free_hours !== null && a.free_hours < MIN_TRIP_HOURS)
+  })
+}
+
+// Used by the order routes: the days a branch can't take a delivery, and
+// what a customer may see of the trips carrying an order.
+export const fullDeliveryDays = (branchId: number, from: string, to: string): string[] => {
+  const days: string[] = []
+  const cursor = new Date(`${from}T12:00:00`)
+  const end = new Date(`${to}T12:00:00`)
+  for (let i = 0; cursor <= end && i < 120; i++, cursor.setDate(cursor.getDate() + 1)) {
+    const day = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`
+    if (isFullDay(branchId, day)) days.push(day)
+  }
+  return days
+}
+
+export const tripsOfOrder = (order: MockOrder): OrderTrip[] =>
+  db().trips
+    .filter(t => t.stops.some(s => s.order_id === order.id))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .map((t) => {
+      const stop = t.stops.find(s => s.order_id === order.id)!
+      return {
+        number: tripNumber(t), date: t.date, status: t.status,
+        vehicle_type_name: db().vehicle_types.find(v => v.id === t.vehicle_type_id)?.name ?? '',
+        is_part: !order.items.every((it, i) => (stop.lines.find(l => l.line === i)?.quantity ?? 0) === it.quantity),
+      }
+    })
+
 export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
   const { authed, ok, fail, validation, staffOnly, adminOnly, canAccessBranch } = h
 
   const typeOf = (id: number) => db().vehicle_types.find(v => v.id === id)
   const orderOf = (id: number) => db().orders.find(o => o.id === id)
-  // A type can be used at a branch when it is shared or that branch's own.
-  const usableAt = (type: VehicleType, branchId: number) => type.branch_id === null || type.branch_id === branchId
   const visibleType = (user: MockUser, type: VehicleType) => type.branch_id === null || canAccessBranch(user, type.branch_id)
 
   // ── Vehicle types ──
@@ -46,6 +101,7 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     const name = text(raw.name)
     const count = num(raw.count)
     const perDay = num(raw.trips_per_day)
+    const hoursPerDay = num(raw.hours_per_day)
     const weight = num(raw.max_weight_kg)
     const volume = num(raw.max_volume_m3)
     const length = num(raw.max_length_m)
@@ -57,21 +113,18 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     else if (!Number.isInteger(count) || count < 0 || count > MAX_VEHICLES) errors.count = ['invalid']
     if (perDay === null) errors.trips_per_day = ['required']
     else if (!Number.isInteger(perDay) || perDay < 1 || perDay > MAX_TRIPS_PER_DAY) errors.trips_per_day = ['invalid']
+    if (hoursPerDay !== null && (!Number.isFinite(hoursPerDay) || hoursPerDay < MIN_TRIP_HOURS || hoursPerDay > MAX_TRIP_HOURS || Math.round(hoursPerDay * 10) !== hoursPerDay * 10)) errors.hours_per_day = ['invalid']
     if (weight === null) errors.max_weight_kg = ['required']
     else if (!Number.isFinite(weight) || weight <= 0 || weight > 100_000) errors.max_weight_kg = ['invalid']
     if (volume !== null && (!Number.isFinite(volume) || volume <= 0 || volume > 1000)) errors.max_volume_m3 = ['invalid']
     if (length !== null && (!Number.isFinite(length) || length <= 0 || length > 50)) errors.max_length_m = ['invalid']
     if (branchId !== null && !db().branches.some(b => b.id === branchId)) errors.branch_id = ['not_an_option']
     const values: VehicleTypeSavePayload = {
-      name, count: count ?? 0, trips_per_day: perDay ?? 1, max_weight_kg: weight ?? 0, max_volume_m3: volume, max_length_m: length,
+      name, count: count ?? 0, trips_per_day: perDay ?? 1, hours_per_day: hoursPerDay, max_weight_kg: weight ?? 0, max_volume_m3: volume, max_length_m: length,
       has_crane: raw.has_crane === true || raw.has_crane === 'true', branch_id: branchId,
     }
     return { errors, values }
   }
-
-  // Trips of a type on a day (every branch shares a type's vehicles).
-  const booked = (typeId: number, date: string, exceptTripId?: number) =>
-    db().trips.filter(t => t.vehicle_type_id === typeId && t.date === date && t.id !== exceptTripId).length
 
   // ── Trips ──
   // Units of an order line already on trips (optionally only started ones).
@@ -103,12 +156,11 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     const type = typeOf(t.vehicle_type_id)!
     const stops = t.stops.map(toStop).filter((s): s is TripStop => !!s)
     const load = addLoads(stops.map(s => s.load))
-    const ymd = t.date.replaceAll('-', '').slice(2)
     return {
-      id: t.id, number: `T${ymd}-${String(t.id).padStart(3, '0')}`,
+      id: t.id, number: tripNumber(t),
       branch_id: t.branch_id, branch_name: db().branches.find(b => b.id === t.branch_id)?.name ?? '',
       date: t.date, vehicle_type_id: t.vehicle_type_id, vehicle_type_name: type.name,
-      plate: t.plate, driver_name: t.driver_name, note: t.note, status: t.status,
+      plate: t.plate, driver_name: t.driver_name, note: t.note, hours: t.hours, status: t.status,
       stops, load,
       capacity: { max_weight_kg: type.max_weight_kg, max_volume_m3: type.max_volume_m3, max_length_m: type.max_length_m, has_crane: type.has_crane },
       warnings: tripWarnings(load, type),
@@ -130,6 +182,7 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     const plate = text(raw.plate)
     const driver = text(raw.driver_name)
     const note = text(raw.note)
+    const hours = raw.hours == null || raw.hours === '' ? DEFAULT_TRIP_HOURS : Number(raw.hours)
     const branch = db().branches.find(b => b.id === branchId)
     if (!existing && !branch) errors.branch_id = [raw.branch_id ? 'not_found' : 'required']
     if (!date) errors.date = ['required']
@@ -137,11 +190,17 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
     else if (date < today() && date !== existing?.date) errors.date = ['past_date']
     const type = typeOf(typeId)
     if (!type || !usableAt(type, branchId) || !visibleType(user, type)) errors.vehicle_type_id = [raw.vehicle_type_id ? 'not_an_option' : 'required']
-    else if (DAY.test(date) && booked(type.id, date, existing?.id) >= dailyTripCapacity(type)) errors.vehicle_type_id = ['fully_booked']
+    else if (DAY.test(date) && availabilityOf(type, date, existing?.id).free <= 0) errors.vehicle_type_id = ['fully_booked']
+    if (!Number.isFinite(hours) || hours < MIN_TRIP_HOURS || hours > MAX_TRIP_HOURS || Math.round(hours * 10) !== hours * 10) errors.hours = ['invalid']
+    // The hours of the day's other trips plus this one must fit the type's working hours.
+    else if (type && DAY.test(date) && !errors.vehicle_type_id) {
+      const a = availabilityOf(type, date, existing?.id)
+      if (a.free_hours !== null && hours > a.free_hours) errors.hours = ['no_hours']
+    }
     if (plate.length > 20) errors.plate = ['too_long']
     if (driver.length > 60) errors.driver_name = ['too_long']
     if (note.length > 300) errors.note = ['too_long']
-    return { errors, values: { branch_id: branchId, date, vehicle_type_id: typeId, plate, driver_name: driver, note } }
+    return { errors, values: { branch_id: branchId, date, vehicle_type_id: typeId, plate, driver_name: driver, note, hours } }
   }
 
   // Delivery orders with something still to put on a trip.
@@ -186,11 +245,7 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
       const branchId = Number(req.params.branch_id) || null
       const list: VehicleAvailability[] = db().vehicle_types
         .filter(v => visibleType(user, v) && (!branchId || usableAt(v, branchId)))
-        .map((v) => {
-          const capacity = dailyTripCapacity(v)
-          const used = booked(v.id, date)
-          return { vehicle_type_id: v.id, capacity, booked: used, free: Math.max(0, capacity - used) }
-        })
+        .map(v => availabilityOf(v, date))
       return ok(list)
     })],
     ['POST', /^\/vehicle-types$/, authed((req, _m, user) => {
@@ -225,6 +280,21 @@ export const tripRoutes = (h: TripHelpers): [string, RegExp, Handler][] => {
       db().vehicle_types = db().vehicle_types.filter(v => v.id !== type.id)
       save()
       return { status: 204, body: '' }
+    })],
+
+    // Customers (checkout) ask which days a branch can't deliver on.
+    ['GET', /^\/branches\/(\d+)\/delivery-availability$/, authed((req, m) => {
+      const branch = db().branches.find(b => b.id === Number(m[1]))
+      if (!branch) return fail(404, 'NOT_FOUND', 'Branch not found')
+      const { from, to } = req.params
+      const bad: Record<string, string[]> = {}
+      if (!from) bad.from = ['required']
+      else if (!DAY.test(from)) bad.from = ['invalid']
+      if (!to) bad.to = ['required']
+      else if (!DAY.test(to) || (from && DAY.test(from) && to < from)) bad.to = ['invalid']
+      if (Object.keys(bad).length) return validation(bad)
+      const result: DeliveryAvailability = { full_days: fullDeliveryDays(branch.id, from!, to!) }
+      return ok(result)
     })],
 
     // ── Trips ──

@@ -7,7 +7,7 @@
           <UBadge :color="STATUS_COLOR[trip.status]" variant="subtle" size="sm" :data-cy="`trip-status-${trip.id}`">{{ t(`trips.status.${trip.status}`) }}</UBadge>
         </p>
         <p class="text-xs text-(--color-gray)">
-          {{ trip.number }}<template v-if="trip.plate"> · {{ trip.plate }}</template><template v-if="trip.driver_name"> · {{ trip.driver_name }}</template><template v-if="showBranch"> · {{ trip.branch_name }}</template>
+          {{ trip.number }} · {{ t('trips.card.hours', { hours: trip.hours }) }}<template v-if="trip.plate"> · {{ trip.plate }}</template><template v-if="trip.driver_name"> · {{ trip.driver_name }}</template><template v-if="showBranch"> · {{ trip.branch_name }}</template>
         </p>
         <p v-if="trip.note" class="mt-1 text-sm text-(--color-dark-gray)">{{ trip.note }}</p>
       </div>

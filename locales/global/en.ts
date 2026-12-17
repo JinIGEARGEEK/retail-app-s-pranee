@@ -155,6 +155,8 @@ const lang = {
     outside_period: 'Pick a day inside the branch\'s delivery period.',
     fully_booked: 'This vehicle type is fully booked that day.',
     not_ready: 'Orders must be "Preparing" before the trip leaves.',
+    no_vehicle: 'All vehicles are booked that day. Pick another day.',
+    no_hours: 'This vehicle type does not have enough hours left that day.',
     not_delivery: 'This is not a delivery order.',
     other_branch: 'This order belongs to another branch.',
     in_use: 'Can\'t delete or move it: trips use this vehicle type.',

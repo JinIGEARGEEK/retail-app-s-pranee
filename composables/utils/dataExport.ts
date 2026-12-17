@@ -29,6 +29,8 @@ export interface ExportLabels {
   column: (key: string) => string
   active: string
   inactive: string
+  yes: string
+  no: string
   tier: Record<PriceTier, string>
   fulfillment: Record<FulfillmentMethod, string>
   orderStatus: (status: OrderStatus) => string
@@ -40,7 +42,7 @@ export function buildItemsExport(items: ManagedProduct[], ctx: { categories: Cat
   const categoryName = (id: number) => ctx.categories.find(c => c.id === id)?.name ?? ''
   return {
     headers: [
-      ...['sku', 'name', 'category', 'unit', 'price', 'contractor_price', 'description', 'status'].map(labels.column),
+      ...['sku', 'name', 'category', 'unit', 'price', 'contractor_price', 'description', 'status', 'weight_kg', 'length_cm', 'width_cm', 'height_cm', 'needs_crane'].map(labels.column),
       ...branches.map(labels.stockAt),
     ],
     rows: items.map(p => [
@@ -52,6 +54,11 @@ export function buildItemsExport(items: ManagedProduct[], ctx: { categories: Cat
       p.contractor_price ?? '',
       p.description ?? '',
       p.is_active ? labels.active : labels.inactive,
+      p.weight_kg ?? '',
+      p.length_cm ?? '',
+      p.width_cm ?? '',
+      p.height_cm ?? '',
+      p.needs_crane ? labels.yes : labels.no,
       ...branches.map(b => p.stock.find(s => s.branch_id === b.id)?.quantity ?? 0),
     ]),
   }

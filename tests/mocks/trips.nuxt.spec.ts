@@ -47,10 +47,10 @@ describe('mock API: vehicle types', () => {
   })
 
   it('lets only an Admin add, change and delete one, and validates it', async () => {
-    const payload = { name: 'รถ 10 ล้อ', count: 1, trips_per_day: 2, max_weight_kg: 12000, max_volume_m3: null, max_length_m: null, has_crane: false, branch_id: null }
+    const payload = { name: 'รถ 10 ล้อ', count: 1, trips_per_day: 2, hours_per_day: null, max_weight_kg: 12000, max_volume_m3: null, max_length_m: null, has_crane: false, branch_id: null }
     expect((await call('POST', '/vehicle-types', payload, BPL)).status).toBe(403)
-    const bad = fields(await call('POST', '/vehicle-types', { ...payload, name: '', count: -1, trips_per_day: 0, max_weight_kg: 0, max_volume_m3: -2, branch_id: 99 }))
-    expect(bad).toMatchObject({ name: ['required'], count: ['invalid'], trips_per_day: ['invalid'], max_weight_kg: ['invalid'], max_volume_m3: ['invalid'], branch_id: ['not_an_option'] })
+    const bad = fields(await call('POST', '/vehicle-types', { ...payload, name: '', count: -1, trips_per_day: 0, hours_per_day: 30, max_weight_kg: 0, max_volume_m3: -2, branch_id: 99 }))
+    expect(bad).toMatchObject({ name: ['required'], count: ['invalid'], trips_per_day: ['invalid'], max_weight_kg: ['invalid'], max_volume_m3: ['invalid'], branch_id: ['not_an_option'], hours_per_day: ['invalid'] })
     expect(fields(await call('POST', '/vehicle-types', { ...payload, name: 'รถกระบะ 4 ล้อ' })).name).toEqual(['duplicate'])
     const created = data<VehicleType>(await call('POST', '/vehicle-types', payload))
     expect(created.id).toBe(4)
@@ -59,7 +59,7 @@ describe('mock API: vehicle types', () => {
   })
 
   it('keeps a branch\'s own type away from other branches', async () => {
-    const own = data<VehicleType>(await call('POST', '/vehicle-types', { name: 'รถของหนองนกเขียน', count: 1, trips_per_day: 2, max_weight_kg: 1500, max_volume_m3: null, max_length_m: null, has_crane: false, branch_id: 2 }))
+    const own = data<VehicleType>(await call('POST', '/vehicle-types', { name: 'รถของหนองนกเขียน', count: 1, trips_per_day: 2, hours_per_day: null, max_weight_kg: 1500, max_volume_m3: null, max_length_m: null, has_crane: false, branch_id: 2 }))
     // Staff at branch 1 neither see it nor can use it.
     expect(data<VehicleType[]>(await call('GET', '/vehicle-types', null, BPL)).some(v => v.id === own.id)).toBe(false)
     expect(fields(await call('POST', '/trips', { branch_id: 1, date: day(1), vehicle_type_id: own.id, plate: '', driver_name: '', note: '' }, BPL)).vehicle_type_id).toEqual(['not_an_option'])
@@ -84,7 +84,7 @@ describe('mock API: trips', () => {
     expect(trip).toMatchObject({ status: 'planned', vehicle_type_name: 'รถเฮี๊ยบ 6 ล้อ (ติดเครน)', stops: [], warnings: [] })
     expect(trip.number).toMatch(/^T\d{6}-001$/)
     const avail = data<VehicleAvailability[]>(await call('GET', '/vehicle-types/availability', null, BPL, { date: day(1) }))
-    expect(avail.find(a => a.vehicle_type_id === 3)).toEqual({ vehicle_type_id: 3, capacity: 2, booked: 1, free: 1 })
+    expect(avail.find(a => a.vehicle_type_id === 3)).toEqual({ vehicle_type_id: 3, capacity: 2, booked: 1, free: 1, capacity_hours: 8, booked_hours: 2, free_hours: 6 })
     // Another day is untouched.
     expect(data<VehicleAvailability[]>(await call('GET', '/vehicle-types/availability', null, BPL, { date: day(2) })).find(a => a.vehicle_type_id === 3)!.booked).toBe(0)
   })
@@ -240,5 +240,90 @@ describe('mock API: trips', () => {
     expect(bad).toMatchObject({ weight_kg: ['invalid'], length_cm: ['invalid'], width_cm: ['invalid'], height_cm: ['invalid'] })
     const cleared = data<ManagedProduct>(await send({ weight_kg: '', length_cm: '', width_cm: '', height_cm: '' }))
     expect(cleared).toMatchObject({ weight_kg: null, length_cm: null, width_cm: null, height_cm: null })
+  })
+
+  it('counts the hours of a trip against the working hours of the vehicles that day', async () => {
+    // The crane truck works 8 hours a day: 3 + 4 hours fit, another 2 do not.
+    await newTrip({ vehicle_type_id: 3, hours: 3 })
+    await newTrip({ vehicle_type_id: 3, hours: 4 })
+    const avail = data<VehicleAvailability[]>(await call('GET', '/vehicle-types/availability', null, ADMIN, { date: day(1) })).find(a => a.vehicle_type_id === 3)!
+    expect(avail).toMatchObject({ booked: 2, booked_hours: 7, capacity_hours: 8, free_hours: 1 })
+    // Only 1 hour is left, and both of its trips are taken anyway: try the 6-wheel truck with long trips.
+    await newTrip({ vehicle_type_id: 2, hours: 5 })
+    expect(fields(await call('POST', '/trips', { branch_id: 1, date: day(1), vehicle_type_id: 2, plate: '', driver_name: '', note: '', hours: 4 })).hours).toEqual(['no_hours'])
+    expect((await call('POST', '/trips', { branch_id: 1, date: day(1), vehicle_type_id: 2, plate: '', driver_name: '', note: '', hours: 3 })).status).toBe(201)
+    // A trip's hours must be a sensible number.
+    expect(fields(await call('POST', '/trips', { branch_id: 1, date: day(2), vehicle_type_id: 1, plate: '', driver_name: '', note: '', hours: 0 })).hours).toEqual(['invalid'])
+    expect(fields(await call('POST', '/trips', { branch_id: 1, date: day(2), vehicle_type_id: 1, plate: '', driver_name: '', note: '', hours: 25 })).hours).toEqual(['invalid'])
+  })
+
+  it('does not limit by hours when the type sets none', async () => {
+    const type = data<VehicleType[]>(await call('GET', '/vehicle-types')).find(v => v.id === 1)!
+    await call('PUT', '/vehicle-types/1', { ...type, hours_per_day: null })
+    for (let i = 0; i < 4; i++) await newTrip({ vehicle_type_id: 1, hours: 20 })
+    expect(data<VehicleAvailability[]>(await call('GET', '/vehicle-types/availability', null, ADMIN, { date: day(1) })).find(a => a.vehicle_type_id === 1)).toMatchObject({ capacity_hours: null, free_hours: null, booked_hours: 80 })
+  })
+
+  it('shows a customer the trip their delivery is on, and nothing for pickup', async () => {
+    const order = await readyOrder([{ product_id: 1, quantity: 30 }])
+    const first = await newTrip({ vehicle_type_id: 1 })
+    const second = await newTrip({ vehicle_type_id: 1, date: day(2) })
+    expect(data<Order>(await call('GET', `/orders/${order.id}`, null, CUSTOMER)).trips).toEqual([])
+    await call('PUT', `/trips/${first.id}/stops`, { stops: [{ order_id: order.id, lines: [{ line: 0, quantity: 18 }] }] })
+    await call('PUT', `/trips/${second.id}/stops`, { stops: [{ order_id: order.id, lines: [{ line: 0, quantity: 12 }] }] })
+    const trips = data<Order>(await call('GET', `/orders/${order.id}`, null, CUSTOMER)).trips!
+    expect(trips).toEqual([
+      { number: first.number, date: day(1), vehicle_type_name: 'รถกระบะ 4 ล้อ', status: 'planned', is_part: true },
+      { number: second.number, date: day(2), vehicle_type_name: 'รถกระบะ 4 ล้อ', status: 'planned', is_part: true },
+    ])
+    // No plate or driver for the customer: the shipment says who brings it once it leaves.
+    expect(JSON.stringify(trips)).not.toContain('1กก')
+    const pickup = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { per_page: '200' })).find(o => o.fulfillment === 'pickup')!
+    expect(data<Order>(await call('GET', `/orders/${pickup.id}`, null, CUSTOMER)).trips).toEqual([])
+  })
+
+  it('blocks a delivery day for customers once every vehicle is booked', async () => {
+    // Keep only the crane truck (2 trips a day) in use.
+    for (const id of [1, 2]) {
+      const type = data<VehicleType[]>(await call('GET', '/vehicle-types')).find(v => v.id === id)!
+      await call('PUT', `/vehicle-types/${id}`, { ...type, count: 0 })
+    }
+    const open = [1, 2, 3].map(day).find(d => new Date(`${d}T12:00:00`).getDay() !== 0)!
+    const offset = [1, 2, 3].find(n => day(n) === open)!
+    const range = { from: day(0), to: day(4) }
+    expect(data<DeliveryAvailability>(await call('GET', '/branches/1/delivery-availability', null, CUSTOMER, range)).full_days).toEqual([])
+    await newTrip({ vehicle_type_id: 3, date: open })
+    await newTrip({ vehicle_type_id: 3, date: open })
+    expect(data<DeliveryAvailability>(await call('GET', '/branches/1/delivery-availability', null, CUSTOMER, range)).full_days).toEqual([open])
+    expect(data<DeliveryAvailability>(await call('GET', '/branches/2/delivery-availability', null, CUSTOMER, range)).full_days).toEqual([open])
+
+    const place = (token: string) => {
+      const form = new FormData()
+      const body = { branch_id: '1', contact_name: 'Somchai', contact_tel: '0812345678', fulfillment: 'delivery', delivery_address: 'x', delivery_zone_id: '1', preferred_date: open, note: '', items: JSON.stringify([{ product_id: 1, quantity: 1 }]) }
+      for (const [k, v] of Object.entries(body)) form.append(k, v)
+      if (token === CUSTOMER) form.append('slip', new File([new Uint8Array([137, 80, 78, 71])], 'slip.png', { type: 'image/png' }))
+      else form.append('customer_id', '1')
+      return call('POST', '/orders', form, token)
+    }
+    expect(offset).toBeGreaterThan(0)
+    expect(fields(await place(CUSTOMER)).preferred_date).toEqual(['no_vehicle'])
+    // Staff may still book the day, and pickup is never blocked.
+    expect((await place(ADMIN)).status).toBe(201)
+  })
+
+  it('does not block any day while no vehicle is set up', async () => {
+    for (const type of data<VehicleType[]>(await call('GET', '/vehicle-types'))) await call('PUT', `/vehicle-types/${type.id}`, { ...type, count: 0 })
+    expect(data<DeliveryAvailability>(await call('GET', '/branches/1/delivery-availability', null, CUSTOMER, { from: day(0), to: day(4) })).full_days).toEqual([])
+    expect(fields(await call('GET', '/branches/1/delivery-availability', null, CUSTOMER, { from: 'x', to: day(4) })).from).toEqual(['invalid'])
+  })
+
+  it('imports weight and size for items, keeps blanks, and rejects bad numbers', async () => {
+    const run = (rows: Record<string, unknown>[]) => call('POST', '/products/import', { rows })
+    const result = data<{ updated: number, created: number, skipped: number, errors: { row: number, field: string, code: string }[] }>(
+      await run([{ row: 2, sku: 'CEM-50', weight_kg: 49, length_cm: 61, needs_crane: true }, { row: 3, sku: 'MOR-40', weight_kg: 0 }, { row: 4, sku: 'DB-12', length_cm: 99999 }]))
+    expect(result).toMatchObject({ updated: 1, skipped: 2 })
+    expect(result.errors).toEqual([{ row: 3, field: 'weight_kg', code: 'invalid' }, { row: 4, field: 'length_cm', code: 'invalid' }])
+    // Weight, length and the crane flag changed; width and height kept what they had.
+    expect(data<ManagedProduct>(await call('GET', '/products/1'))).toMatchObject({ weight_kg: 49, length_cm: 61, width_cm: 40, height_cm: 12, needs_crane: true })
   })
 })

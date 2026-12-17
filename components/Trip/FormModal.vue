@@ -32,6 +32,10 @@
           size="lg"
           data-cy="trip-vehicle"
         />
+        <div class="sm:col-span-2">
+          <InputText v-model="form.hours" :label="t('trips.form.hours')" name="hours" rules="required|positive_amount" inputmode="decimal" :decimals="1" size="lg" data-cy="trip-hours" />
+          <p class="mt-1 text-xs text-(--color-gray)" data-cy="trip-hours-hint">{{ hoursHint }}</p>
+        </div>
         <InputText v-model="form.plate" :label="t('trips.form.plate')" :placeholder="t('trips.form.platePlaceholder')" name="plate" rules="max:20" size="lg" data-cy="trip-plate" />
         <InputText v-model="form.driver_name" :label="t('trips.form.driver')" name="driver_name" rules="max:60" size="lg" data-cy="trip-driver" />
         <InputTextarea v-model="form.note" class="sm:col-span-2" :label="t('trips.form.note')" name="note" rows="2" maxlength="300" data-cy="trip-note" />
@@ -71,13 +75,14 @@ const availability = ref<VehicleAvailability[]>([])
 const loadingTypes = ref(true)
 const saving = ref(false)
 
-const form = reactive({ branch_id: '' as string, date: '', vehicle_type_id: null as string | null, plate: '', driver_name: '', note: '' })
+const form = reactive({ branch_id: '' as string, date: '', vehicle_type_id: null as string | null, hours: '2' as string | number, plate: '', driver_name: '', note: '' })
 const branchId = computed(() => Number(form.branch_id) || null)
 
 const fill = () => {
   form.branch_id = String(props.trip?.branch_id ?? props.defaultBranchId ?? branches.value[0]?.id ?? '')
   form.date = props.trip?.date ?? props.defaultDate
   form.vehicle_type_id = props.trip ? String(props.trip.vehicle_type_id) : null
+  form.hours = props.trip?.hours ?? 2
   form.plate = props.trip?.plate ?? ''
   form.driver_name = props.trip?.driver_name ?? ''
   form.note = props.trip?.note ?? ''
@@ -117,12 +122,24 @@ const vehicleOptions = computed(() => types.value
     const own = props.trip?.vehicle_type_id === v.id && props.trip.date === form.date
     // Editing: the trip's own seat is not counted against it.
     const free = (row?.free ?? 0) + (own ? 1 : 0)
-    return {
-      value: String(v.id),
-      disabled: !!row && free <= 0,
-      label: row && free <= 0 ? t('trips.form.vehicleFull', { name: v.name }) : row ? t('trips.form.vehicleOption', { name: v.name, free, capacity: row.capacity }) : v.name,
-    }
+    const freeHours = row?.free_hours == null ? null : row.free_hours + (own ? props.trip!.hours : 0)
+    const label = !row
+      ? v.name
+      : free <= 0 || (freeHours !== null && freeHours < 0.5)
+        ? t('trips.form.vehicleFull', { name: v.name })
+        : freeHours === null
+          ? t('trips.form.vehicleOption', { name: v.name, free, capacity: row.capacity })
+          : t('trips.form.vehicleOptionHours', { name: v.name, free, capacity: row.capacity, hours: freeHours })
+    return { value: String(v.id), disabled: !!row && (free <= 0 || (freeHours !== null && freeHours < 0.5)), label }
   }))
+
+// How many hours the picked vehicle still has that day.
+const hoursHint = computed(() => {
+  const row = availability.value.find(a => String(a.vehicle_type_id) === form.vehicle_type_id)
+  if (!row || row.free_hours === null) return t('trips.form.hoursHint')
+  const own = props.trip && String(props.trip.vehicle_type_id) === form.vehicle_type_id && props.trip.date === form.date ? props.trip.hours : 0
+  return t('trips.form.hoursLeft', { free: row.free_hours + own, capacity: row.capacity_hours })
+})
 
 const onSubmit = async (values: Record<string, unknown>, context: SubmissionContext) => {
   if (saving.value) return
@@ -131,6 +148,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     branch_id: Number(form.branch_id),
     date: form.date,
     vehicle_type_id: Number(form.vehicle_type_id),
+    hours: Number(String(form.hours).replace(/,/g, '')),
     plate: form.plate.trim(),
     driver_name: form.driver_name.trim(),
     note: form.note.trim(),

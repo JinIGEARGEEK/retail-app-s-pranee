@@ -66,6 +66,8 @@ export default {
     branch: 'Branch',
     fulfillment: 'Receiving',
     address: 'Delivery address',
+    trips: 'Delivery trip',
+    tripPart: 'Part of the order',
     deliveryPeriod: 'Delivery period',
     deliveryPeriodRange: '{from}-{to} days after you order',
     deliveryPeriodOne: 'About {days} day(s) after you order',

@@ -31,6 +31,8 @@ export const useDataTransfer = (kind: ImportKind) => {
     column: columnLabel,
     active: t('imports.export.active'),
     inactive: t('imports.export.inactive'),
+    yes: t('imports.export.yes'),
+    no: t('imports.export.no'),
     tier: { general: t('global.priceTier.generalShort'), contractor: t('global.priceTier.contractorShort') },
     fulfillment: { pickup: t('global.fulfillment.pickup'), delivery: t('global.fulfillment.delivery') },
     orderStatus: orderStatusLabel,
@@ -129,8 +131,8 @@ export const useDataTransfer = (kind: ImportKind) => {
       const category = catalogStore.categories[0]?.name ?? ''
       const stock = branchStore.items.map((_, i) => String(i === 0 ? 50 : 20))
       return [
-        ['TEST-001', 'ตัวอย่าง ปูนกาวติดกระเบื้อง 20 กก.', category, 'ถุง', '185', '172', 'ตัวอย่างสินค้า', 'ใช้งาน', ...stock],
-        ['TEST-002', 'ตัวอย่าง ตะปูตอกไม้ 2 นิ้ว 1 กก.', category, 'กล่อง', '65', '', '', 'ซ่อน', ...stock.map(() => '0')],
+        ['TEST-001', 'ตัวอย่าง ปูนกาวติดกระเบื้อง 20 กก.', category, 'ถุง', '185', '172', 'ตัวอย่างสินค้า', 'ใช้งาน', '20', '40', '30', '10', 'ไม่ใช่', ...stock],
+        ['TEST-002', 'ตัวอย่าง ตะปูตอกไม้ 2 นิ้ว 1 กก.', category, 'กล่อง', '65', '', '', 'ซ่อน', '1', '', '', '', '', ...stock.map(() => '0')],
       ]
     }
     if (kind === 'customers') {

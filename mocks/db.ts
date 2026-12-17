@@ -58,6 +58,7 @@ export interface MockTrip {
   plate: string
   driver_name: string
   note: string
+  hours: number
   status: TripStatus
   stops: { order_id: number, lines: { line: number, quantity: number }[] }[]
   created_at: string
@@ -204,9 +205,9 @@ const itemSize = (id: number) => {
 
 // The shop's vehicles, shared by every branch for now (branch_id null).
 const seedVehicleTypes = (): VehicleType[] => [
-  { id: 1, name: 'รถกระบะ 4 ล้อ', count: 2, trips_per_day: 4, max_weight_kg: 1000, max_volume_m3: 2, max_length_m: 2, has_crane: false, branch_id: null },
-  { id: 2, name: 'รถบรรทุก 6 ล้อ', count: 1, trips_per_day: 3, max_weight_kg: 5000, max_volume_m3: 12, max_length_m: 10, has_crane: false, branch_id: null },
-  { id: 3, name: 'รถเฮี๊ยบ 6 ล้อ (ติดเครน)', count: 1, trips_per_day: 2, max_weight_kg: 4000, max_volume_m3: 10, max_length_m: 7, has_crane: true, branch_id: null },
+  { id: 1, name: 'รถกระบะ 4 ล้อ', count: 2, trips_per_day: 4, hours_per_day: 8, max_weight_kg: 1000, max_volume_m3: 2, max_length_m: 2, has_crane: false, branch_id: null },
+  { id: 2, name: 'รถบรรทุก 6 ล้อ', count: 1, trips_per_day: 3, hours_per_day: 8, max_weight_kg: 5000, max_volume_m3: 12, max_length_m: 10, has_crane: false, branch_id: null },
+  { id: 3, name: 'รถเฮี๊ยบ 6 ล้อ (ติดเครน)', count: 1, trips_per_day: 2, hours_per_day: 8, max_weight_kg: 4000, max_volume_m3: 10, max_length_m: 7, has_crane: true, branch_id: null },
 ]
 
 const seed = (): MockDb => {
@@ -684,6 +685,9 @@ export const db = (): MockDb => {
     // sizes for the seeded items.
     cache.vehicle_types ??= seedVehicleTypes()
     cache.trips ??= []
+    // Data saved before trips had hours: a limit-free type and two-hour trips.
+    for (const v of cache.vehicle_types) v.hours_per_day ??= null
+    for (const t of cache.trips) t.hours ??= 2
     for (const p of cache.products) {
       if (p.weight_kg === undefined) Object.assign(p, itemSize(p.id), p.id > 18 ? { weight_kg: null, length_cm: null, width_cm: null, height_cm: null } : {})
     }

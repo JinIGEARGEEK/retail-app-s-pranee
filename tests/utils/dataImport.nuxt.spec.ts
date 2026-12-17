@@ -150,3 +150,30 @@ describe('orders import', () => {
     ])
   })
 })
+
+describe('items import: weight and size', () => {
+  const fields = itemImportFields([{ id: 1, code: 'BPL', name: 'สาขาบ้านพลับ' }])
+  const run = (rows: string[][]) => {
+    const parsed = parseImportSheet([['SKU', 'น้ำหนัก', 'ยาว', 'กว้าง', 'สูง', 'ต้องใช้เครน'], ...rows])
+    if (!parsed.ok) throw new Error(parsed.reason)
+    const mapping = suggestImportMapping(parsed.headers, fields, {})
+    return buildItemImport(parsed.rows, mapping, { categories: [], branches: [{ id: 1 }] })
+  }
+
+  it('reads weight, sizes and the crane choice, in Thai or English words', () => {
+    const plan = run([['A', '12.5', '100', '20', '5', 'ใช่'], ['B', '1,200', '', '', '', 'no']])
+    expect(plan.rows.map(r => r.error)).toEqual([null, null])
+    expect(plan.records[0]).toMatchObject({ weight_kg: 12.5, length_cm: 100, width_cm: 20, height_cm: 5, needs_crane: true })
+    expect(plan.records[1]).toMatchObject({ weight_kg: 1200, needs_crane: false })
+  })
+
+  it('flags numbers that are not more than 0 or too big, and unknown crane words', () => {
+    const plan = run([['A', '0', '', '', '', ''], ['B', '', '99999', '', '', ''], ['C', '', '', '', '', 'maybe'], ['D', 'abc', '', '', '', '']])
+    expect(plan.rows.map(r => r.error)).toEqual([
+      { field: 'weight_kg', code: 'invalid' },
+      { field: 'length_cm', code: 'invalid' },
+      { field: 'needs_crane', code: 'invalid' },
+      { field: 'weight_kg', code: 'invalid' },
+    ])
+  })
+})

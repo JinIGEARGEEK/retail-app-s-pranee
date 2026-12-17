@@ -11,7 +11,7 @@ const CATEGORIES = [{ id: 1, name: 'วัสดุก่อสร้าง', ic
 
 const COLUMN_NAMES: Record<string, string> = {
   sku: 'SKU', name: 'Item name', category: 'Category', unit: 'Unit', price: 'General price', contractor_price: 'Contractor price',
-  description: 'Description', status: 'Status', email: 'Email', first_name: 'First name', last_name: 'Last name', tel: 'Phone', price_tier: 'Price list',
+  description: 'Description', status: 'Status', weight_kg: 'Weight per unit (kg)', length_cm: 'Length (cm)', width_cm: 'Width (cm)', height_cm: 'Height (cm)', needs_crane: 'Needs crane', email: 'Email', first_name: 'First name', last_name: 'Last name', tel: 'Phone', price_tier: 'Price list',
   number: 'Order number', date: 'Order date', branch: 'Branch', contact_name: 'Contact name', contact_tel: 'Contact phone', fulfillment: 'Fulfillment',
   delivery_address: 'Delivery address', note: 'Note', quantity: 'Quantity', unit_price: 'Unit price', delivery_fee: 'Delivery fee',
   item_name: 'Item name', line_total: 'Line total', order_total: 'Order total', orders: 'Orders', paid_orders: 'Paid orders',
@@ -21,6 +21,8 @@ const LABELS: ExportLabels = {
   column: key => COLUMN_NAMES[key] ?? key,
   active: 'Active',
   inactive: 'Inactive',
+  yes: 'Yes',
+  no: 'No',
   tier: { general: 'General', contractor: 'Contractor' },
   fulfillment: { pickup: 'Pick up', delivery: 'Delivery' },
   orderStatus: status => `status:${status}`,
@@ -38,6 +40,11 @@ const product = (overrides: Partial<ManagedProduct> = {}): ManagedProduct => ({
   contractor_price: 130,
   image_url: null,
   is_active: true,
+  weight_kg: 50,
+  length_cm: 60,
+  width_cm: 40,
+  height_cm: 12,
+  needs_crane: false,
   stock: [{ branch_id: 1, quantity: 40, low_stock_at: 5 }],
   created_at: new Date(),
   updated_at: new Date(),
@@ -54,19 +61,19 @@ describe('exportDate', () => {
 
 describe('items export', () => {
   const sheet = buildItemsExport(
-    [product(), product({ id: 2, sku: 'NAIL', contractor_price: null, is_active: false, stock: [] })],
+    [product(), product({ id: 2, sku: 'NAIL', contractor_price: null, is_active: false, weight_kg: null, length_cm: null, width_cm: null, height_cm: null, needs_crane: true, stock: [] })],
     { categories: CATEGORIES, branches: BRANCHES, labels: LABELS },
   )
 
   it('has a column per branch and a row per item, stock 0 where there is none', () => {
     expect(sheet.headers.slice(-2)).toEqual(['Stock สาขาบ้านพลับ', 'Stock สาขาหนองนกเขียน'])
-    expect(sheet.rows[0]).toEqual(['CEM-50', 'Cement', 'วัสดุก่อสร้าง', 'bag', 145, 130, 'Grey', 'Active', 40, 0])
-    expect(sheet.rows[1]).toEqual(['NAIL', 'Cement', 'วัสดุก่อสร้าง', 'bag', 145, '', 'Grey', 'Inactive', 0, 0])
+    expect(sheet.rows[0]).toEqual(['CEM-50', 'Cement', 'วัสดุก่อสร้าง', 'bag', 145, 130, 'Grey', 'Active', 50, 60, 40, 12, 'No', 40, 0])
+    expect(sheet.rows[1]).toEqual(['NAIL', 'Cement', 'วัสดุก่อสร้าง', 'bag', 145, '', 'Grey', 'Inactive', '', '', '', '', 'Yes', 0, 0])
   })
 
   it('only lists the branches it is given (staff see their own)', () => {
     const own = buildItemsExport([product()], { categories: CATEGORIES, branches: [BRANCHES[0]!], labels: LABELS })
-    expect(own.headers).toHaveLength(9)
+    expect(own.headers).toHaveLength(14)
   })
 
   it('reads back through the import with no problems', () => {
@@ -81,6 +88,10 @@ describe('items export', () => {
     const plan = buildItemImport(parsed.rows, mapping, { categories: CATEGORIES as Category[], branches: BRANCHES })
     expect(plan.rows.every(r => !r.error)).toBe(true)
     expect(plan.records).toHaveLength(2)
+    // The weight and size come back as they went out; a blank cell stays unset.
+    expect(plan.records[0]).toMatchObject({ weight_kg: 50, length_cm: 60, width_cm: 40, height_cm: 12, needs_crane: false })
+    expect(plan.records[1]).toMatchObject({ needs_crane: true })
+    expect(plan.records[1]).not.toHaveProperty('weight_kg')
   })
 })
 

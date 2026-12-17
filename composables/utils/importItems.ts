@@ -15,11 +15,23 @@ export interface ItemImportRecord {
   unit?: string
   price?: number
   contractor_price?: number
+  // Per unit, for delivery trips: a blank cell keeps what the item has.
+  weight_kg?: number
+  length_cm?: number
+  width_cm?: number
+  height_cm?: number
+  needs_crane?: boolean
   is_active?: boolean
   stock?: { branch_id: number, quantity: number }[]
 }
 
 export const ITEM_STOCK_PREFIX = 'stock_'
+
+const CRANE_CHOICES: Record<'true' | 'false', string[]> = {
+  true: ['yes', 'y', 'true', '1', 'needs crane', 'ใช่', 'ต้องใช้', 'ต้องใช้เครน', 'มี'],
+  false: ['no', 'n', 'false', '0', 'ไม่', 'ไม่ใช่', 'ไม่ต้อง', 'ไม่ต้องใช้เครน', 'ไม่มี'],
+}
+const SIZE_KEYS = ['weight_kg', 'length_cm', 'width_cm', 'height_cm'] as const
 
 export const itemImportFields = (branches: Pick<Branch, 'id' | 'code' | 'name'>[]): ImportFieldDef[] => [
   { key: 'sku', aliases: ['sku', 'code', 'item code', 'product code', 'barcode', 'รหัส', 'รหัสสินค้า', 'รหัสสินค้า sku', 'บาร์โค้ด'] },
@@ -29,6 +41,11 @@ export const itemImportFields = (branches: Pick<Branch, 'id' | 'code' | 'name'>[
   { key: 'price', aliases: ['price', 'general price', 'retail price', 'selling price', 'unit price', 'ราคา', 'ราคาขาย', 'ราคาทั่วไป', 'ราคาปลีก', 'ราคาต่อหน่วย'] },
   { key: 'contractor_price', aliases: ['contractor price', 'contractor', 'wholesale price', 'trade price', 'ราคาผู้รับเหมา', 'ราคาช่าง', 'ราคาส่ง'] },
   { key: 'description', aliases: ['description', 'details', 'detail', 'รายละเอียด', 'คำอธิบาย', 'รายละเอียดสินค้า'] },
+  { key: 'weight_kg', aliases: ['weight', 'weight kg', 'weight per unit', 'น้ำหนัก', 'น้ำหนักต่อหน่วย', 'น้ำหนัก กก'] },
+  { key: 'length_cm', aliases: ['length', 'length cm', 'ยาว', 'ความยาว', 'ความยาว ซม'] },
+  { key: 'width_cm', aliases: ['width', 'width cm', 'กว้าง', 'ความกว้าง', 'ความกว้าง ซม'] },
+  { key: 'height_cm', aliases: ['height', 'height cm', 'สูง', 'ความสูง', 'ความสูง ซม'] },
+  { key: 'needs_crane', aliases: ['needs crane', 'crane', 'ต้องใช้เครน', 'ใช้เครน', 'เครน'] },
   { key: 'status', aliases: ['status', 'active', 'visible', 'on sale', 'สถานะ', 'สถานะสินค้า', 'แสดงในร้าน', 'วางขาย'] },
   ...branches.map(b => ({
     key: `${ITEM_STOCK_PREFIX}${b.id}`,
@@ -86,6 +103,15 @@ export function buildItemImport(rows: ImportSheetRow[], mapping: string[], ctx: 
       record.description = v('description')
       if (record.description.length > 300) fail('description', 'too_long')
     }
+    for (const key of SIZE_KEYS) {
+      const n = parseImportNumber(v(key))
+      if (n === null) continue
+      if (!Number.isFinite(n) || n <= 0 || n > (key === 'weight_kg' ? MAX_ITEM_WEIGHT_KG : MAX_ITEM_SIZE_CM) || Math.round(n * 1000) !== n * 1000) fail(key, 'invalid')
+      else record[key] = n
+    }
+    const crane = parseImportChoice(v('needs_crane'), CRANE_CHOICES)
+    if (crane === null) fail('needs_crane', 'invalid')
+    else if (crane !== undefined) record.needs_crane = crane === 'true'
     const active = parseImportChoice(v('status'), ACTIVE_CHOICES)
     if (active === null) fail('status', 'invalid')
     else if (active !== undefined) record.is_active = active === 'true'

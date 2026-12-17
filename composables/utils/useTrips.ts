@@ -49,6 +49,9 @@ export const fillPercent = (used: number, max: number | null | undefined) =>
 // Trips a day can hold for a vehicle type.
 export const dailyTripCapacity = (type: Pick<VehicleType, 'count' | 'trips_per_day'>) => type.count * type.trips_per_day
 
+export const MIN_TRIP_HOURS = 0.5
+export const MAX_TRIP_HOURS = 24
+export const DEFAULT_TRIP_HOURS = 2
 export const MAX_VEHICLES = 200
 export const MAX_TRIPS_PER_DAY = 20
 export const MAX_ITEM_WEIGHT_KG = 100_000

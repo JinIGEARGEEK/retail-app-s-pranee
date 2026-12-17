@@ -26,6 +26,12 @@ export const useTripsStore = defineStore('trips', {
       const response = await $api.get<ApiResponse<VehicleAvailability[]>>('/vehicle-types/availability', { params: { date, branch_id: branchId || undefined } })
       return response.data.data
     },
+    // Days a branch can't take a delivery (every vehicle booked); customers use it at checkout.
+    async fetchFullDays (branchId: number, from: string, to: string): Promise<string[]> {
+      const { $api } = useNuxtApp()
+      const response = await $api.get<ApiResponse<DeliveryAvailability>>(`/branches/${branchId}/delivery-availability`, { params: { from, to } })
+      return response.data.data.full_days
+    },
     async fetchTrips (params: { date?: string, branch_id?: number | null, status?: TripStatus }): Promise<Trip[]> {
       const { $api } = useNuxtApp()
       const response = await $api.get<ApiResponse<Trip[]>>('/trips', { params: { ...params, branch_id: params.branch_id || undefined } })

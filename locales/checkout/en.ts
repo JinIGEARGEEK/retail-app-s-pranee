@@ -18,6 +18,7 @@ export default {
     deliveryPeriod: 'Delivery takes {from}-{to} days after you order',
     deliveryPeriodOne: 'Delivery takes about {days} day(s) after you order',
     deliveryPeriodSameDay: 'Delivered on the day you order',
+    fullDaysHint: 'Days you can\'t pick are fully booked for delivery.',
     dateWindowHint: 'You can pick from {from} to {to}, the branch\'s delivery period',
     deliveryZoneHint: 'Your area isn\'t listed? Call the branch, or pick up at the branch.',
     deliveryAddress: 'Delivery address',

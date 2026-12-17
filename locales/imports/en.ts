@@ -11,6 +11,8 @@ export default {
     empty: 'Nothing to export with these filters',
     active: 'Active',
     inactive: 'Inactive',
+    yes: 'Yes',
+    no: 'No',
     sheet: { items: 'Items', customers: 'Customers', orders: 'Orders' },
     columns: {
       item_name: 'Item name',
@@ -89,6 +91,7 @@ export default {
       'New items need a name, category, unit and general price.',
       'Category is a category name as in the app; status is "active" or "hidden".',
       'One stock column per branch (optional).',
+      'Weight and size per unit are optional and plan delivery trips. Use "yes" or "no" for needs crane.',
     ],
     fields: {
       sku: 'SKU',
@@ -99,6 +102,11 @@ export default {
       contractor_price: 'Contractor price',
       description: 'Description',
       status: 'Status',
+      weight_kg: 'Weight per unit (kg)',
+      length_cm: 'Length (cm)',
+      width_cm: 'Width (cm)',
+      height_cm: 'Height (cm)',
+      needs_crane: 'Needs crane',
     },
   },
   customers: {

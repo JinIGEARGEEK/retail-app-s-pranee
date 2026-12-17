@@ -115,6 +115,7 @@
                   data-cy="checkout-date"
                 />
                 <p v-if="dateWindow" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-date-window">{{ t('checkout.fields.dateWindowHint', { from: dateLabel(dateWindow.from), to: dateLabel(dateWindow.to) }) }}</p>
+                <p v-if="fullDays.length" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-full-days">{{ t('checkout.fields.fullDaysHint') }}</p>
                 <p v-if="closedDaysText" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-closed-days">{{ closedDaysText }}</p>
               </div>
               <InputTextarea
@@ -261,7 +262,8 @@ const { t } = useI18n()
 definePageMeta({ hideTabBar: true })
 useHead({ title: t('checkout.pageTitle') })
 
-const { currency, dateFormat } = useFormatter()
+const { currency, dateFormat, toDateInputValue } = useFormatter()
+const tripsStore = useTripsStore()
 const dateLabel = (day: string) => dateFormat(day)
 const { error } = useNotify()
 const { notifyApiError } = useApiErrorNotifier()
@@ -333,13 +335,28 @@ const fulfillmentOptions = computed(() => [
 // The branch's closed days can't be picked for pickup/delivery.
 // A delivery can only be asked for inside the branch's delivery period.
 const dateWindow = computed(() => (form.fulfillment === 'delivery' ? deliveryDateWindow(delivery.value) : null))
+// Days when every delivery vehicle is booked (asked from the branch, for the days that can be picked).
+const fullDays = ref<string[]>([])
 const closedOn = (date: string) =>
   (!!branch.value && !isOpenOnDate(branch.value.opening_hours, date))
   || (!!dateWindow.value && (date < dateWindow.value.from || date > dateWindow.value.to))
+  || fullDays.value.includes(date)
 // A date picked earlier may fall outside the period after switching to delivery.
 watch(dateWindow, (w) => {
   if (w && form.preferred_date && (form.preferred_date < w.from || form.preferred_date > w.to)) form.preferred_date = ''
 })
+watch([() => cartStore.branchId, () => form.fulfillment, dateWindow], async ([branchId, fulfillment]) => {
+  fullDays.value = []
+  if (!branchId || fulfillment !== 'delivery') return
+  const from = dateWindow.value?.from ?? toDateInputValue(new Date())
+  const to = dateWindow.value?.to ?? toDateInputValue(addDays(new Date(), 60))
+  try {
+    fullDays.value = await tripsStore.fetchFullDays(branchId, from, to)
+    if (form.preferred_date && fullDays.value.includes(form.preferred_date)) form.preferred_date = ''
+  } catch {
+    // Not knowing the full days only means none are greyed out; the order still checks.
+  }
+}, { immediate: true })
 const closedDaysText = computed(() => {
   const closed = (branch.value?.opening_hours ?? []).filter(d => !d.is_open).map(d => dayShort(d.day))
   return closed.length ? t('checkout.hours.closedDays', { days: closed.join(', ') }) : ''

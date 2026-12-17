@@ -10,7 +10,7 @@ import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOT
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
-import { tripRoutes } from './trips'
+import { fullDeliveryDays, tripRoutes, tripsOfOrder } from './trips'
 import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
 import type { ImportResult, ImportRowError } from '~/composables/utils/dataImport'
 import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanSendSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
@@ -1151,6 +1151,9 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
   const price = importNumber(raw, 'price') ?? existing?.price
   const contractorPrice = importNumber(raw, 'contractor_price') ?? existing?.contractor_price ?? null
   const isActive = typeof raw.is_active === 'boolean' ? raw.is_active : existing?.is_active ?? true
+  // Weight and size for delivery trips: a blank cell keeps the item's own.
+  const sizeCells = (['weight_kg', 'length_cm', 'width_cm', 'height_cm'] as const).map(key => ({ key, value: importNumber(raw, key) ?? existing?.[key] ?? null, max: key === 'weight_kg' ? MAX_ITEM_WEIGHT_KG : MAX_ITEM_SIZE_CM }))
+  const needsCrane = typeof raw.needs_crane === 'boolean' ? raw.needs_crane : existing?.needs_crane ?? false
   const stock = Array.isArray(raw.stock) ? raw.stock as { branch_id: number, quantity: number }[] : []
 
   if (!sku) fail('sku', 'required')
@@ -1167,6 +1170,9 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
     if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) fail('contractor_price', 'invalid')
     else if (price !== undefined && contractorPrice > price) fail('contractor_price', 'above_price')
   }
+  for (const { key, value, max } of sizeCells) {
+    if (value !== null && (!Number.isFinite(value) || value <= 0 || value > max)) fail(key, 'invalid')
+  }
   for (const s of stock) {
     if (!db().branches.some(b => b.id === s.branch_id)) fail('stock', 'invalid')
     else if (!Number.isInteger(s.quantity) || s.quantity < 0) fail(`stock_${s.branch_id}`, 'invalid')
@@ -1181,6 +1187,8 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
   const values = {
     sku, name, unit, description, category_id: categoryId!, price: money(price!),
     contractor_price: contractorPrice === null ? null : money(contractorPrice), is_active: isActive,
+    ...(Object.fromEntries(sizeCells.map(c => [c.key, c.value])) as Pick<MockProduct, 'weight_kg' | 'length_cm' | 'width_cm' | 'height_cm'>),
+    needs_crane: needsCrane,
   }
   const by = staffName(user)
   if (existing) {
@@ -1190,7 +1198,7 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
     result.updated++
     return
   }
-  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, weight_kg: null, length_cm: null, width_cm: null, height_cm: null, needs_crane: false, image_url: null, created_at: now, updated_at: now }
+  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, image_url: null, created_at: now, updated_at: now }
   db().products.push(product)
   for (const s of stock) setStock(s.branch_id, product.id, s.quantity, 'opening', by, IMPORT_NOTE)
   result.created++
@@ -1557,7 +1565,7 @@ const routes: [string, RegExp, Handler][] = [
       order.slip.verification = await verifySlip(order, order.slip, null)
       save()
     }
-    return ok(order)
+    return ok({ ...order, trips: order.fulfillment === 'delivery' ? tripsOfOrder(order) : [] })
   })],
   ['POST', /^\/orders\/import$/, authed((req, _m, user) => {
     const denied = adminOnly(user)
@@ -1605,6 +1613,8 @@ const routes: [string, RegExp, Handler][] = [
     // Customers can only ask for a delivery inside the branch's delivery period (Staff may schedule any day).
     const period = fulfillment === 'delivery' && !byStaff ? deliveryDateWindow(branch.delivery) : null
     if (preferredDate && period && !errors.preferred_date && (preferredDate < period.from || preferredDate > period.to)) errors.preferred_date = ['outside_period']
+    // Customers can't pick a day when every vehicle is booked (staff may).
+    if (preferredDate && fulfillment === 'delivery' && !byStaff && !errors.preferred_date && fullDeliveryDays(branch.id, preferredDate, preferredDate).length) errors.preferred_date = ['no_vehicle']
     if (fulfillment === 'delivery' && !branch.delivery?.enabled) errors.fulfillment = ['delivery_unavailable']
     // Delivery goes to one of the branch's areas, at that area's fee.
     const zoneId = Number(field(req.body, 'delivery_zone_id')) || null

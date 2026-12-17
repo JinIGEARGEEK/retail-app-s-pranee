@@ -66,6 +66,8 @@ export default {
     branch: 'สาขา',
     fulfillment: 'การรับสินค้า',
     address: 'ที่อยู่จัดส่ง',
+    trips: 'เที่ยวส่ง',
+    tripPart: 'ส่งบางส่วน',
     deliveryPeriod: 'ระยะเวลาจัดส่ง',
     deliveryPeriodRange: '{from}-{to} วันนับจากวันสั่งซื้อ',
     deliveryPeriodOne: 'ประมาณ {days} วันนับจากวันสั่งซื้อ',

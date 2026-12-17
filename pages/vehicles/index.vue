@@ -34,6 +34,7 @@
       <template #cell-perDay="{ row: r }">
         <span class="block">{{ asType(r).trips_per_day }}</span>
         <span class="block text-xs text-(--color-gray)">{{ t('trips.vehicles.dailyTrips', { total: dailyTripCapacity(asType(r)) }) }}</span>
+        <span v-if="asType(r).hours_per_day" class="block text-xs text-(--color-gray)">{{ t('trips.vehicles.dailyHours', { hours: asType(r).hours_per_day }) }}</span>
       </template>
       <template #cell-capacity="{ row: r }">{{ num(asType(r).max_weight_kg) }} {{ t('trips.load.unitKg') }}</template>
       <template #cell-size="{ row: r }">
@@ -54,6 +55,10 @@
           <div>
             <InputText v-model="form.trips_per_day" :label="t('trips.vehicles.form.perDay')" name="trips_per_day" rules="required|positive_amount" inputmode="numeric" size="lg" data-cy="vehicle-per-day" />
             <p class="mt-1 text-xs text-(--color-gray)" data-cy="vehicle-per-day-hint">{{ t('trips.vehicles.form.perDayHint', { total: formDailyTotal }) }}</p>
+          </div>
+          <div class="sm:col-span-2">
+            <InputText v-model="form.hours_per_day" :label="t('trips.vehicles.form.hoursPerDay')" name="hours_per_day" :rules="blank(form.hours_per_day) ? '' : 'positive_amount'" inputmode="decimal" :decimals="1" size="lg" data-cy="vehicle-hours" />
+            <p class="mt-1 text-xs text-(--color-gray)">{{ t('trips.vehicles.form.hoursPerDayHint') }}</p>
           </div>
           <InputText v-model="form.max_weight_kg" :label="t('trips.vehicles.form.weight')" name="max_weight_kg" rules="required|positive_amount" inputmode="decimal" thousands :decimals="2" size="lg" data-cy="vehicle-weight" />
           <div>
@@ -166,7 +171,7 @@ const editing = ref<VehicleType | null>(null)
 const saving = ref(false)
 const blank = (v: unknown) => String(v ?? '').trim() === ''
 const toNumber = (v: unknown) => Number(String(v ?? '').replace(/,/g, ''))
-const emptyForm = () => ({ name: '', count: '1' as number | string, trips_per_day: '3' as number | string, max_weight_kg: '' as number | string, max_volume_m3: '' as number | string, max_length_m: '' as number | string, has_crane: false, branch_id: ALL })
+const emptyForm = () => ({ name: '', count: '1' as number | string, trips_per_day: '3' as number | string, hours_per_day: '' as number | string, max_weight_kg: '' as number | string, max_volume_m3: '' as number | string, max_length_m: '' as number | string, has_crane: false, branch_id: ALL })
 const form = reactive(emptyForm())
 const formDailyTotal = computed(() => (toNumber(form.count) || 0) * (toNumber(form.trips_per_day) || 0))
 
@@ -178,7 +183,7 @@ const openCreate = () => {
 const openEdit = (type: VehicleType) => {
   editing.value = type
   Object.assign(form, {
-    name: type.name, count: type.count, trips_per_day: type.trips_per_day, max_weight_kg: type.max_weight_kg,
+    name: type.name, count: type.count, trips_per_day: type.trips_per_day, hours_per_day: type.hours_per_day ?? '', max_weight_kg: type.max_weight_kg,
     max_volume_m3: type.max_volume_m3 ?? '', max_length_m: type.max_length_m ?? '', has_crane: type.has_crane, branch_id: type.branch_id === null ? ALL : String(type.branch_id),
   })
   formOpen.value = true
@@ -191,6 +196,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     name: form.name.trim(),
     count: toNumber(form.count),
     trips_per_day: toNumber(form.trips_per_day),
+    hours_per_day: blank(form.hours_per_day) ? null : toNumber(form.hours_per_day),
     max_weight_kg: toNumber(form.max_weight_kg),
     max_volume_m3: blank(form.max_volume_m3) ? null : toNumber(form.max_volume_m3),
     max_length_m: blank(form.max_length_m) ? null : toNumber(form.max_length_m),

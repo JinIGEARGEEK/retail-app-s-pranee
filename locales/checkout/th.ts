@@ -18,6 +18,7 @@ export default {
     deliveryPeriod: 'ระยะเวลาจัดส่ง {from}-{to} วันนับจากวันสั่งซื้อ',
     deliveryPeriodOne: 'ระยะเวลาจัดส่งประมาณ {days} วันนับจากวันสั่งซื้อ',
     deliveryPeriodSameDay: 'จัดส่งภายในวันที่สั่งซื้อ',
+    fullDaysHint: 'วันที่เลือกไม่ได้ คือวันที่รถส่งของเต็มแล้ว',
     dateWindowHint: 'เลือกได้ตั้งแต่ {from} ถึง {to} ตามระยะเวลาจัดส่งของสาขา',
     deliveryZoneHint: 'ไม่มีพื้นที่ของคุณ? โทรสอบถามสาขา หรือเลือกรับเองที่สาขา',
     deliveryAddress: 'ที่อยู่จัดส่ง',
