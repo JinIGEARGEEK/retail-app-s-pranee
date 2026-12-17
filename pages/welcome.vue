@@ -29,32 +29,30 @@
         </div>
       </section>
 
-      <button
-        v-for="role in BACK_OFFICE"
-        :key="role.key"
-        type="button"
-        :disabled="busy"
-        class="cursor-pointer rounded-xl border border-white/30 bg-[#15164a]/55 p-4 text-left transition hover:bg-[#15164a]/75 disabled:cursor-not-allowed disabled:opacity-60"
-        :data-cy="`role-${role.key}`"
-        @click="enter(role.email, role.to)"
-      >
-        <span class="block text-base font-medium text-white">{{ t(`global.welcome.${role.key}`) }}</span>
-        <span class="block text-sm text-white">{{ t(`global.welcome.${role.key}Hint`) }}</span>
-      </button>
-
-      <NuxtLink to="/login" class="mt-1 text-center text-sm text-white underline" data-cy="role-other">
-        {{ t('global.welcome.other') }}
-      </NuxtLink>
-      <button type="button" class="cursor-pointer text-center text-sm text-white underline" data-cy="role-reset-demo" @click="onResetDemo">
-        {{ t('global.demo.reset') }}
-      </button>
+      <!-- Team: staff and admin together -->
+      <section class="rounded-xl border border-white/30 bg-[#15164a]/55 p-4" data-cy="role-team">
+        <p class="text-base font-medium text-white">{{ t('global.welcome.team') }}</p>
+        <p class="mb-3 text-sm text-white">{{ t('global.welcome.teamHint') }}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            v-for="role in BACK_OFFICE"
+            :key="role.key"
+            type="button"
+            :disabled="busy"
+            class="cursor-pointer rounded-lg bg-white py-2.5 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+            :data-cy="`role-${role.key}`"
+            @click="enter(role.email, role.to)"
+          >
+            {{ t(`global.welcome.${role.key}`) }}
+          </button>
+        </div>
+      </section>
     </div>
   </AuthCard>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { resetDemoData } from '~/mocks/db'
 
 // First page (demo): pick a role and go straight in with its demo account.
 // Customer can be seen as a phone (inside a phone-sized frame, /phone) or as
@@ -68,23 +66,17 @@ if (!useRuntimeConfig().public.MOCK_API) await navigateTo('/login', { replace: t
 
 const CUSTOMER = 'customer@spranee.demo'
 const BACK_OFFICE = [
-  { key: 'staff', email: 'bpl@spranee.demo', to: '/orders' },
   { key: 'admin', email: 'admin@spranee.demo', to: '/dashboard' },
+  { key: 'staff', email: 'bpl@spranee.demo', to: '/orders' },
 ]
 
 const { setAccessToken } = useAuth()
-const { success, error } = useNotify()
+const { error } = useNotify()
 const userStore = useUserStore()
 const { post } = useMutateApi<AuthResponse, { email: string, password: string }>('/auth/login')
 
 // On a real phone the app already is the phone view: no frame.
 const onPhone = import.meta.client && window.innerWidth < 768
-
-const onResetDemo = () => {
-  resetDemoData()
-  useCartStore().clear()
-  success(t('global.demo.resetDone'))
-}
 
 const busy = ref(false)
 const enter = async (email: string, to: string) => {
