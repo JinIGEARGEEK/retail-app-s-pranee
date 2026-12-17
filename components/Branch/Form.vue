@@ -16,7 +16,7 @@
         <span :class="tabHasError(errors, item.value) ? 'text-(--color-danger-text)' : ''">{{ item.label }}</span>
       </template>
     </UTabs>
-    <div class="flex min-w-0 flex-col gap-4" :class="{ 'max-w-3xl': tab !== 'payment' && tab !== 'delivery' }">
+    <div class="flex min-w-0 flex-col gap-4" :class="{ 'max-w-3xl': tab !== 'payment' && tab !== 'delivery' && tab !== 'promos' }">
       <div v-show="tab === 'details'" class="flex flex-col gap-4" data-cy="branch-tab-details">
         <!-- Details -->
         <UCard>
@@ -198,9 +198,9 @@
           />
         </UCard>
       </div>
-      <div v-show="tab === 'delivery'" class="grid gap-4 lg:grid-cols-2 lg:items-start" data-cy="branch-tab-delivery">
-        <!-- Delivery -->
-        <UCard>
+      <div v-show="tab === 'delivery'" class="flex max-w-5xl flex-col gap-4" data-cy="branch-tab-delivery">
+        <!-- One card per topic: on/off, how it is charged, the period, the areas. -->
+        <UCard data-cy="branch-delivery-service">
           <template #header>
             <p class="font-medium">{{ t('branches.manage.form.sections.delivery') }}</p>
           </template>
@@ -211,10 +211,14 @@
             </div>
             <USwitch v-model="form.delivery.enabled" :aria-label="t('branches.manage.form.fields.deliveryEnabled')" data-cy="branch-delivery-enabled" />
           </div>
-          <div v-if="form.delivery.enabled" class="mt-4 flex flex-col gap-4">
-            <!-- How delivery is charged: per km (own truck) or a flat fee per area. -->
+        </UCard>
+        <!-- How delivery is charged: per km (own truck) or a flat fee per area. -->
+        <UCard v-if="form.delivery.enabled" data-cy="branch-delivery-pricing-card">
+          <template #header>
+            <p class="font-medium">{{ t('branches.manage.form.fields.pricing') }}</p>
+          </template>
+          <div class="grid gap-4 md:grid-cols-2 md:items-start">
             <div>
-              <p class="mb-2 text-sm">{{ t('branches.manage.form.fields.pricing') }}</p>
               <URadioGroup
                 v-model="form.delivery.pricing"
                 :items="[
@@ -240,10 +244,16 @@
               size="lg"
               data-cy="branch-delivery-rate"
             />
-            <!-- Delivery period: how many days after the order it arrives (min to max). -->
-            <fieldset data-cy="branch-delivery-period">
-              <legend class="text-sm">{{ t('branches.manage.form.period.heading') }}</legend>
-              <div class="mt-2 grid grid-cols-2 gap-3">
+          </div>
+        </UCard>
+        <!-- Delivery period: how many days after the order it arrives (min to max). -->
+        <UCard v-if="form.delivery.enabled" data-cy="branch-delivery-period-card">
+          <template #header>
+            <p class="font-medium">{{ t('branches.manage.form.period.heading') }}</p>
+          </template>
+          <div data-cy="branch-delivery-period">
+            <div>
+              <div class="grid grid-cols-2 gap-3">
                 <InputText
                   v-model="form.delivery.min_days"
                   :label="t('branches.manage.form.period.min')"
@@ -266,12 +276,18 @@
                 />
               </div>
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.period.hint') }}</p>
-            </fieldset>
-            <!-- Delivery areas: where the branch delivers, each at its own fee.
-            The customer picks one at checkout. -->
-            <fieldset data-cy="branch-delivery-zones">
-              <legend class="text-sm">{{ t('branches.manage.form.zones.heading') }}</legend>
-              <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('branches.manage.form.zones.hint') }}</p>
+            </div>
+          </div>
+        </UCard>
+        <!-- Delivery areas: where the branch delivers, each at its own fee.
+        The customer picks one at checkout. -->
+        <UCard v-if="form.delivery.enabled" data-cy="branch-delivery-zones-card">
+          <template #header>
+            <p class="font-medium">{{ t('branches.manage.form.zones.heading') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('branches.manage.form.zones.hint') }}</p>
+          </template>
+          <div data-cy="branch-delivery-zones">
+            <div>
               <!-- One line per area; column headings once. Long lists scroll. -->
               <div class="mt-3 grid items-center gap-x-2 px-0.5 text-xs text-(--color-gray)" :class="zoneColumns" aria-hidden="true">
                 <span>{{ t('branches.manage.form.zones.name') }}</span>
@@ -352,107 +368,12 @@
                 data-cy="branch-zone-add"
                 @click="addZone"
               />
-            </fieldset>
+            </div>
           </div>
         </UCard>
-        <!-- Promotion: the owner changes it whenever (e.g. each month). -->
-        <UCard v-if="form.delivery.enabled" data-cy="branch-delivery-promo">
-          <template #header>
-            <p class="font-medium">{{ t('branches.manage.form.promo.heading') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.hint') }}</p>
-          </template>
-          <p v-if="!form.delivery.promos.length" class="text-sm text-(--color-gray)" data-cy="branch-promo-empty">{{ t('branches.manage.form.promo.empty') }}</p>
-          <ul v-else class="flex flex-col gap-4">
-            <li
-              v-for="(promo, index) in form.delivery.promos"
-              :key="promo.id"
-              class="flex flex-col gap-3 rounded-xl border border-(--ui-border) p-4"
-              :data-cy="`branch-promo-${index}`"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <p class="text-sm font-medium">{{ t('branches.manage.form.promo.title', { n: index + 1 }) }}</p>
-                <UButton
-                  icon="material-symbols:delete-outline"
-                  color="error"
-                  variant="ghost"
-                  square
-                  class="size-8 justify-center rounded-lg"
-                  :aria-label="t('branches.manage.form.promo.remove', { name: promoLabel(index) })"
-                  :data-cy="`branch-promo-remove-${index}`"
-                  @click="askRemove({ kind: 'promo', index })"
-                />
-              </div>
-              <InputText
-                v-model="promo.name"
-                :label="t('branches.manage.form.promo.name')"
-                :placeholder="t('branches.manage.form.promo.namePlaceholder')"
-                :name="`delivery.promotions.${index}.name`"
-                rules="max:60"
-                size="lg"
-                :data-cy="`branch-promo-name-${index}`"
-              />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <InputText
-                  v-model="promo.min_subtotal"
-                  :label="t('branches.manage.form.promo.minSubtotal')"
-                  :name="`delivery.promotions.${index}.min_subtotal`"
-                  rules="required|positive_amount"
-                  inputmode="numeric"
-                  thousands
-                  size="lg"
-                  :data-cy="`branch-promo-min-${index}`"
-                />
-                <div v-if="form.delivery.pricing === 'km'">
-                  <InputText
-                    v-model="promo.free_km"
-                    :label="t('branches.manage.form.promo.freeKm')"
-                    :placeholder="t('branches.manage.form.promo.freeKmPlaceholder')"
-                    :name="`delivery.promotions.${index}.free_km`"
-                    :rules="String(promo.free_km).trim() ? 'positive_amount' : ''"
-                    inputmode="decimal"
-                    thousands
-                    :decimals="2"
-                    size="lg"
-                    :data-cy="`branch-promo-free-km-${index}`"
-                  />
-                  <p class="mt-1 text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.freeKmHint') }}</p>
-                </div>
-                <InputDatePicker
-                  v-model="promo.starts_on"
-                  :label="t('branches.manage.form.promo.startsOn')"
-                  :name="`delivery.promotions.${index}.starts_on`"
-                  :data-cy="`branch-promo-starts-${index}`"
-                />
-                <InputDatePicker
-                  v-model="promo.ends_on"
-                  :label="t('branches.manage.form.promo.endsOn')"
-                  :name="`delivery.promotions.${index}.ends_on`"
-                  :data-cy="`branch-promo-ends-${index}`"
-                />
-              </div>
-              <p
-                v-if="promoClash(index) !== -1"
-                class="text-sm text-(--ui-error)"
-                role="alert"
-                :data-cy="`branch-promo-overlap-${index}`"
-              >
-                {{ t('branches.manage.form.promo.overlap', { other: promoLabel(promoClash(index)) }) }}
-              </p>
-            </li>
-          </ul>
-          <p class="mt-3 text-xs text-(--color-gray)">{{ t('branches.manage.form.promo.datesHint') }}</p>
-          <UButton
-            v-if="form.delivery.promos.length < MAX_DELIVERY_PROMOTIONS"
-            class="mt-3 rounded-lg"
-            color="primary"
-            variant="soft"
-            size="sm"
-            icon="material-symbols:add"
-            :label="t('branches.manage.form.promo.add')"
-            data-cy="branch-promo-add"
-            @click="addPromo"
-          />
-        </UCard>
+      </div>
+      <div v-show="tab === 'promos'" class="flex flex-col gap-4" data-cy="branch-tab-promos">
+        <BranchPromotions v-model="form.delivery.promos" :pricing="form.delivery.pricing" @remove="(index) => askRemove({ kind: 'promo', index })" />
       </div>
     </div>
     <div class="h-24 lg:hidden" aria-hidden="true" />
@@ -464,7 +385,7 @@
 import { useI18n } from 'vue-i18n'
 // Aliased: inside a file named Form.vue, <Form> would mean this component.
 import { Form as VeeForm } from 'vee-validate'
-import { MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES, promotionsOverlap } from '~/composables/utils/useDeliveryFee'
+import { MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import type { SubmissionContext } from 'vee-validate'
 
 // Create/edit a branch: what customers see when choosing it, and the
@@ -492,7 +413,7 @@ const form = reactive({
     rate_per_km: (props.branch?.delivery?.rate_per_km ?? '') as number | string,
     min_days: (props.branch?.delivery?.min_days ?? '') as number | string,
     max_days: (props.branch?.delivery?.max_days ?? '') as number | string,
-    // Any number of promotions, as long as their dates never overlap.
+    // Any number of promotions; they may share days (the customer gets the best one).
     promos: (props.branch?.delivery?.promotions ?? []).map(p => ({
       id: p.id,
       name: p.name,
@@ -524,31 +445,15 @@ watch(() => form.delivery.enabled, (on) => {
 })
 
 // ── Delivery promotions ──
-const addPromo = () => {
-  const id = Math.max(0, ...form.delivery.promos.map(p => p.id)) + 1
-  form.delivery.promos.push({ id, name: '', min_subtotal: '', free_km: '', starts_on: '', ends_on: '' })
-}
 const removePromo = (index: number) => {
   form.delivery.promos.splice(index, 1)
 }
 const promoLabel = (index: number) => form.delivery.promos[index]?.name.trim() || t('branches.manage.form.promo.title', { n: index + 1 })
-// Index of an earlier promotion this one shares a day with, else -1.
-const promoClash = (index: number): number => {
-  const days = (i: number) => ({ starts_on: form.delivery.promos[i]!.starts_on || null, ends_on: form.delivery.promos[i]!.ends_on || null })
-  const mine = days(index)
-  if (mine.starts_on && mine.ends_on && mine.ends_on < mine.starts_on) return -1
-  return form.delivery.promos.findIndex((_, j) => {
-    if (j >= index) return false
-    const other = days(j)
-    return !(other.starts_on && other.ends_on && other.ends_on < other.starts_on) && promotionsOverlap(mine, other)
-  })
-}
-const promosClash = computed(() => form.delivery.enabled && form.delivery.promos.some((_, i) => promoClash(i) !== -1))
 
 const toNumber = (value: unknown) => Number(String(value ?? '').replace(/,/g, '')) || 0
 
 // Area rows: name | fee (per-area pricing only) | remove.
-const zoneColumns = 'grid-cols-[1fr_9rem_2rem]'
+const zoneColumns = 'grid-cols-[1fr_12rem_2rem]'
 
 // ── Transfer accounts ──
 // Turning one on turns the others off; the active one can't be removed
@@ -576,13 +481,14 @@ const { open: removeOpen, targetName: removeName, request: askRemove, confirm: c
 })
 
 // ── Tabs ──
-type BranchTab = 'details' | 'hours' | 'payment' | 'delivery'
+type BranchTab = 'details' | 'hours' | 'payment' | 'delivery' | 'promos'
 const tab = ref<BranchTab>('details')
-const tabItems = computed(() => (['details', 'hours', 'payment', 'delivery'] as const).map(value => ({ value, label: t(`branches.manage.form.tabs.${value}`) })))
+// The promotions tab only exists while the branch delivers.
+const tabItems = computed(() => (['details', 'hours', 'payment', 'delivery', ...(form.delivery.enabled ? ['promos' as const] : [])] as const).map(value => ({ value, label: t(`branches.manage.form.tabs.${value}`) })))
 const tabOf = (field: string): BranchTab =>
-  field.startsWith('opening_hours') ? 'hours' : field.startsWith('payment') ? 'payment' : field.startsWith('delivery') ? 'delivery' : 'details'
+  field.startsWith('opening_hours') ? 'hours' : field.startsWith('payment') ? 'payment' : field.startsWith('delivery.promotions') ? 'promos' : field.startsWith('delivery') ? 'delivery' : 'details'
 const tabHasError = (errors: Record<string, string | undefined>, value: string) =>
-  Object.keys(errors).some(k => errors[k] && tabOf(k) === value) || (value === 'hours' && hoursInvalid.value) || (value === 'delivery' && promosClash.value) || (value === 'details' && !!activeError.value)
+  Object.keys(errors).some(k => errors[k] && tabOf(k) === value) || (value === 'hours' && hoursInvalid.value) || (value === 'details' && !!activeError.value)
 // A failed save opens the first tab that has something to fix.
 const showFirstErrorTab = ({ errors }: { errors: Record<string, string | undefined> }) => {
   const first = Object.keys(errors).find(k => errors[k])
@@ -608,11 +514,6 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
   if (hoursInvalid.value) {
     tab.value = 'hours'
     error(t('branches.manage.form.hours.fixErrors'))
-    return
-  }
-  if (promosClash.value) {
-    tab.value = 'delivery'
-    error(t('branches.manage.form.promo.fixOverlap'))
     return
   }
   saving.value = true
@@ -668,8 +569,11 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     // Per-day hours errors come back as `opening_hours.<index>`.
     const hourKeys = Object.keys(fields).filter(k => k.startsWith('opening_hours'))
     hoursServerErrors.value = Object.fromEntries(hourKeys.map(k => [Number(k.split('.')[1] ?? 0), fields[k]![0]!]))
-    const rest = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== 'is_active' && !k.startsWith('opening_hours')))
-    const shown = Object.keys(rest).length ? showFieldErrors(err, context.setErrors, values) : !!(fields.is_active || hourKeys.length)
+    // Promotion fields live in a dialog, so a refusal on one is told here.
+    const promoKeys = Object.keys(fields).filter(k => k.startsWith('delivery.promotions'))
+    if (promoKeys.length) error(t(`global.apiFieldError.${fields[promoKeys[0]!]![0]}`))
+    const rest = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== 'is_active' && !k.startsWith('opening_hours') && !k.startsWith('delivery.promotions')))
+    const shown = Object.keys(rest).length ? showFieldErrors(err, context.setErrors, values) : !!(fields.is_active || hourKeys.length || promoKeys.length)
     if (!shown) error(getApiErrorMessage(err, t('global.genericError')))
   } finally {
     saving.value = false

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { crc16, promptPayPayload } from '~/composables/utils/promptpay'
-import { deliveryFeeFor, deliveryFeeRange, promotionsOverlap, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { deliveryFeeFor, deliveryFeeRange, promotionStatus, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate, openStateAt, openingDay } from '~/composables/utils/useOpeningHours'
 import { planReorder } from '~/composables/utils/useReorder'
 import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
@@ -99,13 +99,19 @@ describe('delivery fee', () => {
       expect(fee(4000, 2, '2027-01-05', two)).toBe(900)
     })
 
-    it('knows when two promotions share a day', () => {
-      const days = (starts_on: string | null, ends_on: string | null) => ({ starts_on, ends_on })
-      expect(promotionsOverlap(days('2026-12-01', '2026-12-31'), days('2027-01-01', '2027-01-31'))).toBe(false)
-      expect(promotionsOverlap(days('2026-12-01', '2026-12-31'), days('2026-12-31', '2027-01-31'))).toBe(true)
-      expect(promotionsOverlap(days('2026-12-01', null), days('2030-01-01', '2030-02-01'))).toBe(true)
-      expect(promotionsOverlap(days(null, '2026-11-30'), days('2026-12-01', null))).toBe(false)
-      expect(promotionsOverlap(days(null, null), days('2026-12-01', '2026-12-02'))).toBe(true)
+    it('gives the best promotion when several run on the same days', () => {
+      const tiers: BranchDelivery = { ...truck, promotions: [
+        { id: 1, name: 'Small', min_subtotal: 5000, free_km: 10, starts_on: '2026-12-01', ends_on: '2026-12-31' },
+        { id: 2, name: 'Big', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-10', ends_on: null },
+      ] }
+      expect(fee(3000, 2, '2026-12-15', tiers)).toBe(900) // 45 km (area 2) at 20, none earned
+      expect(fee(6000, 2, '2026-12-15', tiers)).toBe(700) // first 10 km free
+      expect(fee(12000, 2, '2026-12-15', tiers)).toBe(300) // the bigger one wins, first 30 km free
+      expect(fee(12000, 2, '2026-12-05', tiers)).toBe(700) // the big one has not started
+      // Next one to reach: the small, then the big once the small is earned.
+      expect(untilFreeDelivery(tiers, 3000, 900, '2026-12-15')).toBe(2000)
+      expect(untilFreeDelivery(tiers, 6000, 700, '2026-12-15')).toBe(4000)
+      expect(untilFreeDelivery(tiers, 12000, 300, '2026-12-15')).toBeNull()
     })
 
     it('ships everything free when the promotion names no km limit', () => {
@@ -176,5 +182,18 @@ describe('receipt', () => {
     expect(orderHasReceipt('confirmed')).toBe(true)
     expect(orderHasReceipt('completed')).toBe(true)
     expect(orderHasReceipt('cancelled')).toBe(false)
+  })
+})
+
+describe('delivery promotion list', () => {
+  const days = (starts_on: string | null, ends_on: string | null) => ({ starts_on, ends_on })
+
+  it('says whether a promotion is running, not started or over today', () => {
+    const today = '2026-12-17'
+    expect(promotionStatus(days('2026-12-01', '2026-12-31'), today)).toBe('running')
+    expect(promotionStatus(days(null, null), today)).toBe('running')
+    expect(promotionStatus(days('2026-12-18', null), today)).toBe('upcoming')
+    expect(promotionStatus(days(null, '2026-12-16'), today)).toBe('ended')
+    expect(promotionStatus(days('2026-12-17', '2026-12-17'), today)).toBe('running')
   })
 })

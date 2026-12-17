@@ -39,24 +39,47 @@ type PromotionDays = Pick<DeliveryPromotion, 'starts_on' | 'ends_on'>
 export const promotionRunsOn = (promo: PromotionDays, day: string): boolean =>
   !(promo.starts_on && day < promo.starts_on) && !(promo.ends_on && day > promo.ends_on)
 
-// Whether two promotions share a day (an empty start or end never closes).
-export const promotionsOverlap = (a: PromotionDays, b: PromotionDays): boolean =>
-  (!a.starts_on || !b.ends_on || a.starts_on <= b.ends_on) && (!b.starts_on || !a.ends_on || b.starts_on <= a.ends_on)
+export type PromotionStatus = 'running' | 'upcoming' | 'ended'
 
-// The promotion that is on today (inside its dates), else null. Dates never
-// overlap, so there is at most one.
-export const activePromotion = (delivery: BranchDelivery | null | undefined, today: string = todayKey()): DeliveryPromotion | null => {
-  if (!delivery?.enabled) return null
-  return delivery.promotions?.find(p => promotionRunsOn(p, today)) ?? null
+// Where a promotion stands today: on now, not started yet, or over.
+export const promotionStatus = (promo: PromotionDays, today: string = todayKey()): PromotionStatus =>
+  promo.ends_on && today > promo.ends_on ? 'ended' : promo.starts_on && today < promo.starts_on ? 'upcoming' : 'running'
+
+// Promotions may run on the same days (e.g. spend 5,000 for 10 km free, spend
+// 10,000 for 30 km free). When several apply to an order the customer gets the
+// best one: the most km free (all free beats any km), then the lowest spend.
+const freeKmRank = (p: Pick<DeliveryPromotion, 'free_km'>): number => p.free_km == null ? Infinity : p.free_km
+
+const runningPromotions = (delivery: BranchDelivery | null | undefined, today: string): DeliveryPromotion[] =>
+  delivery?.enabled ? (delivery.promotions ?? []).filter(p => promotionRunsOn(p, today)) : []
+
+// The promotion this order earns (running today and its spend reached), best first.
+export const earnedPromotion = (delivery: BranchDelivery | null | undefined, subtotal: number, today: string = todayKey()): DeliveryPromotion | null =>
+  runningPromotions(delivery, today)
+    .filter(p => subtotal >= p.min_subtotal)
+    .sort((a, b) => freeKmRank(b) - freeKmRank(a) || a.min_subtotal - b.min_subtotal)[0] ?? null
+
+// The promotion to tell a customer about while browsing: the one that is
+// easiest to reach among those running (lowest spend).
+export const activePromotion = (delivery: BranchDelivery | null | undefined, today: string = todayKey()): DeliveryPromotion | null =>
+  runningPromotions(delivery, today).sort((a, b) => a.min_subtotal - b.min_subtotal || freeKmRank(b) - freeKmRank(a))[0] ?? null
+
+// The next promotion to reach: the running one with the smallest spend still
+// above the subtotal that would waive more than what is earned already.
+export const nextPromotion = (delivery: BranchDelivery | null | undefined, subtotal: number, today: string = todayKey()): DeliveryPromotion | null => {
+  const earned = earnedPromotion(delivery, subtotal, today)
+  return runningPromotions(delivery, today)
+    .filter(p => p.min_subtotal > subtotal && (!earned || freeKmRank(p) > freeKmRank(earned)))
+    .sort((a, b) => a.min_subtotal - b.min_subtotal)[0] ?? null
 }
 
-// Km the fee is charged for: the area's distance, less the promotion's free
-// km once the spend is reached (all of it when the promotion has no limit).
+// Km the fee is charged for: the area's distance, less the free km of the
+// best promotion the spend reaches (all of it when that promotion has no limit).
 export const chargeableKm = (delivery: BranchDelivery | null | undefined, subtotal: number, zoneId: number | null | undefined, today: string = todayKey()): number => {
   const zone = deliveryZoneOf(delivery, zoneId)
   if (!zone) return 0
-  const promo = activePromotion(delivery, today)
-  if (!promo || subtotal < promo.min_subtotal) return zone.distance_km
+  const promo = earnedPromotion(delivery, subtotal, today)
+  if (!promo) return zone.distance_km
   return promo.free_km == null ? 0 : Math.max(0, zone.distance_km - promo.free_km)
 }
 
@@ -71,17 +94,15 @@ export const deliveryFeeFor = (
   const zone = deliveryZoneOf(delivery, zoneId)
   if (!zone) return 0
   if (delivery.rate_per_km != null) return round2(chargeableKm(delivery, subtotal, zoneId, today) * delivery.rate_per_km)
-  const promo = activePromotion(delivery, today)
-  return promo && subtotal >= promo.min_subtotal ? 0 : zone.fee
+  return earnedPromotion(delivery, subtotal, today) ? 0 : zone.fee
 }
 
-// How much more to spend to earn the promotion (null when none is on, it
-// is already earned, or there is nothing to waive).
+// How much more to spend to reach the next promotion (null when there is none
+// to reach, or there is nothing left to waive).
 export const untilFreeDelivery = (delivery: BranchDelivery | null | undefined, subtotal: number, fee: number, today: string = todayKey()): number | null => {
-  const promo = activePromotion(delivery, today)
+  const promo = nextPromotion(delivery, subtotal, today)
   if (!promo || fee === 0) return null
-  const left = round2(promo.min_subtotal - subtotal)
-  return left > 0 ? left : null
+  return round2(promo.min_subtotal - subtotal)
 }
 
 // Lowest and highest flat fee across the areas (flat pricing only).
