@@ -241,6 +241,7 @@
     </div>
 
     <ShopCartSlideover v-if="!isStaff" />
+    <DemoChangeRole />
   </div>
 </template>
 
