@@ -139,7 +139,6 @@ const lang = {
     one_active: 'Exactly one account must be active',
     too_many: 'Too many',
     before_start: 'Must not be before the start date',
-    overlap: 'These dates overlap another promotion',
     before_min: 'Must not be less than the fastest days',
     too_short: 'This is too short.',
     past_date: 'Pick today or a later date.',

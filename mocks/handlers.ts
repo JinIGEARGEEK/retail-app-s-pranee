@@ -6,7 +6,7 @@ import { demoLineProfileForCode } from './lineDemo'
 import type { MockOrder, MockProduct, MockSlip, MockStock, MockUser } from './db'
 import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
-import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES, promotionsOverlap } from '~/composables/utils/useDeliveryFee'
+import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
@@ -402,7 +402,7 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   if (values.delivery.enabled && (minDays == null) !== (maxDays == null)) errors[minDays == null ? 'delivery.min_days' : 'delivery.max_days'] = ['required']
   else if (minDays != null && maxDays != null && !errors['delivery.min_days'] && !errors['delivery.max_days'] && maxDays < minDays) errors['delivery.max_days'] = ['before_min']
   // The promotions: each a spend to reach, km free (empty = all free) and its
-  // days. Several are fine as long as their days never overlap.
+  // days. Several are fine, even on the same days (the customer gets the best one).
   const promos = values.delivery.promotions
   const day = /^\d{4}-\d{2}-\d{2}$/
   if (promos.length > MAX_DELIVERY_PROMOTIONS) errors['delivery.promotions'] = ['too_many']
@@ -415,9 +415,6 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     if (promo.starts_on && !day.test(promo.starts_on)) errors[key('starts_on')] = ['invalid']
     if (promo.ends_on && !day.test(promo.ends_on)) errors[key('ends_on')] = ['invalid']
     else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors[key('ends_on')] = ['before_start']
-    // A promotion clashes with an earlier one that shares a day.
-    const datesOk = !errors[key('starts_on')] && !errors[key('ends_on')]
-    if (datesOk && promos.slice(0, i).some((other, j) => !errors[`delivery.promotions.${j}.starts_on`] && !errors[`delivery.promotions.${j}.ends_on`] && promotionsOverlap(promo, other))) errors[key('starts_on')] = ['overlap']
   })
   // Customers need somewhere to order from.
   if (existing?.is_active && !values.is_active && !others.some(b => b.is_active)) errors.is_active = ['last_active']

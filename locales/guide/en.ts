@@ -140,7 +140,7 @@ export default {
         hint: "Hours, transfer accounts and delivery",
         flows: {
           hours: { title: "Set opening hours", steps: ["Pick a branch, the Hours tab", "Set open, close and breaks for each day"] },
-          delivery: { title: "Delivery and promotions", steps: ["Delivery tab: price per km or per area", "Add several promotions; their dates must not overlap"] },
+          delivery: { title: "Delivery and promotions", steps: ["Delivery tab: price per km or per area", "Add several promotions; they may share days and the customer gets the best one"] },
           accounts: { title: "Transfer accounts and PromptPay", steps: ["Payment tab: add several accounts", "One is active at a time; customers see that one"] },
         },
       },

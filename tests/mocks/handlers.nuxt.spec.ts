@@ -636,17 +636,14 @@ describe('mock API', () => {
       expect(order.delivery_fee).toBe(1125)
     })
 
-    it('keeps several promotions as long as their dates never overlap', async () => {
+    it('keeps several promotions, including ones that share days', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (promotions: unknown[]) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, promotions } }, STAFF)
-      const promo = (id: number, starts_on: string | null, ends_on: string | null) => ({ id, name: `P${id}`, min_subtotal: 1000, free_km: null, starts_on, ends_on })
-      const ok = data<Branch>(await save([promo(1, '2027-01-01', '2027-01-31'), promo(2, '2027-02-01', '2027-02-28'), promo(3, '2027-03-01', null)]))
+      const promo = (id: number, min: number, free_km: number | null, starts_on: string | null, ends_on: string | null) => ({ id, name: `P${id}`, min_subtotal: min, free_km, starts_on, ends_on })
+      const ok = data<Branch>(await save([promo(1, 5000, 10, '2027-01-01', '2027-01-31'), promo(2, 10000, 30, '2027-01-15', null), promo(3, 1000, null, null, null)]))
       expect(ok.delivery.promotions.map(p => p.id)).toEqual([1, 2, 3])
-      // Sharing a day (the end day counts) is refused on the later one, and so is an open-ended clash.
-      expect(fields(await save([promo(1, '2027-01-01', '2027-01-31'), promo(2, '2027-01-31', '2027-02-28')]))['delivery.promotions.1.starts_on']).toEqual(['overlap'])
-      expect(fields(await save([promo(1, null, null), promo(2, '2027-02-01', '2027-02-28')]))['delivery.promotions.1.starts_on']).toEqual(['overlap'])
-      expect(fields(await save([promo(1, '2027-01-01', '2027-01-31'), promo(1, '2027-02-01', '2027-02-28')]))['delivery.promotions.1.id']).toEqual(['invalid'])
-    })
+      expect(fields(await save([promo(1, 1000, null, null, null), promo(1, 1000, null, null, null)]))['delivery.promotions.1.id']).toEqual(['invalid'])
+   })
 
     it('needs at least one named delivery area with a fee while delivery is on', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))

@@ -252,7 +252,7 @@
 import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { activePromotion, deliveryDateWindow, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { nextPromotion, deliveryDateWindow, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
@@ -306,7 +306,7 @@ watch(() => delivery.value?.zones, (zones) => {
 }, { immediate: true })
 const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
 const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value) : null))
-const promoFreeKm = computed(() => activePromotion(delivery.value)?.free_km ?? null)
+const promoFreeKm = computed(() => nextPromotion(delivery.value, cartStore.total)?.free_km ?? null)
 // How long delivery takes, as the branch states it (min to max days after the order).
 const deliveryPeriod = computed(() => {
   const min = delivery.value?.min_days

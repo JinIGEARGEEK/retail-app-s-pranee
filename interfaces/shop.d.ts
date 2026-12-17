@@ -63,8 +63,8 @@ interface DeliveryPromotion {
 // Delivery: on/off, the areas it reaches (at least one when on), and how
 // it is priced: `rate_per_km` (฿ per km to the picked area, the branch's own truck)
 // or, when null, each area's flat fee. `promotions` waive part or all of it;
-// a branch can set up several, but their dates never overlap (so at most one
-// runs on any day).
+// a branch can set up several, even on the same days: the order gets the best
+// one it qualifies for (most km free).
 interface BranchDelivery {
   enabled: boolean
   zones: DeliveryZone[]
