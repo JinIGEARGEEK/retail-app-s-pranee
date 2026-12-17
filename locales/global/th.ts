@@ -188,12 +188,12 @@ export default {
   status: {
     order: {
       awaiting_payment: 'รอชำระเงิน',
-      pending_review: 'รอตรวจสอบการชำระเงิน',
-      payment_rejected: 'การชำระเงินไม่ผ่าน',
-      confirmed: 'ยืนยันคำสั่งซื้อแล้ว',
-      preparing: 'กำลังจัดเตรียมสินค้า',
-      ready_for_pickup: 'พร้อมให้รับสินค้า',
-      out_for_delivery: 'กำลังจัดส่ง',
+      pending_review: 'ร้านกำลังตรวจสลิป',
+      payment_rejected: 'สลิปไม่ผ่าน',
+      confirmed: 'ร้านรับออเดอร์แล้ว',
+      preparing: 'ร้านกำลังจัดของ',
+      ready_for_pickup: 'มารับของได้เลย',
+      out_for_delivery: 'กำลังส่งของให้คุณ',
       completed: 'เสร็จสิ้น',
       cancelled: 'ยกเลิกแล้ว',
     },

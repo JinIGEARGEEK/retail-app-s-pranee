@@ -63,7 +63,6 @@
           :label="product.in_stock ? t('shop.add') : t('shop.outOfStock')"
           :disabled="!product.in_stock"
           :loading-auto="false"
-          small
           :data-cy="`product-add-${product.id}`"
           @click="cartStore.add(branchId, product, 1)"
         />

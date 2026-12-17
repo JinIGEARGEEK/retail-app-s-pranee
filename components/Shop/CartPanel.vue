@@ -33,8 +33,8 @@
             icon="material-symbols:delete-outline"
             variant="ghost"
             color="error"
-            size="xs"
-            class="self-start rounded-full"
+            size="lg"
+            class="size-10 shrink-0 justify-center self-start rounded-full"
             :aria-label="t('cart.remove', { name: line.product.name })"
             @click="askRemove(line.product)"
           />

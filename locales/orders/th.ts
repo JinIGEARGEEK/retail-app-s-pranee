@@ -9,6 +9,15 @@ export default {
     searchPlaceholder: 'ค้นหาด้วยเลขที่คำสั่งซื้อ',
     staffSearchPlaceholder: 'ค้นหาด้วยเลขที่คำสั่งซื้อหรือชื่อลูกค้า',
     allStatuses: 'ทุกสถานะ',
+    nextAction: {
+      awaiting_payment: 'โอนเงินและส่งสลิป',
+      payment_rejected: 'ส่งสลิปใหม่',
+    },
+    groups: {
+      action: 'รอคุณดำเนินการ',
+      progress: 'กำลังดำเนินการ',
+      done: 'เสร็จสิ้น',
+    },
     // ชื่อสั้นบนปุ่มสถานะ ชื่อเต็มอยู่ในคำอธิบายเมื่อชี้
     tabs: {
       all: 'ทั้งหมด',

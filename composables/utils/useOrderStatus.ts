@@ -21,6 +21,15 @@ export const ORDER_STATUSES: OrderStatus[] = [
   'cancelled',
 ]
 
+// How a customer's order list is sectioned: what waits on them (pay, or fix
+// the slip), what the shop is working on, and what is over.
+export type OrderGroup = 'action' | 'progress' | 'done'
+export const ORDER_GROUPS: OrderGroup[] = ['action', 'progress', 'done']
+export const orderGroupOf = (status: OrderStatus): OrderGroup =>
+  status === 'awaiting_payment' || status === 'payment_rejected'
+    ? 'action'
+    : status === 'completed' || status === 'cancelled' ? 'done' : 'progress'
+
 export const TERMINAL_ORDER_STATUSES: OrderStatus[] = ['completed', 'cancelled']
 
 // Moves Staff may make from each status (PATCH /orders/:id/status).

@@ -50,14 +50,21 @@
       <ClearFiltersButton v-if="hasActiveFilters" class="max-md:hidden" @click="clearFilters" />
     </div>
 
+    <!-- Customers: one list per group (needs you, in progress, finished) with
+    a heading and a count. Staff: the one table, paged, status tiles on top. -->
+    <section v-for="group in groups" :key="group.key" :class="{ 'mt-5 first:mt-0': !isStaff }" :data-cy="group.key === 'all' ? undefined : `orders-group-${group.key}`">
+    <div v-if="group.key !== 'all'" class="mb-2 flex items-baseline gap-2 px-1">
+      <h3 class="text-base font-medium text-(--color-brand-ink)">{{ t(`orders.index.groups.${group.key}`) }}</h3>
+      <span class="text-sm text-(--color-gray)" :data-cy="`orders-group-${group.key}-count`">{{ group.rows.length }}</span>
+    </div>
     <TableData
-      v-model:page="page"
+      :page="isStaff ? page : 0"
       even-gaps
       :soft="!isStaff"
       :row-to="(r) => (r.numberLink as { path: string }).path"
       server-paginated
       :columns="columns"
-      :rows="displayRows"
+      :rows="group.rows"
       :total="total"
       :total-page="totalPage"
       :per-page="perPage"
@@ -71,6 +78,7 @@
       :sort-field="sortField"
       :sort-dir="sortDir"
       @clear-filters="clearFilters"
+      @update:page="(value: number) => { page = value }"
       @change-page="onChangePage"
       @change-per-page="onChangePerPage"
       @sort="onSort"
@@ -84,16 +92,24 @@
       keep the row's ⋮ menu beside it; customers get a chevron. -->
       <template #mobile-row="{ row }">
         <div class="min-w-0 flex-1" :data-cy="isStaff ? undefined : `my-order-${row.id}`">
+          <!-- Customers: what is happening to the order comes first, in readable
+          type; the order number is secondary. -->
+          <OrderStatusBadge v-if="!isStaff" class="mb-1.5 text-sm" :status="(row.status as OrderStatus)" size="md" />
           <div class="flex items-center justify-between gap-2">
-            <span class="font-medium" :class="isStaff ? 'text-(--color-primary)' : 'text-(--color-brand-ink)'">{{ row.number }}</span>
-            <OrderStatusBadge :status="(row.status as OrderStatus)" size="sm" />
+            <span class="font-medium" :class="isStaff ? 'text-(--color-primary)' : 'text-base text-(--color-brand-ink)'">{{ row.number }}</span>
+            <OrderStatusBadge v-if="isStaff" :status="(row.status as OrderStatus)" size="sm" />
           </div>
           <p v-if="isStaff" class="mt-0.5 truncate text-sm">{{ row.contact_name }}</p>
-          <p class="mt-0.5 text-xs text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
+          <p class="mt-0.5 text-sm text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
           <div class="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
             <span class="text-(--color-dark-gray)">{{ row.itemsText }} · {{ row.fulfillmentText }}</span>
-            <span class="font-medium text-(--color-brand-ink) tabular-nums">{{ row.totalText }}</span>
+            <span class="font-medium text-(--color-brand-ink) tabular-nums" :class="{ 'text-base': !isStaff }">{{ row.totalText }}</span>
           </div>
+          <span
+            v-if="!isStaff && customerCanSendSlip(row.status as OrderStatus)"
+            class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) px-4 py-2.5 text-base font-medium text-white"
+            :data-cy="`my-order-next-${row.id}`"
+          >{{ t(`orders.index.nextAction.${row.status}`) }}</span>
         </div>
         <span v-if="!isStaff" class="flex size-8 shrink-0 items-center justify-center self-center rounded-full bg-(--color-primary-50) text-(--color-primary)" aria-hidden="true">
           <UIcon name="material-symbols:chevron-right" class="size-5" />
@@ -112,6 +128,7 @@
         />
       </template>
     </TableData>
+    </section>
 
     <!-- Mounted on first use only: the import pulls in the xlsx chunk. -->
     <LazyImportModal v-if="importUsed" v-model:open="importOpen" kind="orders" @imported="onImported" />
@@ -123,7 +140,7 @@ import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import dayjs from 'dayjs'
 import type { FilterTile } from '~/components/FilterTiles.vue'
-import { ORDER_STATUSES, orderStatusLabel, orderStatusColor, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
+import { customerCanSendSlip, ORDER_GROUPS, ORDER_STATUSES, orderGroupOf, type OrderGroup, orderStatusLabel, orderStatusColor, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
 
 // Step 4 (tracking): the customer's own orders, or every order for Staff.
 const { t } = useI18n()
@@ -207,6 +224,9 @@ const buildParams = () => ({
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : '-created_at',
 })
 
+// A customer's list is sectioned, so it loads in one go (the API's biggest page).
+const MAX_CUSTOMER_ORDERS = 200
+
 const {
   rows,
   total,
@@ -219,7 +239,7 @@ const {
   refetchDebounced,
   onChangePage,
   onChangePerPage,
-} = useServerListPage<Order>(params => ordersStore.fetchList(params), buildParams, 10, { syncQuery: true })
+} = useServerListPage<Order>(params => ordersStore.fetchList(params), buildParams, isStaff.value ? 10 : MAX_CUSTOMER_ORDERS, { syncQuery: true })
 
 onMounted(() => {
   fetch()
@@ -240,6 +260,16 @@ const displayRows = computed(() => rows.value.map(order => ({
   totalText: currency(order.total),
   statusBadge: statusBadge(order.status),
 })))
+
+// Staff: the one table. Customers: a table per non-empty group, or the one
+// (empty) table with its empty state when nothing matches.
+const groups = computed<{ key: 'all' | OrderGroup, rows: typeof displayRows.value }[]>(() => {
+  if (isStaff.value) return [{ key: 'all', rows: displayRows.value }]
+  const sections = ORDER_GROUPS
+    .map(key => ({ key, rows: displayRows.value.filter(r => orderGroupOf(r.status) === key) }))
+    .filter(g => g.rows.length)
+  return sections.length ? sections : [{ key: 'all', rows: [] }]
+})
 
 const columns = computed<TableDataColumn[]>(() => [
   { label: t('orders.index.columns.number'), align: 'left', field: 'numberLink', type: TABLE_CARD_TYPE.LINK },

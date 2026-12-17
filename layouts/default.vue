@@ -193,7 +193,7 @@
       <div v-if="branchBarOpen" class="fixed inset-0 z-20 bg-black/50" aria-hidden="true" data-cy="branch-bar-overlay" @click="branchBarOpen = false" />
     </Transition>
 
-    <main class="mx-auto w-full flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="[contentWidth, showTabBar ? (isStaff ? 'pb-24' : 'pb-28') : 'pb-8']">
+    <main class="mx-auto w-full flex-1 px-4 py-5 md:px-5 md:pb-8 print:p-0" :class="[contentWidth, showTabBar ? (isStaff ? 'pb-24' : 'pb-32') : 'pb-8']">
       <slot />
     </main>
 
@@ -205,29 +205,29 @@
       class="fixed z-20 flex md:hidden"
       :class="isStaff
         ? 'inset-x-0 bottom-0 border-t border-(--color-light-gray-2) bg-white pb-[env(safe-area-inset-bottom)]'
-        : 'inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] gap-1 rounded-full bg-white/85 p-1.5 shadow-soft ring-1 ring-white backdrop-blur-xl'"
+        : 'inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] gap-1 rounded-full bg-white p-1.5 shadow-[0_8px_24px_-4px_rgb(46_49_146/0.35),0_2px_6px_rgb(27_34_51/0.12)] ring-1 ring-(--color-brand-blue)/15'"
       :aria-label="t('layout.navigationMenu')"
     >
       <NuxtLink
         v-for="item in tabItems"
         :key="item.path"
         :to="item.path"
-        class="flex min-w-0 flex-1 flex-col items-center gap-1 text-center text-[12px] leading-tight transition-colors"
+        class="flex min-w-0 flex-1 flex-col items-center gap-1 text-center leading-tight font-medium transition-colors"
         :class="isStaff
-          ? ['px-2 pt-2.5 pb-2', isActive(item) ? 'text-(--color-primary)' : 'text-(--color-gray)']
-          : ['rounded-full px-2 py-1.5', isActive(item) ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/30' : 'text-(--color-gray) hover:text-(--color-primary)']"
+          ? ['px-2 pt-2.5 pb-2 text-[12px]', isActive(item) ? 'text-(--color-primary)' : 'text-(--color-gray)']
+          : ['min-h-16 justify-center rounded-full px-2 py-2 text-sm', isActive(item) ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/30' : 'text-(--color-dark-gray) hover:text-(--color-primary)']"
         :aria-current="isActive(item) ? 'page' : undefined"
         :data-cy="`tab-${item.key}`"
       >
         <span class="relative">
-          <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-6" />
+          <UIcon :name="isActive(item) ? item.activeIcon : item.icon" :class="isStaff ? 'size-6' : 'size-7'" />
           <span
             v-if="item.badge"
             class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--color-brand-orange) px-1 text-[12px] leading-none text-white tabular-nums ring-2 ring-white"
             aria-hidden="true"
           >{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </span>
-        <span class="max-w-full truncate">{{ item.shortLabel ?? item.label }}</span>
+        <span class="max-w-full" :class="{ truncate: isStaff }">{{ isStaff ? (item.shortLabel ?? item.label) : item.label }}</span>
       </NuxtLink>
     </nav>
 

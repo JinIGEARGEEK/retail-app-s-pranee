@@ -9,6 +9,15 @@ export default {
     searchPlaceholder: 'Search by order number',
     staffSearchPlaceholder: 'Search by order number or customer',
     allStatuses: 'All statuses',
+    nextAction: {
+      awaiting_payment: 'Pay and send slip',
+      payment_rejected: 'Send a new slip',
+    },
+    groups: {
+      action: 'Needs you',
+      progress: 'In progress',
+      done: 'Finished',
+    },
     // Short names for the status tiles; the full name is in the tooltip.
     tabs: {
       all: 'All',
