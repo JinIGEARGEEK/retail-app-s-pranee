@@ -31,7 +31,7 @@ describe('special orders (approval)', () => {
 
   it('gives every demo branch limits, which customers can read', async () => {
     const branches = data<Branch[]>(await call('GET', '/branches', null, CUSTOMER))
-    expect(branches[0]!.approval).toEqual({ min_total: 20000, min_quantity: 100 })
+    expect(branches[0]!.approval).toMatchObject({ min_total: 20000, min_quantity: 100 })
   })
 
   it('places a small order the normal way', async () => {
@@ -57,6 +57,24 @@ describe('special orders (approval)', () => {
     const order = await place([{ product_id: 1, quantity: 2 }])
     expect(order.status).toBe('pending_approval')
     expect(order.approval?.reasons).toEqual(['total'])
+  })
+
+  it('holds an order when the listed items together reach an item rule', async () => {
+    const branch = data<Branch>(await call('GET', '/branches/1', null, ADMIN))
+    const rule = { id: 1, name: 'เหล็กเส้น', product_ids: [1, 2], min_quantity: 4 }
+    const save = (item_rules: unknown[]) => call('PUT', '/branches/1', { ...branch, approval: { min_total: null, min_quantity: null, item_rules } }, ADMIN)
+    expect((await save([rule])).status).toBe(200)
+    // 2 + 1 = 3 of the listed items: under the rule. Other items never count.
+    const small = await call('POST', '/orders', orderForm([{ product_id: 1, quantity: 2 }, { product_id: 2, quantity: 1 }, { product_id: 3, quantity: 5 }]))
+    expect(JSON.stringify(small.body)).not.toContain('pending_approval')
+    const heldCall = await call('POST', '/orders', orderForm([{ product_id: 1, quantity: 2 }, { product_id: 2, quantity: 2 }]))
+    const held = data<Order>(heldCall)
+    expect(held.status).toBe('pending_approval')
+    expect(held.approval?.reasons).toEqual(['item'])
+    expect(held.approval?.rules).toEqual([{ name: 'เหล็กเส้น', min_quantity: 4 }])
+    // A rule needs a name, items and a whole quantity.
+    const bad = (await save([{ id: 1, name: '', product_ids: [], min_quantity: 0 }])).body as { error: { fields: Record<string, string[]> } }
+    expect(bad.error.fields).toMatchObject({ 'approval.item_rules.0.name': ['required'], 'approval.item_rules.0.product_ids': ['required'], 'approval.item_rules.0.min_quantity': ['invalid'] })
   })
 
   it('does not hold staff-placed orders', async () => {
@@ -129,7 +147,7 @@ describe('special orders (approval)', () => {
     const bad = await call('PUT', '/branches/1', { ...branch, approval: { min_total: -5, min_quantity: 1.5 } }, ADMIN)
     expect(bad.status).toBe(422)
     const off = data<Branch>(await call('PUT', '/branches/1', { ...branch, approval: { min_total: '', min_quantity: '' } }, ADMIN))
-    expect(off.approval).toEqual({ min_total: null, min_quantity: null })
+    expect(off.approval).toEqual({ min_total: null, min_quantity: null, item_rules: [] })
     expect((await place([{ product_id: 1, quantity: 100 }])).status).toBe('awaiting_payment')
   })
 })

@@ -95,7 +95,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 21
+const VERSION = 23
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -131,6 +131,12 @@ const monthKey = (offset: number) => {
   const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+// Last day of the month `offset` months from now, as 'YYYY-MM-DD'.
+const monthEnd = (offset: number) => {
+  const [y, m] = monthKey(offset + 1).split('-').map(Number)
+  const last = new Date(y!, m! - 1, 0)
+  return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
+}
 const BPL_ZONES: DeliveryZone[] = [
   { id: 1, name: 'ต.บ้านพลับ', fee: 50, distance_km: 3 },
   { id: 2, name: 'ต.บ้านผือ', fee: 100, distance_km: 12 },
@@ -143,20 +149,47 @@ const BPL_DELIVERY: BranchDelivery = {
   rate_per_km: 20,
   min_days: 1,
   max_days: 3,
-  promotions: [{
-    id: 1,
-    name: 'โปรโมชั่นประจำเดือน',
-    min_subtotal: 10000,
-    free_km: 30,
-    starts_on: monthKey(0),
-    // Day before the first of next month = the month's last day.
-    ends_on: (() => {
-      const [y, m] = monthKey(1).split('-').map(Number)
-      const last = new Date(y!, m! - 1, 0)
-      return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
-    })(),
-    excluded_product_ids: [],
-  }],
+  // Cement and rebar (thin margin) do not count toward the spend of the two
+  // running promotions; one more has ended and one starts next month, so the
+  // list shows every status.
+  promotions: [
+    {
+      id: 1,
+      name: 'โปรโมชั่นประจำเดือน',
+      min_subtotal: 10000,
+      free_km: 30,
+      starts_on: monthKey(0),
+      ends_on: monthEnd(0),
+      excluded_product_ids: [1, 5, 6],
+    },
+    {
+      id: 2,
+      name: 'ส่งฟรีทั้งหมดเมื่อซื้อครบ 30,000',
+      min_subtotal: 30000,
+      free_km: null,
+      starts_on: null,
+      ends_on: null,
+      excluded_product_ids: [1, 5, 6],
+    },
+    {
+      id: 3,
+      name: 'โปรเปิดสาขาเดือนก่อน',
+      min_subtotal: 5000,
+      free_km: 10,
+      starts_on: monthKey(-1),
+      ends_on: monthEnd(-1),
+      excluded_product_ids: [],
+    },
+    {
+      id: 4,
+      name: 'โปรต้นเดือนหน้า',
+      min_subtotal: 15000,
+      free_km: 50,
+      starts_on: monthKey(1),
+      ends_on: monthEnd(1),
+      excluded_product_ids: [3, 4],
+    },
+  ],
 }
 const NNK_DELIVERY: BranchDelivery = {
   enabled: true,
@@ -168,13 +201,14 @@ const NNK_DELIVERY: BranchDelivery = {
   rate_per_km: null,
   min_days: 2,
   max_days: 5,
-  promotions: [],
+  // Flat-fee branch: free delivery from ฿5,000; sand and bricks do not count.
+  promotions: [{ id: 1, name: 'ซื้อครบ 5,000 ส่งฟรี', min_subtotal: 5000, free_km: null, starts_on: null, ends_on: null, excluded_product_ids: [3, 4] }],
 }
 const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
 // The demo orders below (open ones and 120 days of history) were priced
 // before per-km pricing: flat fee by area, free from ฿3,000 at สาขาบ้านพลับ.
 // Both demo branches hold big orders for approval (the limits are fictional).
-const DEMO_APPROVAL: BranchApproval = { min_total: 20000, min_quantity: 100 }
+const DEMO_APPROVAL: BranchApproval = { min_total: 20000, min_quantity: 100, item_rules: [{ id: 1, name: 'เหล็กเส้น', product_ids: [5, 6], min_quantity: 1000 }] }
 
 const legacyDeliveryOf = (branchId: number): BranchDelivery => ({
   enabled: true,
@@ -406,7 +440,7 @@ const seed = (): MockDb => {
         amount_due: plan.status === 'payment_rejected' ? 100 : null,
         shipment: shipped && shippedAt ? { ...shipments[n % shipments.length]!, shipped_at: shippedAt } : null,
         status: plan.status,
-        approval: plan.status === 'pending_approval' ? { reasons: approvalReasons(DEMO_APPROVAL, { total, items }), ...DEMO_APPROVAL } : null,
+        approval: plan.status === 'pending_approval' ? { reasons: approvalReasons(DEMO_APPROVAL, { total, items }), min_total: DEMO_APPROVAL.min_total, min_quantity: DEMO_APPROVAL.min_quantity, rules: [] } : null,
         status_history: history,
         created_at: at(0),
         updated_at: history.at(-1)!.created_at,
@@ -725,6 +759,7 @@ export const db = (): MockDb => {
         delete legacyDelivery.promotion
       }
       for (const p of b.delivery?.promotions ?? []) p.excluded_product_ids ??= []
+      if (b.approval) b.approval.item_rules ??= []
       // Data saved before per-day hours: start from the seed's week.
       // …and before multiple breaks: one break_start/break_end pair per day.
       for (const d of b.opening_hours ?? []) {

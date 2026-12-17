@@ -269,7 +269,7 @@ import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
 import { nextPromotion, deliveryDateWindow, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
-import { approvalReasons } from '~/composables/utils/useOrderApproval'
+import { approvalReasons, approvalRulesHit } from '~/composables/utils/useOrderApproval'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
 // account and attach the slip, then place the order (POST /orders).
@@ -278,7 +278,7 @@ const { t } = useI18n()
 definePageMeta({ hideTabBar: true })
 useHead({ title: t('checkout.pageTitle') })
 
-const { currency, dateFormat, numberFormat, toDateInputValue } = useFormatter()
+const { currency, dateFormat, toDateInputValue } = useFormatter()
 const tripsStore = useTripsStore()
 const dateLabel = (day: string) => dateFormat(day)
 const { error } = useNotify()
@@ -338,11 +338,16 @@ const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.valu
 
 // Over the branch's limits: a special order, held for the shop to approve.
 // Same rule the server applies (useOrderApproval.ts), so this is only a preview.
-const approvalWhy = computed(() => approvalReasons(branch.value?.approval, { total: grandTotal.value, items: cartStore.lines }))
+const approvalItems = computed(() => cartStore.lines.map(l => ({ quantity: l.quantity, product_id: l.product.id })))
+const approvalWhy = computed(() => approvalReasons(branch.value?.approval, { total: grandTotal.value, items: approvalItems.value }))
 const needsApproval = computed(() => approvalWhy.value.length > 0)
-const approvalText = computed(() => approvalWhy.value.map(r => r === 'total'
-  ? t('orders.detail.approval.reasonTotal', { amount: currency(branch.value?.approval.min_total ?? 0) })
-  : t('orders.detail.approval.reasonQuantity', { quantity: numberFormat(branch.value?.approval.min_quantity ?? 0) })).join(', '))
+const describeApproval = useApprovalText()
+const approvalText = computed(() => describeApproval({
+  reasons: approvalWhy.value,
+  min_total: branch.value?.approval.min_total ?? null,
+  min_quantity: branch.value?.approval.min_quantity ?? null,
+  rules: approvalRulesHit(branch.value?.approval, approvalItems.value).map(r => ({ name: r.name, min_quantity: r.min_quantity })),
+}))
 
 const deliveryHint = computed(() => {
   const d = delivery.value

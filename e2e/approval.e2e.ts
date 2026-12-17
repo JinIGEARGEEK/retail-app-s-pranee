@@ -59,3 +59,29 @@ test('a big order is held for approval: staff only watch, the admin decides, the
   await expect(page.getByTestId('order-status-awaiting_payment')).toBeVisible()
   await expect(page.getByTestId('reupload-panel')).toBeVisible()
 })
+
+test('admin sets a rule for particular items (rebar, 1,000 together) and it is kept', async ({ page }) => {
+  await login(page, STAFF_EMAIL)
+  await page.goto('/branches/1')
+  await page.getByRole('tab', { name: 'Special orders' }).click()
+  // The demo seeds one rule (rebar of two sizes, 1,000 together): change its quantity and add another.
+  await expect(page.getByTestId('branch-rule-0')).toBeVisible()
+  await page.locator('input[data-cy="branch-rule-quantity-0"]').fill('1200')
+  await page.getByTestId('branch-rule-add').click()
+  await expect(page.getByTestId('branch-rule-1')).toBeVisible()
+  // A rule without items is not saved.
+  await page.locator('input[data-cy="branch-rule-name-1"]').fill('Cement')
+  await page.locator('input[data-cy="branch-rule-quantity-1"]').fill('300')
+  await page.getByTestId('branch-save').click()
+  await expect(page.getByTestId('branch-rule-items-error-1')).toBeVisible()
+  await expect(page).toHaveURL(/\/branches\/1/)
+  // Remove it (asks first), then save.
+  await page.getByTestId('branch-rule-remove-1').click()
+  await page.getByTestId('confirm-delete-confirm').click()
+  await expect(page.getByTestId('branch-rule-1')).toHaveCount(0)
+  await page.getByTestId('branch-save').click()
+  await expect(page).toHaveURL(/\/branches$/)
+  await page.goto('/branches/1')
+  await page.getByRole('tab', { name: 'Special orders' }).click()
+  await expect(page.locator('input[data-cy="branch-rule-quantity-0"]')).toHaveValue('1200')
+})

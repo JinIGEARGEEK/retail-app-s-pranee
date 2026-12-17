@@ -67,6 +67,7 @@ export default {
       adminDescription: "It meets the branch's special conditions ({reasons}). The customer cannot pay until you approve it, or decline it with a reason.",
       reasonTotal: 'Total of {amount} or more',
       reasonQuantity: 'One item, {quantity} or more',
+      reasonItem: '{name}: {quantity} or more in total',
       declineReason: 'Reason for declining (the customer will read this)',
       declinePlaceholder: 'e.g. Not enough stock for this amount, please contact the shop',
     },

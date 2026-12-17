@@ -5,6 +5,7 @@
         <header class="text-white">
           <h1 class="text-xl font-medium">{{ t('guide.heading') }}</h1>
           <p class="mt-1 text-base text-white/90">{{ t('guide.description') }}</p>
+          <p class="mt-1 text-base text-white/90" data-cy="guide-result-note">{{ t('guide.resultNote') }}</p>
           <div class="mt-3 flex flex-wrap items-center gap-3">
             <span class="rounded-full bg-(--color-brand-yellow) px-3 py-1 text-sm font-medium text-(--color-brand-ink)" data-cy="guide-role">
               {{ t('guide.playingAs') }} {{ t(`guide.roles.${role}`) }}
@@ -62,6 +63,9 @@
                       @click="openFlow(flow)"
                     />
                   </div>
+                  <p class="mt-2 rounded-xl bg-white px-3 py-2 text-base text-(--color-dark-gray) ring-1 ring-(--ui-success)/40" :data-cy="`guide-result-${item.key}-${flow.key}`">
+                    <span class="mr-1 font-medium text-(--ui-success)">{{ t('guide.result') }}:</span>{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.result`) }}
+                  </p>
                   <template #content>
                     <ol class="mt-2 flex flex-col gap-1.5 pl-9">
                       <li v-for="(step, i) in steps(item.key, flow.key)" :key="i" class="list-decimal text-base text-(--color-dark-gray) marker:text-(--color-gray)">{{ step }}</li>

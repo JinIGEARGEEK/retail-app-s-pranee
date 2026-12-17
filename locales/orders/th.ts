@@ -67,6 +67,7 @@ export default {
       adminDescription: 'เข้าเงื่อนไขพิเศษของสาขา ({reasons}) ลูกค้ายังชำระเงินไม่ได้จนกว่าคุณจะอนุมัติ หรือไม่อนุมัติพร้อมแจ้งเหตุผล',
       reasonTotal: 'ยอดรวมตั้งแต่ {amount}',
       reasonQuantity: 'สินค้ารายการเดียวตั้งแต่ {quantity} ชิ้น',
+      reasonItem: '{name} รวมตั้งแต่ {quantity}',
       declineReason: 'เหตุผลที่ไม่อนุมัติ (ลูกค้าจะเห็นข้อความนี้)',
       declinePlaceholder: 'เช่น สินค้าไม่พอสำหรับจำนวนนี้ กรุณาติดต่อร้าน',
     },

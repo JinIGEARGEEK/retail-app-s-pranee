@@ -504,7 +504,7 @@ import { openStateAt } from '~/composables/utils/useOpeningHours'
 const { t } = useI18n()
 const route = useRoute()
 
-const { currency, dateFormat, dateTimeFormat, phoneFormat, numberFormat } = useFormatter()
+const { currency, dateFormat, dateTimeFormat, phoneFormat } = useFormatter()
 const { success, error } = useNotify()
 const { notifyApiError, notifyLoadError } = useApiErrorNotifier()
 const showFormErrors = useApiFormErrors()
@@ -591,12 +591,11 @@ const declining = computed(() => order.value?.status === 'pending_approval' && p
 // Who reads the alert: the Admin (who decides), Staff (who wait) or the customer.
 const approvalAudience = computed(() => (!isStaff.value ? 'customer' : isAdmin.value ? 'admin' : 'staff'))
 // "Total of ฿20,000 or more, one item 100 or more" for the alert.
+const approvalText = useApprovalText()
 const approvalReasonsText = computed(() => {
   const a = order.value?.approval
   if (!a) return ''
-  return a.reasons.map(r => r === 'total'
-    ? t('orders.detail.approval.reasonTotal', { amount: currency(a.min_total ?? 0) })
-    : t('orders.detail.approval.reasonQuantity', { quantity: numberFormat(a.min_quantity ?? 0) })).join(', ')
+  return approvalText(a)
 })
 const reasonStatuses = computed(() => nextStatuses.value.filter(statusRequiresNote))
 const forwardStatuses = computed(() => nextStatuses.value.filter(s => !statusRequiresNote(s)))

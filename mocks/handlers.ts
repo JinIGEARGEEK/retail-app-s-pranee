@@ -7,7 +7,7 @@ import type { MockOrder, MockProduct, MockSlip, MockStock, MockUser } from './db
 import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
-import { MAX_APPROVAL_QUANTITY, MAX_APPROVAL_TOTAL, approvalReasons } from '~/composables/utils/useOrderApproval'
+import { MAX_APPROVAL_QUANTITY, MAX_APPROVAL_RULES, MAX_APPROVAL_TOTAL, approvalReasons, approvalRulesHit } from '~/composables/utils/useOrderApproval'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
@@ -323,6 +323,12 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
     approval: {
       min_total: approval.min_total == null || approval.min_total === '' ? null : Number(approval.min_total),
       min_quantity: approval.min_quantity == null || approval.min_quantity === '' ? null : Number(approval.min_quantity),
+      item_rules: (Array.isArray(approval.item_rules) ? approval.item_rules : []).map((r: Record<string, unknown>) => ({
+        id: Number(r?.id),
+        name: text(r?.name),
+        product_ids: Array.isArray(r?.product_ids) ? [...new Set((r.product_ids as unknown[]).map(Number))] : [],
+        min_quantity: r?.min_quantity == null || r.min_quantity === '' ? Number.NaN : Number(r.min_quantity),
+      })),
     } as BranchApproval,
     delivery: {
       // Off unless asked for: delivery needs its areas set up first.
@@ -386,6 +392,18 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   const { min_total: limitTotal, min_quantity: limitQuantity } = values.approval
   if (limitTotal != null && (!Number.isFinite(limitTotal) || limitTotal <= 0 || limitTotal > MAX_APPROVAL_TOTAL || Math.round(limitTotal * 100) !== limitTotal * 100)) errors['approval.min_total'] = ['invalid']
   if (limitQuantity != null && (!Number.isInteger(limitQuantity) || limitQuantity < 1 || limitQuantity > MAX_APPROVAL_QUANTITY)) errors['approval.min_quantity'] = ['invalid']
+  // Item rules: a name, at least one catalog item, a whole quantity.
+  const rules = values.approval.item_rules
+  if (rules.length > MAX_APPROVAL_RULES) errors['approval.item_rules'] = ['too_many']
+  rules.forEach((rule, i) => {
+    const key = (field: string) => `approval.item_rules.${i}.${field}`
+    if (!Number.isInteger(rule.id) || rule.id <= 0 || rules.findIndex(r => r.id === rule.id) !== i) errors[key('id')] = ['invalid']
+    if (!rule.name) errors[key('name')] = ['required']
+    else if (rule.name.length > 60) errors[key('name')] = ['too_long']
+    if (!rule.product_ids.length) errors[key('product_ids')] = ['required']
+    else if (rule.product_ids.some(id => !Number.isInteger(id) || id <= 0)) errors[key('product_ids')] = ['invalid']
+    if (!Number.isInteger(rule.min_quantity) || rule.min_quantity < 1 || rule.min_quantity > MAX_APPROVAL_QUANTITY) errors[key('min_quantity')] = ['invalid']
+  })
   // Delivery areas: at least one while delivery is on, each named once
   // with a fee of 0 or more (whole baht or satang).
   const zones = values.delivery.zones
@@ -1699,7 +1717,7 @@ const routes: [string, RegExp, Handler][] = [
       amount_due: null,
       shipment: null,
       status: needsApproval ? 'pending_approval' : paidNow ? 'confirmed' : hasSlip ? 'pending_review' : 'awaiting_payment',
-      approval: needsApproval ? { reasons, min_total: branch.approval?.min_total ?? null, min_quantity: branch.approval?.min_quantity ?? null } : null,
+      approval: needsApproval ? { reasons, min_total: branch.approval?.min_total ?? null, min_quantity: branch.approval?.min_quantity ?? null, rules: approvalRulesHit(branch.approval, items).map(r => ({ name: r.name, min_quantity: r.min_quantity })) } : null,
       status_history: [],
       created_at: now,
       updated_at: now,

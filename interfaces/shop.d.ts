@@ -84,6 +84,19 @@ interface BranchApproval {
   min_total: number | null
   // Any single line's quantity.
   min_quantity: number | null
+  // Rules for particular items (e.g. rebar from 1,000 pieces), up to 10.
+  item_rules: ApprovalItemRule[]
+}
+
+// "These items, together, reach this quantity": the order is special. The
+// quantities of the listed items are added up (pick items sold in one unit).
+interface ApprovalItemRule {
+  // The branch's own number (kept on edit, a new one takes the next).
+  id: number
+  // What staff call it, e.g. เหล็กเส้น (≤ 60).
+  name: string
+  product_ids: number[]
+  min_quantity: number
 }
 
 interface Branch {
@@ -228,9 +241,11 @@ type OrderStatus =
   | 'cancelled'
 
 interface OrderApproval {
-  reasons: ('total' | 'quantity')[]
+  reasons: ('total' | 'quantity' | 'item')[]
   min_total: number | null
   min_quantity: number | null
+  // The item rules this order reached, as they were then.
+  rules: { name: string, min_quantity: number }[]
 }
 
 interface OrderItem {

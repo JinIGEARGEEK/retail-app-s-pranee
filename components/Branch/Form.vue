@@ -405,6 +405,7 @@
           </div>
           <p class="mt-3 text-xs text-(--color-gray)">{{ t('branches.manage.form.approval.quantityHint') }}</p>
         </UCard>
+        <BranchApprovalRules v-model="form.approval.rules" @remove="(index) => askRemove({ kind: 'rule', index })" />
       </div>
       <div v-show="tab === 'promos'" class="flex flex-col gap-4" data-cy="branch-tab-promos">
         <BranchPromotions v-model="form.delivery.promos" :pricing="form.delivery.pricing" @remove="(index) => askRemove({ kind: 'promo', index })" />
@@ -443,6 +444,8 @@ const form = reactive({
   approval: {
     min_total: (props.branch?.approval?.min_total ?? '') as number | string,
     min_quantity: (props.branch?.approval?.min_quantity ?? '') as number | string,
+    // Rules for particular items, e.g. rebar from 1,000 pieces.
+    rules: (props.branch?.approval?.item_rules ?? []).map(r => ({ id: r.id, name: r.name, product_ids: [...r.product_ids], min_quantity: r.min_quantity as number | string })),
   },
   delivery: {
     enabled: (props.branch?.delivery ?? defaultDelivery()).enabled,
@@ -488,6 +491,9 @@ watch(() => form.delivery.enabled, (on) => {
 const removePromo = (index: number) => {
   form.delivery.promos.splice(index, 1)
 }
+const removeRule = (index: number) => {
+  form.approval.rules.splice(index, 1)
+}
 const promoLabel = (index: number) => form.delivery.promos[index]?.name.trim() || t('branches.manage.form.promo.title', { n: index + 1 })
 
 const toNumber = (value: unknown) => Number(String(value ?? '').replace(/,/g, '')) || 0
@@ -511,13 +517,15 @@ const removeAccount = (index: number) => {
 }
 
 // Removing an account or a delivery area asks first.
-const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ kind: 'account' | 'zone' | 'promo', index: number }>({
-  remove: ({ kind, index }) => ({ account: removeAccount, zone: removeZone, promo: removePromo })[kind](index),
+const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ kind: 'account' | 'zone' | 'promo' | 'rule', index: number }>({
+  remove: ({ kind, index }) => ({ account: removeAccount, zone: removeZone, promo: removePromo, rule: removeRule })[kind](index),
   name: ({ kind, index }) => kind === 'account'
     ? t('branches.manage.form.accounts.title', { n: index + 1 })
-    : kind === 'promo'
-      ? promoLabel(index)
-      : form.delivery.zones[index]?.name || t('branches.manage.form.zones.unnamed'),
+    : kind === 'rule'
+      ? form.approval.rules[index]?.name.trim() || t('branches.manage.form.approval.rules.unnamed')
+      : kind === 'promo'
+        ? promoLabel(index)
+        : form.delivery.zones[index]?.name || t('branches.manage.form.zones.unnamed'),
 })
 
 // ── Tabs ──
@@ -556,6 +564,11 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     error(t('branches.manage.form.hours.fixErrors'))
     return
   }
+  if (form.approval.rules.some(r => !r.product_ids.length)) {
+    tab.value = 'approval'
+    error(t('branches.manage.form.approval.rules.itemsRequired'))
+    return
+  }
   saving.value = true
   activeError.value = ''
   const payload: BranchSavePayload = {
@@ -569,6 +582,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     approval: {
       min_total: String(form.approval.min_total).trim() ? toNumber(form.approval.min_total) : null,
       min_quantity: String(form.approval.min_quantity).trim() ? toNumber(form.approval.min_quantity) : null,
+      item_rules: form.approval.rules.map(r => ({ id: r.id, name: r.name.trim(), product_ids: r.product_ids, min_quantity: toNumber(r.min_quantity) })),
     },
     delivery: {
       enabled: form.delivery.enabled,
