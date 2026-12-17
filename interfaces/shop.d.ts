@@ -131,8 +131,63 @@ interface Category {
   icon: string
 }
 
+// ── Made to order (สินค้าสั่งผลิต) ──
+// Items cut or built to the customer's size: no stock, the price follows the
+// size and the options picked. `price` (and `contractor_price`) is the rate:
+// per piece ('each'), per metre of length ('length') or per m² ('area').
+type CustomBasis = 'each' | 'length' | 'area'
+type CustomSizeKey = 'width' | 'height' | 'length'
+
+// A size the customer types in, in cm, between min and max.
+interface CustomSize {
+  key: CustomSizeKey
+  min: number
+  max: number
+}
+
+interface CustomChoice {
+  id: number
+  label: string
+  // Baht added to the price: per piece, or per m / per m² when `per_basis`
+  // (so a thicker glass costs more for every square metre).
+  add: number
+  per_basis: boolean
+}
+
+// A choice the customer makes (thickness, colour, finish).
+interface CustomOption {
+  id: number
+  name: string
+  required: boolean
+  choices: CustomChoice[]
+}
+
+interface MadeToOrderSpec {
+  basis: CustomBasis
+  sizes: CustomSize[]
+  options: CustomOption[]
+  // Days to make it, shown to the customer (null = not stated).
+  lead_days: number | null
+}
+
+// What the customer picked for one line.
+interface LineConfig {
+  sizes: Partial<Record<CustomSizeKey, number>>
+  // option id → choice id
+  options: Record<number, number>
+}
+
+// One "name: value" row describing a made-to-order line (kept on the order).
+interface SpecRow {
+  label: string
+  value: string
+}
+
 // A product as the shop sees it at one branch.
 interface Product {
+  // 'custom' = made to order: no stock, `custom` says how it is sized and priced.
+  kind: 'stock' | 'custom'
+  custom: MadeToOrderSpec | null
   id: number
   sku: string
   name: string
@@ -160,6 +215,8 @@ interface ProductBranchStock {
 }
 
 interface ManagedProduct {
+  kind: 'stock' | 'custom'
+  custom: MadeToOrderSpec | null
   id: number
   sku: string
   name: string
@@ -189,6 +246,9 @@ interface ManagedProduct {
 // fields (stock as JSON) + an optional `image` file; `remove_image=1`
 // clears the current photo.
 interface ProductSavePayload {
+  kind: 'stock' | 'custom'
+  // Made to order only (multipart: JSON). Such an item has no stock.
+  custom: MadeToOrderSpec | null
   sku: string
   name: string
   description: string
@@ -217,6 +277,11 @@ interface ProductStockSetting {
 interface CartLine {
   product: Product
   quantity: number
+  // Made to order: what was picked, the price of one piece for it, and the
+  // rows describing it. Plain items have none of these.
+  config?: LineConfig | null
+  unit_price?: number
+  spec?: SpecRow[]
 }
 
 // ── Orders ──────────────────────────────────────────────────────────────
@@ -257,6 +322,9 @@ interface OrderItem {
   unit_price: number
   quantity: number
   line_total: number
+  // Made to order: the picks (to order again or edit) and how to read them.
+  config?: LineConfig | null
+  spec?: SpecRow[]
 }
 
 interface PaymentSlip {
@@ -420,6 +488,8 @@ interface OrderShipment {
 // line in (`name`, `unit`, `unit_price`; no stock is held for it).
 interface OrderLineInput {
   product_id?: number
+  // Made to order: what was picked (the server prices it).
+  config?: LineConfig | null
   name?: string
   unit?: string
   unit_price?: number

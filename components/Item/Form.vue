@@ -76,8 +76,8 @@
         <!-- Pricing -->
         <UCard>
           <template #header>
-            <p class="font-medium">{{ t('items.form.sections.pricing') }}</p>
-            <p class="text-xs text-(--color-gray)">{{ t('items.form.fields.pricingHint') }}</p>
+            <p class="font-medium">{{ isCustom ? t('items.custom.pricing.heading') : t('items.form.sections.pricing') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ isCustom ? t('items.custom.pricing.hint') : t('items.form.fields.pricingHint') }}</p>
           </template>
           <!-- Two price lists: general, and contractor (optional, never above). -->
           <div class="grid gap-4 sm:grid-cols-2">
@@ -92,8 +92,8 @@
                 size="lg"
                 data-cy="item-price"
               >
-                <template v-if="form.unit" #trailing>
-                  <span class="text-sm text-(--color-gray)">/ {{ form.unit }}</span>
+                <template v-if="priceUnit" #trailing>
+                  <span class="text-sm text-(--color-gray)">/ {{ priceUnit }}</span>
                 </template>
               </InputText>
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.form.fields.priceHint') }}</p>
@@ -110,8 +110,8 @@
                 size="lg"
                 data-cy="item-contractor-price"
               >
-                <template v-if="form.unit" #trailing>
-                  <span class="text-sm text-(--color-gray)">/ {{ form.unit }}</span>
+                <template v-if="priceUnit" #trailing>
+                  <span class="text-sm text-(--color-gray)">/ {{ priceUnit }}</span>
                 </template>
               </InputText>
               <p class="mt-1 text-xs" :class="contractorAbove ? 'text-(--color-danger-text)' : 'text-(--color-gray)'" data-cy="item-contractor-hint">
@@ -121,8 +121,11 @@
           </div>
         </UCard>
 
+        <!-- Made to order: how it is sized, priced and optioned. -->
+        <ItemCustomSpecEditor v-if="isCustom && form.custom" v-model="form.custom" :rate="toNumber(form.price)" :unit="form.unit" />
+
         <!-- Weight and size of one unit: what the delivery trips plan their loads with. -->
-        <UCard data-cy="item-load-card">
+        <UCard v-if="!isCustom" data-cy="item-load-card">
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.load') }}</p>
             <p class="text-xs text-(--color-gray)">{{ t('items.form.fields.loadHint') }}</p>
@@ -172,8 +175,9 @@
           </div>
         </UCard>
 
-        <!-- Stock per branch: one block per branch, each with its own numbers. -->
-        <UCard>
+        <!-- Stock per branch: one block per branch, each with its own numbers.
+        Made-to-order items have none. -->
+        <UCard v-if="!isCustom">
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.stock') }}</p>
             <p class="text-xs text-(--color-gray)">{{ product ? t('items.form.fields.stockEditHint') : t('items.form.fields.stockHint') }}</p>
@@ -319,10 +323,11 @@ import { useI18n } from 'vue-i18n'
 // Aliased: inside a file named Form.vue, <Form> would mean this component.
 import { Form as VeeForm } from 'vee-validate'
 import type { SubmissionContext } from 'vee-validate'
+import { emptySpec, rateUnit } from '~/composables/utils/useMadeToOrder'
 
 // Create/edit an item: details, price, stock per branch, photo and
 // whether the shop shows it. Saves itself and returns to the list.
-const props = defineProps<{ product?: ManagedProduct | null, title: string }>()
+const props = defineProps<{ product?: ManagedProduct | null, title: string, kind?: 'stock' | 'custom' }>()
 // Editing: Receive / Edit quantity on a branch (the page opens the modal).
 const emit = defineEmits<{ adjust: [branch: Branch, mode: 'add' | 'set'] }>()
 
@@ -337,7 +342,11 @@ const catalogStore = useCatalogStore()
 
 const toNumber = (value: unknown) => Number(String(value ?? '').replace(/,/g, ''))
 
+// Made to order (สินค้าสั่งผลิต): chosen when it is created, never changed.
+const isCustom = (props.product?.kind ?? props.kind) === 'custom'
+
 const form = reactive({
+  custom: (isCustom ? (props.product?.custom ? JSON.parse(JSON.stringify(props.product.custom)) : emptySpec()) : null) as MadeToOrderSpec | null,
   name: props.product?.name ?? '',
   sku: props.product?.sku ?? '',
   category_id: props.product ? String(props.product.category_id) : null as string | null,
@@ -388,6 +397,9 @@ const contractorHint = computed(() => {
     : t('items.form.fields.contractorSame')
 })
 
+// What the price is "per": the item's unit, or m / m² for a sized item.
+const priceUnit = computed(() => (isCustom && form.custom ? rateUnit(form.custom, form.unit) : form.unit))
+
 const categoryOptions = computed(() => catalogStore.categories.map(c => ({ label: c.name, value: String(c.id) })))
 
 // New items (and branches added since) start at 0, alerting at 10.
@@ -426,6 +438,8 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
   saving.value = true
   stockError.value = ''
   const payload: ProductSavePayload = {
+    kind: isCustom ? 'custom' : 'stock',
+    custom: isCustom ? form.custom : null,
     sku: form.sku.trim().toUpperCase(),
     name: form.name.trim(),
     description: form.description.trim(),
@@ -457,6 +471,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
   } catch (err) {
     const fields = getApiErrorFields(err) ?? {}
     if (fields.image) photoError.value = t('items.form.photo.errors.type')
+    if (Object.keys(fields).some(k => k.startsWith('custom'))) error(t('items.custom.fixErrors'))
     if (fields.stock) stockError.value = t('global.apiFieldError.invalid')
     const { image: _image, stock: _stock, ...rest } = fields
     const shown = Object.keys(rest).length ? showFieldErrors(err, context.setErrors, values) : true

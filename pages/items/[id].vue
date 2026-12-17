@@ -17,17 +17,17 @@
               <p class="font-medium">{{ product.name }}</p>
               <p class="text-sm">
                 {{ t('global.priceTier.general') }} {{ currency(product.price) }}
-                <span class="text-(--color-gray)">/ {{ product.unit }}</span>
+                <span class="text-(--color-gray)">/ {{ priceUnit }}</span>
               </p>
               <p class="text-sm" data-cy="item-readonly-contractor">
                 {{ t('global.priceTier.contractor') }} {{ currency(product.contractor_price ?? product.price) }}
-                <span class="text-(--color-gray)">/ {{ product.unit }}</span>
+                <span class="text-(--color-gray)">/ {{ priceUnit }}</span>
               </p>
               <p class="mt-1 text-xs text-(--color-gray)">{{ t('items.readOnly') }}</p>
             </div>
           </div>
         </UCard>
-        <UCard class="mb-4">
+        <UCard v-if="product.kind !== 'custom'" class="mb-4">
           <template #header>
             <p class="font-medium">{{ t('items.form.sections.stock') }}</p>
           </template>
@@ -35,8 +35,8 @@
         </UCard>
       </template>
 
-      <ItemStockHistory ref="history" :class="{ 'lg:mr-[21rem]': userStore.isAdmin }" :product-id="product.id" :branches="myBranches" />
-      <ItemStockAdjustModal v-model:open="adjustOpen" :product="product" :branch="adjustBranch" :initial-mode="adjustMode" @saved="onAdjusted" />
+      <ItemStockHistory v-if="product.kind !== 'custom'" ref="history" :class="{ 'lg:mr-[21rem]': userStore.isAdmin }" :product-id="product.id" :branches="myBranches" />
+      <ItemStockAdjustModal v-if="product.kind !== 'custom'" v-model:open="adjustOpen" :product="product" :branch="adjustBranch" :initial-mode="adjustMode" @saved="onAdjusted" />
       <div class="h-24 lg:hidden" aria-hidden="true" />
     </template>
     <template v-else>
@@ -49,6 +49,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { rateUnit } from '~/composables/utils/useMadeToOrder'
 
 const { t } = useI18n()
 
@@ -69,6 +70,7 @@ const adjustOpen = ref(false)
 const adjustBranch = ref<Branch | null>(null)
 const adjustMode = ref<'add' | 'set'>('add')
 
+const priceUnit = computed(() => (product.value?.custom ? rateUnit(product.value.custom, product.value.unit) : product.value?.unit ?? ''))
 const myBranches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
 
 const openAdjust = (branch: Branch, mode: 'add' | 'set' = 'add') => {

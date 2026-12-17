@@ -11,22 +11,24 @@
     <template v-else>
       <!-- Each line its own soft card, like the checkout's item list. -->
       <ul class="-mx-1 flex flex-1 flex-col gap-2 overflow-y-auto px-1 py-1">
-        <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-(--color-brand-blue)/8" :data-cy="`cart-line-${line.product.id}`">
+        <li v-for="line in cartStore.lines" :key="lineKey(line)" class="flex gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-(--color-brand-blue)/8" :data-cy="`cart-line-${line.product.id}`">
           <div class="size-16 shrink-0 overflow-hidden rounded-xl bg-linear-to-br from-(--color-secondary-50) via-white to-(--color-primary-50)">
             <ShopProductImage :src="line.product.image_url" :alt="line.product.name" />
           </div>
           <div class="min-w-0 flex-1">
             <p class="line-clamp-2 text-sm text-(--color-brand-ink)">{{ line.product.name }}</p>
-            <p class="text-xs text-(--color-gray)">{{ currency(line.product.price) }} / {{ line.product.unit }}</p>
+            <!-- Made to order: what was picked, in plain rows. -->
+            <p v-if="line.spec?.length" class="text-xs text-(--color-gray)" :data-cy="`cart-spec-${line.product.id}`">{{ line.spec.map(r => `${r.label} ${r.value}`).join(' · ') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ currency(lineUnitPrice(line)) }} / {{ line.product.unit }}</p>
             <div class="mt-1 flex items-center justify-between gap-2">
               <ShopQuantityStepper
                 :model-value="line.quantity"
                 :max="lineLimit(line.product)"
                 allow-zero
                 pill
-                @update:model-value="cartStore.setQuantity(line.product.id, $event)"
+                @update:model-value="cartStore.setLineQuantity(lineKey(line), $event)"
               />
-              <span class="font-medium text-(--color-brand-ink)">{{ currency(line.product.price * line.quantity) }}</span>
+              <span class="font-medium text-(--color-brand-ink)">{{ currency(lineUnitPrice(line) * line.quantity) }}</span>
             </div>
           </div>
           <UButton
@@ -36,7 +38,7 @@
             size="lg"
             class="size-10 shrink-0 justify-center self-start rounded-full"
             :aria-label="t('cart.remove', { name: line.product.name })"
-            @click="askRemove(line.product)"
+            @click="askRemove({ key: lineKey(line), name: line.product.name })"
           />
         </li>
       </ul>
@@ -68,7 +70,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { lineLimit } from '~/stores/cart'
+import { lineKey, lineLimit, lineUnitPrice } from '~/stores/cart'
 
 withDefaults(defineProps<{ showCheckout?: boolean }>(), { showCheckout: true })
 const emit = defineEmits<{ checkout: [] }>()
@@ -78,8 +80,8 @@ const { currency } = useFormatter()
 const cartStore = useCartStore()
 
 // Removing an item from the cart asks first.
-const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ id: number, name: string }>({
-  remove: ({ id }) => cartStore.remove(id),
+const { open: removeOpen, targetName: removeName, request: askRemove, confirm: confirmRemove } = useConfirmRemove<{ key: string, name: string }>({
+  remove: ({ key }) => cartStore.removeLine(key),
   name: ({ name }) => name,
 })
 </script>

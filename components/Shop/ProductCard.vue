@@ -23,6 +23,7 @@
       sits on the price row, small and gray: contractors search by it, nobody
       needs it to stand out. -->
       <p class="line-clamp-2 text-sm leading-snug font-medium sm:text-base" :class="product.in_stock ? 'text-(--color-brand-ink)' : 'text-(--color-gray)'">{{ product.name }}</p>
+      <UBadge v-if="isCustom" color="secondary" variant="subtle" size="sm" class="mt-1 w-fit rounded-full" :data-cy="`product-custom-${product.id}`">{{ t('shop.custom.badge') }}</UBadge>
       <p v-if="product.description" class="mt-0.5 line-clamp-2 text-xs text-(--color-gray) sm:text-sm">{{ product.description }}</p>
       <!-- Contractor accounts: their price, with the general one struck through. -->
       <p v-if="discounted" class="mt-auto flex flex-wrap items-center gap-x-1.5 pt-2 text-xs" :data-cy="`product-contractor-${product.id}`">
@@ -31,11 +32,11 @@
       </p>
       <div class="flex flex-wrap items-baseline gap-x-1" :class="discounted ? 'pt-0.5' : 'mt-auto pt-2'">
         <span class="text-lg font-medium sm:text-xl" :class="product.in_stock ? 'text-(--color-brand-ink)' : 'text-(--color-gray)'" :data-cy="`product-price-${product.id}`">{{ currency(product.price) }}</span>
-        <span class="text-xs text-(--color-gray)">/ {{ product.unit }}</span>
+        <span class="text-xs text-(--color-gray)">/ {{ isCustom ? rateUnit(product.custom!, product.unit) : product.unit }}</span>
         <!-- Stock is only worth saying when it is short (or all of it is in
         the cart); "120 left" does not help anyone decide. -->
         <span
-          v-if="product.in_stock && (allIn || isLow)"
+          v-if="!isCustom && product.in_stock && (allIn || isLow)"
           class="ml-auto text-xs font-medium"
           :class="allIn ? 'text-(--color-primary)' : 'text-(--color-danger-text)'"
           :data-cy="`product-remaining-${product.id}`"
@@ -49,9 +50,25 @@
       <!-- One control: "Add" puts 1 in the cart, then it becomes the cart's
       own stepper (type 500 for 500 bricks; down to 0 takes it out). The
       stepper, the cart bar and the header count say it worked: no toast. -->
-      <div class="mt-2 flex justify-end">
+      <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
+        <!-- Made to order: pick the size and options first, each pick its own cart line. -->
+        <template v-if="isCustom">
+          <span v-if="picks" class="text-sm text-(--color-primary)" :data-cy="`product-picks-${product.id}`">{{ t('shop.custom.inCart', { n: picks }) }}</span>
+          <ButtonPrimary
+            pill
+            soft
+            class="px-6 ring-2! ring-(--color-primary)/50!"
+            fit-content
+            icon="material-symbols:straighten"
+            :label="t('shop.custom.choose')"
+            :loading-auto="false"
+            :data-cy="`product-add-${product.id}`"
+            @click="customOpen = true"
+          />
+          <ShopCustomizeModal v-model:open="customOpen" :product="product" @confirm="(config, quantity) => cartStore.add(branchId, product, quantity, config)" />
+        </template>
         <ShopQuantityStepper
-          v-if="inThisCart"
+          v-else-if="inThisCart"
           :model-value="inThisCart"
           allow-zero
           :max="limit"
@@ -81,6 +98,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { lineLimit } from '~/stores/cart'
+import { rateUnit } from '~/composables/utils/useMadeToOrder'
 
 // One catalog row: photo on the left, name/description/price and the add
 // controls on the right — reads well one-per-row on a phone.
@@ -103,6 +121,10 @@ const cartStore = useCartStore()
 const inThisCart = computed(() => (cartStore.branchId === props.branchId ? cartStore.quantityOf(props.product.id) : 0))
 const limit = computed(() => lineLimit(props.product))
 const allIn = computed(() => inThisCart.value > 0 && inThisCart.value >= limit.value)
+
+const isCustom = computed(() => props.product.kind === 'custom' && !!props.product.custom)
+const customOpen = ref(false)
+const picks = computed(() => (cartStore.branchId === props.branchId ? cartStore.pickCount(props.product.id) : 0))
 
 const LOW_STOCK = 10
 const isLow = computed(() => props.product.stock <= LOW_STOCK)

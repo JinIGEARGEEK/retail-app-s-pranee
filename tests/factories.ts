@@ -31,6 +31,8 @@ export const apiError = (status: number, error: { code?: string, message?: strin
   } as AxiosResponse)
 
 export const makeProduct = (overrides: Partial<Product> = {}): Product => ({
+  kind: 'stock',
+  custom: null,
   id: 1,
   sku: 'CEM-50',
   name: 'Portland cement 50 kg',

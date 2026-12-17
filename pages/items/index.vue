@@ -6,15 +6,20 @@
         <p class="text-sm text-(--color-gray)">{{ t('items.description') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <ImportExportMenu kind="items" :params="exportParams" />
-        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="items-import" @click="openImport" />
-        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="t('items.add')" to="/items/new" :loading-auto="false" data-cy="items-add" />
+        <template v-if="!isCustom">
+          <ImportExportMenu kind="items" :params="exportParams" />
+          <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:upload-file-outline" :label="t('imports.button')" outline :loading-auto="false" data-cy="items-import" @click="openImport" />
+        </template>
+        <ButtonPrimary v-if="userStore.isAdmin" icon="material-symbols:add" :label="isCustom ? t('items.custom.add') : t('items.add')" :to="isCustom ? '/items/new?kind=custom' : '/items/new'" :loading-auto="false" data-cy="items-add" />
       </div>
     </div>
 
+    <!-- Two kinds of item: kept in stock, and made to order (sized, no stock). -->
+    <UTabs v-model="kind" :items="kindTabs" :content="false" variant="link" class="mb-3" data-cy="items-kind-tabs" />
+
     <!-- Restock nudge: what's out or at/below its own alert level. -->
     <div
-      v-if="alertsStore.stockAttention > 0"
+      v-if="!isCustom && alertsStore.stockAttention > 0"
       class="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border-l-4 border-(--color-brand-yellow) bg-(--color-warning-bg) py-1.5 pr-2 pl-3 text-sm"
       data-cy="stock-alerts"
     >
@@ -42,7 +47,7 @@
         <MoreFilters :count="secondaryFilterCount">
           <InputSelect v-model="categoryFilter" size="lg" class="w-full md:w-44" :options="categoryFilterOptions" name="category" data-cy="items-category-filter" />
           <InputSelect v-model="statusFilter" size="lg" class="w-full md:w-40" :options="statusFilterOptions" name="status" data-cy="items-status-filter" />
-          <InputSelect v-model="stockFilter" size="lg" class="w-full md:w-40" :options="stockFilterOptions" name="stock" data-cy="items-stock-filter" />
+          <InputSelect v-if="!isCustom" v-model="stockFilter" size="lg" class="w-full md:w-40" :options="stockFilterOptions" name="stock" data-cy="items-stock-filter" />
         </MoreFilters>
         <ClearFiltersButton v-if="hasActiveFilters" @click="clearFilters" />
       </div>
@@ -62,8 +67,8 @@
       :empty-title="t('items.emptyTitle')"
       :empty-description="t('items.emptyDescription')"
       empty-icon="material-symbols:inventory-2-outline"
-      :empty-action-label="t('items.add')"
-      empty-action-to="/items/new"
+      :empty-action-label="isCustom ? t('items.custom.add') : t('items.add')"
+      :empty-action-to="isCustom ? '/items/new?kind=custom' : '/items/new'"
       :filtered="hasActiveFilters"
       :sort-field="sortField"
       :sort-dir="sortDir"
@@ -92,11 +97,16 @@
         <!-- "฿89.00 / ชิ้น" on one line, the contractor price under it. -->
         <span class="block whitespace-nowrap">
           {{ asProduct(row).priceText }}
-          <span class="text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).unit }) }}</span>
+          <span class="text-xs text-(--color-gray)">{{ t('items.perUnit', { unit: asProduct(row).custom ? rateUnit(asProduct(row).custom!, asProduct(row).unit) : asProduct(row).unit }) }}</span>
         </span>
         <span v-if="asProduct(row).contractor_price != null" class="block text-xs whitespace-nowrap text-(--color-gray)" :data-cy="`item-contractor-price-${asProduct(row).id}`">
           {{ t('global.priceTier.contractorShort') }} {{ currency(asProduct(row).contractor_price!) }}
         </span>
+      </template>
+
+      <!-- Made to order: how it is sized, and its options. -->
+      <template #cell-setup="{ row }">
+        <span class="block text-sm" :data-cy="`item-setup-${asProduct(row).id}`">{{ setupText(asProduct(row)) }}</span>
       </template>
 
       <template v-for="branch in myBranches" :key="branch.id" #[`cell-stock-${branch.id}`]="{ row }">
@@ -125,6 +135,7 @@
 import { useI18n } from 'vue-i18n'
 import TABLE_CARD_TYPE from '~/constants/tableCardType'
 import { FILTER_PANEL_UI } from '~/constants/ui'
+import { SIZE_LABEL, rateUnit } from '~/composables/utils/useMadeToOrder'
 
 // Staff: every item with its price, visibility and per-branch stock — the
 // numbers the shop lets customers buy against.
@@ -149,6 +160,13 @@ const search = useQuerySyncedRef('search', '', 400)
 const categoryFilter = useQuerySyncedRef('category')
 const statusFilter = useQuerySyncedRef('status')
 const stockFilter = useQuerySyncedRef('stock')
+// Which kind of item the list shows (the tabs): 'stock' or 'custom'.
+const kind = useQuerySyncedRef<'stock' | 'custom'>('kind', 'stock', 0, ['stock', 'custom'])
+const isCustom = computed(() => kind.value === 'custom')
+const kindTabs = computed(() => [
+  { value: 'stock', label: t('items.kinds.stock') },
+  { value: 'custom', label: t('items.kinds.custom') },
+])
 
 const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
@@ -177,7 +195,8 @@ const buildParams = () => ({
   search: search.value || undefined,
   category_id: categoryFilter.value !== 'all' ? categoryFilter.value : undefined,
   status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
-  stock_status: stockFilter.value !== 'all' ? stockFilter.value : undefined,
+  stock_status: !isCustom.value && stockFilter.value !== 'all' ? stockFilter.value : undefined,
+  kind: kind.value === 'custom' ? 'custom' : 'stock',
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : 'name',
 })
 
@@ -204,10 +223,18 @@ onMounted(() => {
   catalogStore.fetchCategories().catch(notifyApiError)
 })
 watch(search, () => refetchDebounced())
-watch([categoryFilter, statusFilter, stockFilter], () => refetchFromStart())
+watch([categoryFilter, statusFilter, stockFilter, kind], () => refetchFromStart())
 
 // TableData slots hand back the row untyped; these rows are ManagedProducts.
 const asProduct = (row: TableRowData) => row as unknown as ManagedProduct & { priceText: string }
+
+// "กว้าง x สูง · 2 ตัวเลือก · 3 วัน" for a made-to-order row.
+const setupText = (product: ManagedProduct) => {
+  const spec = product.custom
+  if (!spec) return '-'
+  const sizes = spec.sizes.map(s => SIZE_LABEL[s.key]).join(' x ')
+  return [sizes, spec.options.length ? t('items.custom.optionCount', { n: spec.options.length }) : '', spec.lead_days != null ? t('items.custom.leadDays', { n: spec.lead_days }) : ''].filter(Boolean).join(' · ') || t('items.custom.noSizes')
+}
 
 const categoryName = (id: number) => catalogStore.categories.find(c => c.id === id)?.name ?? '-'
 const categoryIcon = (id: number) => catalogStore.categories.find(c => c.id === id)?.icon
@@ -233,7 +260,9 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('items.columns.item'), align: 'left', field: 'item', isSort: true, wrap: true },
   { label: t('items.columns.category'), align: 'left', field: 'categoryText', wrap: true },
   { label: t('items.columns.price'), align: 'right', field: 'priceText', isSort: true },
-  ...myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}` })),
+  ...(isCustom.value
+    ? [{ label: t('items.columns.setup'), align: 'left' as const, field: 'setup', wrap: true }]
+    : myBranches.value.map(b => ({ label: b.name, align: 'left' as const, field: `stock-${b.id}` }))),
   { label: t('items.columns.status'), align: 'left', field: 'statusBadge', type: TABLE_CARD_TYPE.STATUS },
   {
     label: t('global.table.actions'),

@@ -211,19 +211,19 @@ test('staff adds an item with stock, and the customer can buy only what is in st
 
   await expect(page).toHaveURL(/\/items$/)
   await input('items-search').fill('E2E-LAMP')
-  await expect(visible('item-link-19')).toBeVisible()
-  await expect(visible('item-stock-19-2')).toContainText('Out')
+  await expect(visible('item-link-22')).toBeVisible()
+  await expect(visible('item-stock-22-2')).toContainText('Out')
 
   // Receive stock at branch 2 through the quick adjust.
-  await visible('item-stock-19-2').click()
+  await visible('item-stock-22-2').click()
   await input('stock-adjust-quantity').fill('4')
   await page.getByTestId('stock-adjust-save').click()
-  await expect(visible('item-stock-19-2')).toHaveText('4')
+  await expect(visible('item-stock-22-2')).toHaveText('4')
 
   // On the item page: receive more, then correct the quantity after a count.
   // Editing the item's details never touches stock.
-  await visible('item-link-19').click()
-  await expect(page).toHaveURL(/\/items\/19$/)
+  await visible('item-link-22').click()
+  await expect(page).toHaveURL(/\/items\/22$/)
   await expect(input('item-stock-1')).toHaveCount(0)
   await page.getByTestId('item-adjust-1').click()
   await input('stock-adjust-quantity').fill('3')
@@ -245,8 +245,8 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await page.getByTestId('item-save').click()
   await expect(page).toHaveURL(/\/items$/)
   await input('items-search').fill('E2E-LAMP')
-  await expect(visible('item-stock-19-1')).toHaveText('2')
-  await visible('item-link-19').click()
+  await expect(visible('item-stock-22-1')).toHaveText('2')
+  await visible('item-link-22').click()
   await expect(page.getByTestId('item-level-2')).toContainText('Running low')
   await expect(input('item-low-stock-2')).toHaveValue('5')
 
@@ -255,12 +255,12 @@ test('staff adds an item with stock, and the customer can buy only what is in st
   await login(page, CUSTOMER_EMAIL)
   await page.getByTestId('branch-select-1').click()
   await expect(page).toHaveURL(/\/shop/)
-  await expect(page.getByTestId('product-remaining-19')).toHaveText('2 pc left')
-  await page.getByTestId('product-add-19').click()
-  await page.getByTestId('product-qty-19').getByRole('button', { name: 'Increase quantity' }).click()
-  await expect(page.getByTestId('product-qty-19').getByRole('button', { name: 'Increase quantity' })).toBeDisabled()
-  await expect(page.getByTestId('product-remaining-19')).toHaveText('All in your cart')
-  await expect(page.getByTestId('product-qty-19').getByRole('spinbutton')).toHaveValue('2')
+  await expect(page.getByTestId('product-remaining-22')).toHaveText('2 pc left')
+  await page.getByTestId('product-add-22').click()
+  await page.getByTestId('product-qty-22').getByRole('button', { name: 'Increase quantity' }).click()
+  await expect(page.getByTestId('product-qty-22').getByRole('button', { name: 'Increase quantity' })).toBeDisabled()
+  await expect(page.getByTestId('product-remaining-22')).toHaveText('All in your cart')
+  await expect(page.getByTestId('product-qty-22').getByRole('spinbutton')).toHaveValue('2')
   // The badge counts items, not units.
   await expect(page.getByTestId('header-cart-count')).toHaveText('1')
 })

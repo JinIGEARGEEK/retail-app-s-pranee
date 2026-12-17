@@ -63,3 +63,8 @@ Rules live in `composables/utils/useOrderStatus.ts` (UI) and must match the back
 - Slip verification: manual only, or a slip-verification API?
 - Tax invoice (ใบกำกับภาษีเต็มรูป) requests at checkout?
 - Refund process for cancelled-after-payment orders.
+
+
+## Made-to-order items (สินค้าสั่งผลิต) - added 2026-12-17
+
+Items cut or built to the customer's size (glass, angle iron, tarpaulin, doors). Kept in the item menu on their own tab. No stock. The customer enters the sizes (cm) and picks options (thickness, colour, finish); the price follows: rate per piece, per metre or per m² x the size, plus what each choice adds (flat, or per m / m²). Contractors use their own rate. Each size/option combination is its own cart and order line; the order keeps what was picked. Open: deposit before production, production status steps, and a minimum charge per piece are not built.

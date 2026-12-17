@@ -55,6 +55,7 @@
         <td class="py-2 text-(--color-gray)">{{ i + 1 }}</td>
         <td class="py-2">
           {{ item.name }}
+          <span v-if="item.spec?.length" class="block text-xs text-(--color-gray)">{{ item.spec.map(r => `${r.label} ${r.value}`).join(' · ') }}</span>
           <span v-if="item.sku" class="block text-xs text-(--color-gray)">{{ item.sku }}</span>
         </td>
         <td class="py-2 text-right whitespace-nowrap tabular-nums">{{ item.quantity.toLocaleString('en-US') }} {{ item.unit }}</td>

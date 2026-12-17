@@ -136,7 +136,7 @@ const held = computed(() => Object.fromEntries((order.value?.items ?? []).map(i 
 const itemsError = ref('')
 
 const fromOrder = (o: Order) => ({
-  items: o.items.map(i => ({ product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, unit_price: i.unit_price, quantity: i.quantity })) as OrderDraftLine[],
+  items: o.items.map(i => ({ product_id: i.product_id, sku: i.sku, name: i.name, unit: i.unit, unit_price: i.unit_price, quantity: i.quantity, config: i.config ?? null, spec: i.spec })) as OrderDraftLine[],
   contact_name: o.contact_name,
   contact_tel: o.contact_tel,
   delivery_address: o.delivery_address ?? '',

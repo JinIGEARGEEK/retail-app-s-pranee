@@ -95,7 +95,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 24
+const VERSION = 25
 
 // Delivery trips for the demo, per branch: yesterday's finished one, today's on
 // the road (the customer's own order is on it) and tomorrow's still being
@@ -281,7 +281,7 @@ const seedVehicleTypes = (): VehicleType[] => [
 ]
 
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price' | 'weight_kg' | 'length_cm' | 'width_cm' | 'height_cm' | 'needs_crane'>[] = [
+  const baseProducts: Omit<MockProduct, 'kind' | 'custom' | 'is_active' | 'created_at' | 'updated_at' | 'contractor_price' | 'weight_kg' | 'length_cm' | 'width_cm' | 'height_cm' | 'needs_crane'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -316,7 +316,54 @@ const seed = (): MockDb => {
       ? null
       // Whole baht, except cheap items (bricks at ฿1.50) keep satang.
       : (p.price < 10 ? Math.round(p.price * (p.category_id <= 2 ? 0.93 : 0.95) * 100) / 100 : Math.floor(p.price * (p.category_id <= 2 ? 0.93 : 0.95)))
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), ...itemSize(p.id), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, kind: 'stock' as const, custom: null, contractor_price: contractorPrice(p), ...itemSize(p.id), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  // Made to order (สินค้าสั่งผลิต): no stock, priced by size and options.
+  const custom = (p: Pick<MockProduct, 'id' | 'sku' | 'name' | 'description' | 'unit' | 'price' | 'contractor_price'>, spec: MadeToOrderSpec): MockProduct => ({
+    ...p, kind: 'custom', custom: spec, category_id: 7, image_url: null,
+    weight_kg: null, length_cm: null, width_cm: null, height_cm: null, needs_crane: false, is_active: true, created_at: daysAgo(20), updated_at: daysAgo(20),
+  })
+  products.push(
+    custom({ id: 19, sku: 'GLS-T', name: 'กระจกเทมเปอร์ตัดตามขนาด', description: 'กระจกนิรภัย ใส่ขนาดที่ต้องการ ราคาตามพื้นที่และความหนา', unit: 'แผ่น', price: 650, contractor_price: 600 }, {
+      basis: 'area',
+      sizes: [{ key: 'width', min: 30, max: 200 }, { key: 'height', min: 30, max: 300 }],
+      options: [
+        { id: 1, name: 'ความหนา', required: true, choices: [
+          { id: 1, label: '5 มม.', add: 0, per_basis: true },
+          { id: 2, label: '6 มม.', add: 120, per_basis: true },
+          { id: 3, label: '8 มม.', add: 300, per_basis: true },
+          { id: 4, label: '10 มม.', add: 520, per_basis: true },
+        ] },
+        { id: 2, name: 'ขัดขอบ', required: false, choices: [{ id: 1, label: 'ขัดเงา', add: 60, per_basis: false }] },
+      ],
+      lead_days: 3,
+    }),
+    custom({ id: 20, sku: 'ANG-CUT', name: 'เหล็กฉากตัดตามความยาว', description: 'เหล็กฉากเกรดโครงสร้าง ตัดตามความยาวที่สั่ง', unit: 'เส้น', price: 85, contractor_price: 80 }, {
+      basis: 'length',
+      sizes: [{ key: 'length', min: 50, max: 600 }],
+      options: [
+        { id: 1, name: 'ขนาดหน้าตัด', required: true, choices: [
+          { id: 1, label: '25 x 25 มม.', add: 0, per_basis: true },
+          { id: 2, label: '40 x 40 มม.', add: 40, per_basis: true },
+          { id: 3, label: '50 x 50 มม.', add: 70, per_basis: true },
+        ] },
+        { id: 2, name: 'ทาสีกันสนิม', required: false, choices: [{ id: 1, label: 'ทา 1 ชั้น', add: 15, per_basis: true }] },
+      ],
+      lead_days: 1,
+    }),
+    custom({ id: 21, sku: 'TRP-CUT', name: 'ผ้าใบกันฝนตัดตามขนาด', description: 'ผ้าใบกันน้ำ เย็บขอบ ตามขนาดที่ต้องการ', unit: 'ผืน', price: 95, contractor_price: null }, {
+      basis: 'area',
+      sizes: [{ key: 'width', min: 100, max: 1000 }, { key: 'height', min: 100, max: 1000 }],
+      options: [
+        { id: 1, name: 'สี', required: true, choices: [
+          { id: 1, label: 'ฟ้า', add: 0, per_basis: true },
+          { id: 2, label: 'เขียว', add: 0, per_basis: true },
+          { id: 3, label: 'ขาว', add: 10, per_basis: true },
+        ] },
+        { id: 2, name: 'ตอกตาไก่', required: false, choices: [{ id: 1, label: 'ตอกรอบผืน', add: 80, per_basis: false }] },
+      ],
+      lead_days: 1,
+    }),
+  )
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -628,6 +675,7 @@ const seed = (): MockDb => {
       { id: 4, name: 'ประปา', icon: 'material-symbols:plumbing' },
       { id: 5, name: 'ไฟฟ้า', icon: 'material-symbols:electrical-services' },
       { id: 6, name: 'เครื่องมือช่าง', icon: 'material-symbols:handyman-outline' },
+      { id: 7, name: 'สินค้าสั่งผลิต', icon: 'material-symbols:design-services-outline' },
     ],
     products,
     stock,

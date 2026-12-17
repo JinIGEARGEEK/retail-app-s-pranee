@@ -37,15 +37,16 @@
               </div>
             </template>
             <ul class="divide-y divide-(--color-light-gray-2)" data-cy="checkout-items">
-              <li v-for="line in cartStore.lines" :key="line.product.id" class="flex gap-3 py-3 first:pt-0 last:pb-0">
+              <li v-for="line in cartStore.lines" :key="lineKey(line)" class="flex gap-3 py-3 first:pt-0 last:pb-0">
                 <div class="size-16 shrink-0 overflow-hidden rounded-2xl bg-linear-to-br from-(--color-secondary-50) via-white to-(--color-primary-50)">
                   <ShopProductImage :src="line.product.image_url" :alt="line.product.name" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <p class="line-clamp-2">{{ line.product.name }}</p>
-                  <p class="text-sm text-(--color-gray)">{{ line.quantity }} {{ line.product.unit }} × {{ currency(line.product.price) }}</p>
+                  <p v-if="line.spec?.length" class="text-sm text-(--color-gray)">{{ line.spec.map(r => `${r.label} ${r.value}`).join(' · ') }}</p>
+                  <p class="text-sm text-(--color-gray)">{{ line.quantity }} {{ line.product.unit }} × {{ currency(lineUnitPrice(line)) }}</p>
                 </div>
-                <span class="shrink-0 font-medium">{{ currency(roundSatang(line.product.price * line.quantity)) }}</span>
+                <span class="shrink-0 font-medium">{{ currency(roundSatang(lineUnitPrice(line) * line.quantity)) }}</span>
               </li>
             </ul>
           </UCard>
@@ -321,7 +322,7 @@ watch(() => delivery.value?.zones, (zones) => {
   if (zones?.length === 1 && !form.delivery_zone_id) form.delivery_zone_id = zones[0]!.id
 }, { immediate: true })
 // What each cart line adds to a promotion's spend (a promotion can leave items out).
-const spendLines = computed(() => cartStore.lines.map(l => ({ product_id: l.product.id, amount: l.product.price * l.quantity })))
+const spendLines = computed(() => cartStore.lines.map(l => ({ product_id: l.product.id, amount: lineUnitPrice(l) * l.quantity })))
 const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id, undefined, spendLines.value))
 const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value, undefined, spendLines.value) : null))
 const promoFreeKm = computed(() => nextPromotion(delivery.value, cartStore.total, undefined, spendLines.value)?.free_km ?? null)
@@ -432,7 +433,7 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
       delivery_zone_id: form.fulfillment === 'delivery' ? form.delivery_zone_id : null,
       preferred_date: form.preferred_date || null,
       note: form.note.trim(),
-      items: cartStore.lines.map(line => ({ product_id: line.product.id, quantity: line.quantity })),
+      items: cartStore.lines.map(line => ({ product_id: line.product.id, quantity: line.quantity, ...(line.config ? { config: line.config } : {}) })),
       tax_invoice: form.wantTaxInvoice
         ? { name: form.tax.name.trim(), tax_id: form.tax.tax_id.replace(/\D/g, ''), branch_label: form.tax.branch_label.trim(), address: form.tax.address.trim() }
         : null,

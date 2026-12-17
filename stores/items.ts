@@ -15,6 +15,8 @@ const parseProduct = (p: ApiManagedProduct | ManagedProduct): ManagedProduct => 
 // picked (or remove_image=1 to clear it).
 const productForm = (payload: ProductSavePayload, image: File | null, removeImage: boolean) => {
   const form = new FormData()
+  form.append('kind', payload.kind)
+  form.append('custom', payload.custom ? JSON.stringify(payload.custom) : '')
   form.append('sku', payload.sku)
   form.append('name', payload.name)
   form.append('description', payload.description)

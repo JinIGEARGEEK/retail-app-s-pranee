@@ -8,6 +8,7 @@ import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
 import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
 import { MAX_APPROVAL_QUANTITY, MAX_APPROVAL_RULES, MAX_APPROVAL_TOTAL, approvalReasons, approvalRulesHit } from '~/composables/utils/useOrderApproval'
+import { MAX_CUSTOM_CHOICES, MAX_CUSTOM_OPTIONS, MAX_CUSTOM_SIZE_CM, configKey, configProblem, customUnitPrice, requiredSizes, specRows } from '~/composables/utils/useMadeToOrder'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
@@ -155,6 +156,8 @@ const moveStock = (
   branchId: number, productId: number, change: number, reason: StockMovementReason,
   by: string, extra: { note?: string, order?: MockOrder } = {},
 ) => {
+  // Made-to-order items have no stock to move.
+  if (db().products.find(p => p.id === productId)?.kind === 'custom') return
   const row = stockRow(branchId, productId)
   if (change === 0 && reason !== 'count') return
   row.quantity += change
@@ -185,13 +188,15 @@ const productsForBranch = (branchId: number, tier: PriceTier = 'general'): Produ
   .filter(p => p.is_active)
   .map((p) => {
     const { is_active: _a, created_at: _c, updated_at: _u, contractor_price: _cp, ...shop } = p
+    // Made to order: always available, no stock.
+    if (p.kind === 'custom') return { ...shop, price: priceFor(p, tier), general_price: p.price, stock: 0, in_stock: true }
     const stock = stockRow(branchId, p.id).quantity
     return { ...shop, price: priceFor(p, tier), general_price: p.price, stock, in_stock: stock > 0 }
   })
 
 const toManaged = (p: MockProduct) => ({
   ...p,
-  stock: db().branches.map((b) => {
+  stock: p.kind === 'custom' ? [] : db().branches.map((b) => {
     const row = stockRow(b.id, p.id)
     return { branch_id: b.id, quantity: row.quantity, low_stock_at: row.low_stock_at }
   }),
@@ -203,7 +208,7 @@ const isLow = (row: MockStock) => row.quantity > 0 && row.quantity <= row.low_st
 // Staff → items: what needs restocking at the branches this user covers.
 const stockAlerts = (user: MockUser): StockAlerts => {
   const alerts: StockAlerts = { out: 0, low: 0 }
-  for (const p of db().products.filter(x => x.is_active)) {
+  for (const p of db().products.filter(x => x.is_active && x.kind !== 'custom')) {
     const rows = scopedBranches(user).map(b => stockRow(b.id, p.id))
     if (rows.some(r => r.quantity === 0)) alerts.out++
     else if (rows.some(isLow)) alerts.low++
@@ -212,8 +217,63 @@ const stockAlerts = (user: MockUser): StockAlerts => {
 }
 
 // Validates the item form (multipart). Returns field errors and the parsed values.
+// Made-to-order setup (JSON in the form): how it is sized, priced and optioned.
+const parseCustomSpec = (raw: string, errors: Record<string, string[]>): MadeToOrderSpec | null => {
+  let data: Record<string, unknown>
+  try {
+    data = JSON.parse(raw || 'null') ?? {}
+  } catch {
+    errors.custom = ['invalid']
+    return null
+  }
+  const basis = data.basis as CustomBasis
+  if (!['each', 'area', 'length'].includes(basis)) {
+    errors['custom.basis'] = ['invalid']
+    return null
+  }
+  const sizes: CustomSize[] = (Array.isArray(data.sizes) ? data.sizes : []).map((s: Record<string, unknown>) => ({ key: s?.key as CustomSizeKey, min: Number(s?.min), max: Number(s?.max) }))
+  sizes.forEach((s, i) => {
+    const key = (f: string) => `custom.sizes.${i}.${f}`
+    if (!['width', 'height', 'length'].includes(s.key) || sizes.findIndex(o => o.key === s.key) !== i) errors[key('key')] = ['invalid']
+    if (!Number.isFinite(s.min) || s.min <= 0 || s.min > MAX_CUSTOM_SIZE_CM) errors[key('min')] = ['invalid']
+    if (!Number.isFinite(s.max) || s.max > MAX_CUSTOM_SIZE_CM) errors[key('max')] = ['invalid']
+    else if (Number.isFinite(s.min) && s.max < s.min) errors[key('max')] = ['before_min']
+  })
+  // The price follows width × height (area) or length, so those sizes must be asked.
+  if (requiredSizes(basis).some(k => !sizes.some(s => s.key === k))) errors['custom.sizes'] = ['required']
+  const rawOptions = Array.isArray(data.options) ? data.options as Record<string, unknown>[] : []
+  if (rawOptions.length > MAX_CUSTOM_OPTIONS) errors['custom.options'] = ['too_many']
+  const options: CustomOption[] = rawOptions.map((o, i) => {
+    const key = (f: string) => `custom.options.${i}.${f}`
+    const name = String(o?.name ?? '').trim()
+    if (!name) errors[key('name')] = ['required']
+    else if (name.length > 40) errors[key('name')] = ['too_long']
+    const rawChoices = Array.isArray(o?.choices) ? o.choices as Record<string, unknown>[] : []
+    if (!rawChoices.length) errors[key('choices')] = ['required']
+    else if (rawChoices.length > MAX_CUSTOM_CHOICES) errors[key('choices')] = ['too_many']
+    const choices: CustomChoice[] = rawChoices.map((c, j) => {
+      const label = String(c?.label ?? '').trim()
+      const add = c?.add == null || c.add === '' ? 0 : Number(c.add)
+      if (!label) errors[`custom.options.${i}.choices.${j}.label`] = ['required']
+      else if (label.length > 40 || rawChoices.findIndex(x => String(x?.label ?? '').trim() === label) !== j) errors[`custom.options.${i}.choices.${j}.label`] = [label.length > 40 ? 'too_long' : 'duplicate']
+      if (!Number.isFinite(add) || add < 0 || Math.round(add * 100) !== add * 100) errors[`custom.options.${i}.choices.${j}.add`] = ['invalid']
+      return { id: Number(c?.id), label, add, per_basis: c?.per_basis === true }
+    })
+    if (choices.some((c, j) => !Number.isInteger(c.id) || c.id <= 0 || choices.findIndex(x => x.id === c.id) !== j)) errors[key('choices')] = ['invalid']
+    return { id: Number(o?.id), name, required: o?.required === true, choices }
+  })
+  if (options.some((o, i) => !Number.isInteger(o.id) || o.id <= 0 || options.findIndex(x => x.id === o.id) !== i)) errors['custom.options'] = ['invalid']
+  const lead = data.lead_days == null || data.lead_days === '' ? null : Number(data.lead_days)
+  if (lead != null && (!Number.isInteger(lead) || lead < 0 || lead > 365)) errors['custom.lead_days'] = ['invalid']
+  return { basis, sizes, options, lead_days: lead }
+}
+
 const parseProductForm = (body: unknown, existing?: MockProduct) => {
   const errors: Record<string, string[]> = {}
+  // What kind of item it is cannot change once made.
+  const kind: 'stock' | 'custom' = existing ? existing.kind : field(body, 'kind') === 'custom' ? 'custom' : 'stock'
+  const custom = kind === 'custom' ? parseCustomSpec(field(body, 'custom'), errors) : null
+  if (kind === 'custom' && !custom && !Object.keys(errors).some(k => k.startsWith('custom'))) errors.custom = ['required']
   const sku = field(body, 'sku').trim().toUpperCase()
   const name = field(body, 'name').trim()
   const unit = field(body, 'unit').trim()
@@ -225,7 +285,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
   // `low_stock_at` alert level.
   let stock: { branch_id: number, quantity?: number, low_stock_at?: number }[] = []
   try {
-    stock = JSON.parse(field(body, 'stock') || '[]')
+    stock = kind === 'custom' ? [] : JSON.parse(field(body, 'stock') || '[]')
   } catch {
     errors.stock = ['invalid']
   }
@@ -272,7 +332,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive, weight_kg: weightKg, length_cm: lengthCm, width_cm: widthCm, height_cm: heightCm, needs_crane: needsCrane },
+    values: { kind, custom, sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive, weight_kg: kind === 'custom' ? null : weightKg, length_cm: kind === 'custom' ? null : lengthCm, width_cm: kind === 'custom' ? null : widthCm, height_cm: kind === 'custom' ? null : heightCm, needs_crane: kind === 'custom' ? false : needsCrane },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -575,6 +635,8 @@ const buildOrderItems = (raw: unknown, o: { branchId: number, tier: PriceTier, s
   }
   const wanted = new Map<number, { quantity: number, unit_price: unknown }>()
   const manual: OrderItem[] = []
+  // Made to order: each pick is its own line (never merged), sized and priced by its setup.
+  const customLines: { productId: number, quantity: number, config: LineConfig | null, unit_price: number | null }[] = []
   for (const l of raw as Record<string, unknown>[]) {
     const quantity = Math.floor(Number(l?.quantity))
     if (!Number.isFinite(quantity) || quantity < 1) {
@@ -587,7 +649,16 @@ const buildOrderItems = (raw: unknown, o: { branchId: number, tier: PriceTier, s
       flag('invalid')
       continue
     }
-    if (productId) {
+    if (productId && db().products.find(p => p.id === productId)?.kind === 'custom') {
+      const rawConfig = (l.config ?? null) as { sizes?: Record<string, unknown>, options?: Record<string, unknown> } | null
+      const config: LineConfig | null = rawConfig
+        ? {
+            sizes: Object.fromEntries(Object.entries(rawConfig.sizes ?? {}).map(([k, v]) => [k, Number(v)])) as LineConfig['sizes'],
+            options: Object.fromEntries(Object.entries(rawConfig.options ?? {}).map(([k, v]) => [Number(k), Number(v)])),
+          }
+        : null
+      customLines.push({ productId, quantity, config, unit_price: price })
+    } else if (productId) {
       const seen = wanted.get(productId)
       wanted.set(productId, { quantity: (seen?.quantity ?? 0) + quantity, unit_price: price ?? seen?.unit_price })
     } else {
@@ -614,6 +685,18 @@ const buildOrderItems = (raw: unknown, o: { branchId: number, tier: PriceTier, s
     else if (line.quantity > available) flag('insufficient_stock')
     const unitPrice = o.staff && line.unit_price != null ? money(Number(line.unit_price)) : (before?.unit_price ?? priceFor(product, o.tier))
     items.push({ product_id: productId, sku: product.sku, name: product.name, unit: product.unit, unit_price: unitPrice, quantity: line.quantity, line_total: money(unitPrice * line.quantity) })
+  }
+  for (const line of customLines) {
+    const product = db().products.find(p => p.id === line.productId)!
+    const spec = product.custom
+    const before = o.existing?.find(i => i.product_id === line.productId && configKey(i.config) === configKey(line.config))
+    if (!spec || (!before && !product.is_active) || !line.config || configProblem(spec, line.config)) {
+      flag('invalid')
+      continue
+    }
+    const computed = customUnitPrice(spec, priceFor(product, o.tier), line.config)!
+    const unitPrice = o.staff && line.unit_price != null ? money(line.unit_price) : (before?.unit_price ?? computed)
+    items.push({ product_id: product.id, sku: product.sku, name: product.name, unit: product.unit, unit_price: unitPrice, quantity: line.quantity, line_total: money(unitPrice * line.quantity), config: line.config, spec: specRows(spec, line.config) })
   }
   return { items: [...items, ...manual], error }
 }
@@ -1231,7 +1314,7 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
     result.updated++
     return
   }
-  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, image_url: null, created_at: now, updated_at: now }
+  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, kind: 'stock', custom: null, ...values, image_url: null, created_at: now, updated_at: now }
   db().products.push(product)
   for (const s of stock) setStock(s.branch_id, product.id, s.quantity, 'opening', by, IMPORT_NOTE)
   result.created++
@@ -1978,10 +2061,12 @@ const routes: [string, RegExp, Handler][] = [
     const branchId = Number(req.params.branch_id) || null
     let items = db().products
       .filter(p => !categoryId || p.category_id === categoryId)
+      .filter(p => !req.params.kind || p.kind === req.params.kind)
       .filter(p => !req.params.status || (req.params.status === 'active') === p.is_active)
       .filter(p => !search || p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search))
       .filter((p) => {
         if (!req.params.stock_status) return true
+        if (p.kind === 'custom') return false
         const rows = branchId ? [stockRow(branchId, p.id)] : scopedBranches(user).map(b => stockRow(b.id, p.id))
         return req.params.stock_status === 'out' ? rows.some(r => r.quantity === 0) : rows.some(isLow)
       })
@@ -2068,6 +2153,7 @@ const routes: [string, RegExp, Handler][] = [
     if (denied) return denied
     const product = db().products.find(p => p.id === Number(m[1]))
     if (!product) return fail(404, 'NOT_FOUND', 'Item not found')
+    if (product.kind === 'custom') return validation({ id: ['made_to_order'] })
     // mode=set: a stock count (the new on-hand number). mode=add: goods received.
     const branchId = Number(field(req.body, 'branch_id'))
     const quantity = Number(field(req.body, 'quantity'))

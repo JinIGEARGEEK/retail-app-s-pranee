@@ -8,18 +8,23 @@ export interface ReorderResult {
   skipped: number
 }
 
-export const planReorder = (items: Pick<OrderItem, 'product_id' | 'quantity'>[], products: Product[]) => {
+export const planReorder = (items: Pick<OrderItem, 'product_id' | 'quantity' | 'config'>[], products: Product[]) => {
   const result: ReorderResult = { added: 0, capped: 0, skipped: 0 }
-  const lines: { product: Product, quantity: number }[] = []
+  const lines: { product: Product, quantity: number, config: LineConfig | null }[] = []
   for (const item of items) {
     const product = products.find(p => p.id === item.product_id)
     if (!product?.in_stock) {
       result.skipped++
       continue
     }
+    // Made to order: the same size and options, if the item still offers them.
+    if (product.kind === 'custom' && (!item.config || !product.custom || configProblem(product.custom, item.config))) {
+      result.skipped++
+      continue
+    }
     const quantity = Math.min(item.quantity, lineLimit(product))
     if (quantity < item.quantity) result.capped++
-    lines.push({ product, quantity })
+    lines.push({ product, quantity, config: item.config ?? null })
     result.added++
   }
   return { lines, result }
@@ -40,9 +45,8 @@ export const useReorder = () => {
     // A cart from another branch is replaced (the page confirmed first).
     if (cartStore.branchId !== branch.id) cartStore.clear()
     for (const line of lines) {
-      const existing = cartStore.lines.find(l => l.product.id === line.product.id)
-      if (existing) cartStore.setQuantity(line.product.id, existing.quantity + line.quantity)
-      else cartStore.add(branch.id, line.product, line.quantity)
+      // The same item (and pick) adds to its line.
+      cartStore.add(branch.id, line.product, line.quantity, line.config)
     }
     branchStore.select(branch.id)
     cartStore.syncProducts(branch.id, products)

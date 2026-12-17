@@ -10,6 +10,7 @@
         <div class="min-w-0 flex-1 basis-48">
           <template v-if="line.product_id">
             <p class="truncate text-sm">{{ line.name }}</p>
+            <p v-if="line.spec?.length" class="text-xs text-(--color-gray)" :data-cy="`item-spec-${i}`">{{ line.spec.map(r => `${r.label} ${r.value}`).join(' · ') }}</p>
             <p class="text-xs text-(--color-gray)">{{ line.unit }}<template v-if="limitOf(line.product_id) != null"> · {{ t('orders.itemPicker.available', { count: limitOf(line.product_id) }) }}</template></p>
           </template>
           <div v-else class="grid grid-cols-[1fr_5.5rem] gap-2">
@@ -61,12 +62,15 @@
         </div>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm">{{ p.name }}</p>
-          <p class="text-xs text-(--color-gray)">{{ p.sku }} · {{ currency(p.price) }} / {{ p.unit }} · {{ p.stock > 0 ? t('orders.itemPicker.inStock', { count: p.stock }) : t('orders.itemPicker.outOfStock') }}</p>
+          <p v-if="p.kind === 'custom'" class="text-xs text-(--color-gray)">{{ p.sku }} · {{ currency(p.price) }} / {{ p.custom ? rateUnit(p.custom, p.unit) : p.unit }} · {{ t('shop.custom.badge') }}</p>
+          <p v-else class="text-xs text-(--color-gray)">{{ p.sku }} · {{ currency(p.price) }} / {{ p.unit }} · {{ p.stock > 0 ? t('orders.itemPicker.inStock', { count: p.stock }) : t('orders.itemPicker.outOfStock') }}</p>
         </div>
-        <UButton color="primary" variant="outline" size="sm" class="rounded-lg" :label="t('orders.itemPicker.add')" :disabled="p.stock + heldOf(p.id) <= quantityOf(p.id)" :data-cy="`item-add-${p.id}`" @click="add(p)" />
+        <UButton v-if="p.kind === 'custom'" color="primary" variant="outline" size="sm" class="rounded-lg" :label="t('shop.custom.choose')" :data-cy="`item-add-${p.id}`" @click="customTarget = p; customOpen = true" />
+        <UButton v-else color="primary" variant="outline" size="sm" class="rounded-lg" :label="t('orders.itemPicker.add')" :disabled="p.stock + heldOf(p.id) <= quantityOf(p.id)" :data-cy="`item-add-${p.id}`" @click="add(p)" />
       </li>
       <li v-if="!matches.length" class="px-3 py-3 text-center text-sm text-(--color-gray)">{{ t('orders.itemPicker.noResults') }}</li>
     </ul>
+    <ShopCustomizeModal v-model:open="customOpen" :product="customTarget" :confirm-label="t('orders.itemPicker.add')" @confirm="addCustom" />
   </div>
 </template>
 
@@ -82,6 +86,9 @@ export interface OrderDraftLine {
   unit: string
   unit_price: number
   quantity: number
+  // Made to order: what was picked, and the rows describing it.
+  config?: LineConfig | null
+  spec?: SpecRow[]
 }
 
 const props = defineProps<{ branchId: number, priceTier: PriceTier, held?: Record<number, number> }>()
@@ -116,18 +123,32 @@ const matches = computed(() => {
 
 const imageOf = (id: number) => products.value.find(x => x.id === id)?.image_url ?? ''
 const heldOf = (id: number) => props.held?.[id] ?? 0
-const quantityOf = (id: number) => lines.value.find(l => l.product_id === id)?.quantity ?? 0
+const quantityOf = (id: number) => lines.value.find(l => l.product_id === id && !l.config)?.quantity ?? 0
 // Most that can be ordered of a product; unknown until the catalog loads.
 const limitOf = (id: number) => {
   if (!id) return null
   const p = products.value.find(x => x.id === id)
-  return p ? p.stock + heldOf(id) : null
+  // Made to order has no stock to run out of.
+  return p && p.kind !== 'custom' ? p.stock + heldOf(id) : null
 }
 
 const add = (p: Product) => {
-  const existing = lines.value.find(l => l.product_id === p.id)
+  const existing = lines.value.find(l => l.product_id === p.id && !l.config)
   if (existing) existing.quantity++
   else lines.value = [...lines.value, { product_id: p.id, sku: p.sku, name: p.name, unit: p.unit, unit_price: p.price, quantity: 1 }]
+}
+// Made to order: sized in a dialog; each pick is its own line.
+const customOpen = ref(false)
+const customTarget = ref<Product | null>(null)
+const addCustom = (config: LineConfig, quantity: number) => {
+  const p = customTarget.value
+  if (!p?.custom) return
+  const unitPrice = customUnitPrice(p.custom, p.price, config)
+  if (unitPrice == null) return
+  const key = configKey(config)
+  const same = lines.value.find(l => l.product_id === p.id && configKey(l.config) === key)
+  if (same) same.quantity += quantity
+  else lines.value = [...lines.value, { product_id: p.id, sku: p.sku, name: p.name, unit: p.unit, unit_price: unitPrice, quantity, config, spec: specRows(p.custom, config) }]
 }
 const addManual = () => {
   lines.value = [...lines.value, { product_id: 0, sku: '', name: '', unit: t('orders.itemPicker.defaultUnit'), unit_price: 0, quantity: 1 }]
