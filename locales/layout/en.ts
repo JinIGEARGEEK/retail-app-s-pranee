@@ -18,6 +18,7 @@ export default {
   },
   // Phone tab bar names (the full ones are in `nav`).
   navShort: {
+    myOrders: 'Orders',
     items: 'Items',
     payments: 'Payments',
   },

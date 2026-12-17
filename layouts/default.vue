@@ -227,7 +227,7 @@
             aria-hidden="true"
           >{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </span>
-        <span class="max-w-full" :class="{ truncate: isStaff }">{{ isStaff ? (item.shortLabel ?? item.label) : item.label }}</span>
+        <span class="max-w-full truncate">{{ item.shortLabel ?? item.label }}</span>
       </NuxtLink>
     </nav>
 
@@ -277,6 +277,8 @@ const ordersItem = computed<NavItem>(() => ({
   icon: 'material-symbols:receipt-long-outline',
   activeIcon: 'material-symbols:receipt-long',
   label: isStaff.value ? t('layout.nav.manageOrders') : t('layout.nav.myOrders'),
+  // The phone tab has room for one short word, not "คำสั่งซื้อของฉัน".
+  shortLabel: isStaff.value ? undefined : t('layout.navShort.myOrders'),
   path: '/orders',
   badge: isStaff.value ? alertsStore.pendingReview : 0,
   badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),
