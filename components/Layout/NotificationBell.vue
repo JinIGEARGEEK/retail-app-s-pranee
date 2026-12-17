@@ -2,14 +2,14 @@
   <UPopover v-model:open="open" :content="{ align: 'end', sideOffset: 8 }">
     <button
       type="button"
-      class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-black) shadow-soft transition-colors hover:bg-(--color-primary-50)"
+      class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
       :aria-label="t('layout.bell.open', { count: alertsStore.unread })"
       data-cy="header-bell"
     >
-      <UIcon :name="alertsStore.unread ? 'material-symbols:notifications-unread-outline' : 'material-symbols:notifications-outline'" class="size-5" />
+      <UIcon :name="alertsStore.unread ? 'material-symbols:notifications-unread-outline' : 'material-symbols:notifications-outline'" class="size-6" />
       <span
         v-if="alertsStore.unread > 0"
-        class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[12px] leading-none font-medium text-white tabular-nums ring-2 ring-white"
+        class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[12px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
         aria-hidden="true"
         data-cy="header-bell-count"
       >{{ alertsStore.unread > 99 ? '99+' : alertsStore.unread }}</span>

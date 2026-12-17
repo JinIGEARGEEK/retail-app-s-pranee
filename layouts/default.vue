@@ -135,7 +135,7 @@
     <div class="relative flex min-w-0 flex-1 flex-col">
     <header
       class="sticky top-0 z-30 print:hidden"
-      :class="isStaff ? 'bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] md:hidden' : 'bg-white/70 shadow-[0_1px_0_0_rgb(255_255_255/0.7),0_8px_24px_-16px_rgb(46_49_146/0.25)] backdrop-blur-xl'"
+      :class="isStaff ? 'bg-white shadow-[0_1px_0_0_var(--color-light-gray-2)] md:hidden' : 'bg-white/95 shadow-[0_1px_0_0_rgb(46_49_146/0.12),0_8px_24px_-16px_rgb(46_49_146/0.35)] backdrop-blur-xl'"
     >
       <div class="mx-auto flex h-(--layout-header-height) items-center gap-3 px-4 md:gap-6 md:px-5" :class="contentWidth">
         <NuxtLink :to="homePath" class="flex shrink-0 items-center gap-2" :class="{ 'md:hidden': isStaff }" data-cy="nav-home">
@@ -148,7 +148,7 @@
             :key="item.path"
             :to="item.path"
             class="flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors"
-            :class="isActive(item) ? 'bg-(--color-brand-ink) text-white shadow-md shadow-(--color-brand-blue)/25' : 'text-(--color-dark-gray) hover:bg-white/80'"
+            :class="isActive(item) ? 'bg-(--color-brand-ink) text-white shadow-md shadow-(--color-brand-blue)/25' : 'text-(--color-brand-ink) hover:bg-(--color-primary-50)'"
             :data-cy="`nav-${item.key}`"
           >
             <UIcon :name="isActive(item) ? item.activeIcon : item.icon" class="size-4.5" />
@@ -156,21 +156,21 @@
           </NuxtLink>
         </nav>
 
-        <div class="ml-auto flex items-center gap-2">
+        <div class="ml-auto flex items-center gap-3">
           <LayoutNotificationBell v-if="!isStaff" />
 
           <button
             v-if="!isStaff"
             type="button"
-            class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-black) shadow-soft transition-colors hover:bg-(--color-primary-50)"
+            class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
             :aria-label="t('layout.openCart', { count: cartStore.lineCount })"
             data-cy="header-cart"
             @click="() => { cartStore.drawerOpen = true }"
           >
-            <UIcon name="material-symbols:shopping-cart-outline" class="size-5" />
+            <UIcon name="material-symbols:shopping-cart-outline" class="size-6" />
             <span
               v-if="cartStore.lineCount > 0"
-              class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[12px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
+              class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-brand-orange) px-1.5 text-[12px] leading-none font-medium text-(--color-brand-ink) tabular-nums ring-2 ring-white"
               aria-hidden="true"
               data-cy="header-cart-count"
             >{{ cartStore.lineCount > 99 ? '99+' : cartStore.lineCount }}</span>
