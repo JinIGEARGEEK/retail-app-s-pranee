@@ -40,13 +40,13 @@
       >
         <!-- The number is never cut: the status sits on its own line under it. -->
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium break-words">{{ t('branches.home.activeOrder', { number: activeOrder.number }) }}</p>
-          <p class="text-xs text-(--color-gray)">
+          <p class="text-base font-medium break-words text-(--color-brand-ink)">{{ t('branches.home.activeOrder', { number: activeOrder.number }) }}</p>
+          <p class="text-sm text-(--color-gray)">
             {{ activeOrder.branch_name }} · {{ currency(activeOrder.total) }}
           </p>
           <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <OrderStatusBadge :status="activeOrder.status" size="sm" />
-            <span v-if="activeCount > 1" class="text-xs text-(--color-gray)">{{ t('branches.home.moreActive', { count: activeCount - 1 }) }}</span>
+            <OrderStatusBadge class="text-sm" :status="activeOrder.status" size="md" />
+            <span v-if="activeCount > 1" class="text-sm text-(--color-gray)">{{ t('branches.home.moreActive', { count: activeCount - 1 }) }}</span>
           </div>
         </div>
         <UIcon name="material-symbols:chevron-right" class="size-5 shrink-0 text-(--color-primary)" aria-hidden="true" />

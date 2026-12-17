@@ -29,14 +29,27 @@
         icon="material-symbols:search"
         data-cy="orders-search"
       />
-      <MoreFilters :count="secondaryFilterCount" :pill="!isStaff">
-        <InputSelect v-if="!isStaff" v-model="statusFilter" size="lg" :class="['w-full md:w-52', PILL_FIELD]" :options="statusFilterOptions" name="status" data-cy="orders-status-filter" />
-        <InputSelect v-if="isStaff && branchFilterOptions.length > 2" v-model="branchFilter" size="lg" class="w-full md:w-48" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
+      <!-- Customers: just the day placed, shown right here (the list is already
+      sectioned by status, so there is no status filter). Staff: more filters
+      fold behind one button on phones. -->
+      <InputDateRangePicker
+        v-if="!isStaff"
+        v-model="placedRange"
+        size="lg"
+        :class="['w-full md:w-64', PILL_FIELD]"
+        name="placed"
+        :max="todayYmd"
+        :number-of-months="2"
+        :placeholder="t('orders.index.placedPlaceholder')"
+        :aria-label="t('orders.index.columns.createdAt')"
+        data-cy="orders-placed-filter"
+      />
+      <MoreFilters v-else :count="secondaryFilterCount">
+        <InputSelect v-if="branchFilterOptions.length > 2" v-model="branchFilter" size="lg" class="w-full md:w-48" :options="branchFilterOptions" name="branch" data-cy="orders-branch-filter" />
         <InputDateRangePicker
           v-model="placedRange"
           size="lg"
           class="w-full md:w-64"
-          :class="{ [PILL_FIELD]: !isStaff }"
           name="placed"
           :max="todayYmd"
           :number-of-months="2"
@@ -47,7 +60,8 @@
         <!-- Phones: clear sits with the folded filters, not on a line of its own. -->
         <ClearFiltersButton v-if="hasActiveFilters" class="self-start md:hidden" @click="clearFilters" />
       </MoreFilters>
-      <ClearFiltersButton v-if="hasActiveFilters" class="max-md:hidden" @click="clearFilters" />
+      <ClearFiltersButton v-if="hasActiveFilters && isStaff" class="max-md:hidden" @click="clearFilters" />
+      <ClearFiltersButton v-else-if="hasActiveFilters" @click="clearFilters" />
     </div>
 
     <!-- Customers: one list per group (needs you, in progress, finished) with
@@ -91,29 +105,38 @@
       customer for staff, when · branch, items · fulfillment + total). Staff
       keep the row's ⋮ menu beside it; customers get a chevron. -->
       <template #mobile-row="{ row }">
-        <div class="min-w-0 flex-1" :data-cy="isStaff ? undefined : `my-order-${row.id}`">
-          <!-- Customers: what is happening to the order comes first, in readable
-          type; the order number is secondary. -->
-          <OrderStatusBadge v-if="!isStaff" class="mb-1.5 text-sm" :status="(row.status as OrderStatus)" size="md" />
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-medium" :class="isStaff ? 'text-(--color-primary)' : 'text-base text-(--color-brand-ink)'">{{ row.number }}</span>
-            <OrderStatusBadge v-if="isStaff" :status="(row.status as OrderStatus)" size="sm" />
+        <!-- Customers: status and the amount on top (what and how much), then
+        the order number, when and where, what it is, and one clear next
+        step. The whole card opens the order. -->
+        <div v-if="!isStaff" class="min-w-0 flex-1" :data-cy="`my-order-${row.id}`">
+          <div class="flex items-center justify-between gap-3">
+            <OrderStatusBadge class="text-sm" :status="(row.status as OrderStatus)" size="md" />
+            <span class="text-lg font-medium text-(--color-brand-ink) tabular-nums">{{ row.totalText }}</span>
           </div>
-          <p v-if="isStaff" class="mt-0.5 truncate text-sm">{{ row.contact_name }}</p>
+          <p class="mt-2 text-base font-medium text-(--color-brand-ink)">{{ row.number }}</p>
+          <p class="mt-0.5 text-sm text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
+          <p class="mt-0.5 text-sm text-(--color-dark-gray)">{{ row.itemsText }} · {{ row.fulfillmentText }}</p>
+          <span
+            v-if="customerCanSendSlip(row.status as OrderStatus)"
+            class="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) px-4 py-2.5 text-base font-medium text-white"
+            :data-cy="`my-order-next-${row.id}`"
+          >{{ t(`orders.index.nextAction.${row.status}`) }}</span>
+          <span v-else class="mt-2 flex items-center justify-end gap-0.5 text-sm text-(--color-primary)" aria-hidden="true">
+            {{ t('orders.index.viewOrder') }}<UIcon name="material-symbols:chevron-right" class="size-5" />
+          </span>
+        </div>
+        <div v-else class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-(--color-primary)">{{ row.number }}</span>
+            <OrderStatusBadge :status="(row.status as OrderStatus)" size="sm" />
+          </div>
+          <p class="mt-0.5 truncate text-sm">{{ row.contact_name }}</p>
           <p class="mt-0.5 text-sm text-(--color-gray)">{{ row.createdAt }} · {{ row.branch_name }}</p>
           <div class="mt-1.5 flex items-baseline justify-between gap-2 text-sm">
             <span class="text-(--color-dark-gray)">{{ row.itemsText }} · {{ row.fulfillmentText }}</span>
-            <span class="font-medium text-(--color-brand-ink) tabular-nums" :class="{ 'text-base': !isStaff }">{{ row.totalText }}</span>
+            <span class="font-medium text-(--color-brand-ink) tabular-nums">{{ row.totalText }}</span>
           </div>
-          <span
-            v-if="!isStaff && customerCanSendSlip(row.status as OrderStatus)"
-            class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) px-4 py-2.5 text-base font-medium text-white"
-            :data-cy="`my-order-next-${row.id}`"
-          >{{ t(`orders.index.nextAction.${row.status}`) }}</span>
         </div>
-        <span v-if="!isStaff" class="flex size-8 shrink-0 items-center justify-center self-center rounded-full bg-(--color-primary-50) text-(--color-primary)" aria-hidden="true">
-          <UIcon name="material-symbols:chevron-right" class="size-5" />
-        </span>
       </template>
       <!-- Every status at once in status colours (FilterTiles): 3 across on
       a phone, 5 on a tablet, all 10 in one row on a wide card. -->
@@ -152,7 +175,7 @@ const PILL_FIELD = '[&_input]:rounded-full [&_input]:bg-white/90 [&_input]:shado
 useHead({ title: t('orders.index.pageTitle') })
 
 const { currency, dateTimeFormat } = useFormatter()
-const { statusOptions, statusBadge } = useOrderStatus()
+const { statusBadge } = useOrderStatus()
 const { notifyApiError } = useApiErrorNotifier()
 const userStore = useUserStore()
 const { isStaff } = storeToRefs(userStore)
@@ -203,10 +226,12 @@ const placedFilter = computed({
 // Customers: the status dropdown is the one that folds away.
 const { secondaryCount: secondaryFilterCount, hasActive: hasActiveFilters, clear: clearFilters } = useListFilters({
   search,
-  filters: [{ ref: statusFilter, secondary: !isStaff.value }, { ref: branchFilter, secondary: isStaff.value }, { ref: placedFilter, default: '', secondary: true }],
+  // Customers have no status filter (their list is sectioned by status) or branch filter.
+  filters: isStaff.value
+    ? [{ ref: statusFilter }, { ref: branchFilter, secondary: true }, { ref: placedFilter, default: '', secondary: true }]
+    : [{ ref: placedFilter, default: '' }],
 })
 
-const statusFilterOptions = computed(() => [{ label: t('orders.index.allStatuses'), value: 'all' }, ...statusOptions()])
 const branchFilterOptions = computed(() => [
   { label: t('orders.index.allBranches'), value: 'all' },
   ...branchStore.items.filter(b => userStore.canAccessBranch(b.id)).map(b => ({ label: b.name, value: String(b.id) })),
@@ -217,8 +242,8 @@ const { sortField, sortDir, onSort } = useQuerySyncedSort(() => refetchFromStart
 
 const buildParams = () => ({
   search: search.value || undefined,
-  status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
-  branch_id: branchFilter.value !== 'all' ? branchFilter.value : undefined,
+  status: isStaff.value && statusFilter.value !== 'all' ? statusFilter.value : undefined,
+  branch_id: isStaff.value && branchFilter.value !== 'all' ? branchFilter.value : undefined,
   from: placedRange.value?.start,
   to: placedRange.value?.end,
   sort: sortField.value ? `${sortDir.value === 'desc' ? '-' : ''}${SORT_FIELD_MAP[sortField.value] || sortField.value}` : '-created_at',

@@ -9,6 +9,7 @@ export default {
     searchPlaceholder: 'Search by order number',
     staffSearchPlaceholder: 'Search by order number or customer',
     allStatuses: 'All statuses',
+    viewOrder: 'View order',
     nextAction: {
       awaiting_payment: 'Pay and send slip',
       payment_rejected: 'Send a new slip',

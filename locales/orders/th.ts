@@ -9,6 +9,7 @@ export default {
     searchPlaceholder: 'ค้นหาด้วยเลขที่คำสั่งซื้อ',
     staffSearchPlaceholder: 'ค้นหาด้วยเลขที่คำสั่งซื้อหรือชื่อลูกค้า',
     allStatuses: 'ทุกสถานะ',
+    viewOrder: 'ดูคำสั่งซื้อ',
     nextAction: {
       awaiting_payment: 'โอนเงินและส่งสลิป',
       payment_rejected: 'ส่งสลิปใหม่',

@@ -30,7 +30,7 @@
         </template>
       </UInput>
       <template #content>
-        <InputCalendar v-model="calendarValue" range class="p-2" :max-value="maxDate" :number-of-months="numberOfMonths" />
+        <InputCalendar v-model="calendarValue" range class="p-2" :max-value="maxDate" :number-of-months="monthsShown" />
       </template>
     </UPopover>
   </InputFormField>
@@ -73,6 +73,15 @@ const { t } = useI18n()
 const { dateFormat } = useFormatter()
 
 const open = ref(false)
+
+// Two months side by side need a wide screen; on a phone they would stack into
+// a tall calendar, so a phone always shows one month.
+const wide = window.matchMedia('(min-width: 768px)')
+const isWide = ref(wide.matches)
+const onWideChange = (e: MediaQueryListEvent) => { isWide.value = e.matches }
+onMounted(() => wide.addEventListener('change', onWideChange))
+onBeforeUnmount(() => wide.removeEventListener('change', onWideChange))
+const monthsShown = computed(() => (isWide.value ? props.numberOfMonths : 1))
 const maxDate = computed(() => (props.max ? parseDate(props.max) : undefined))
 
 const rangeLabel = computed(() => {

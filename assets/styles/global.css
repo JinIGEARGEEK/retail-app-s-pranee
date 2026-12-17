@@ -572,3 +572,14 @@ summary {
 [class*="bg-[var(--color-accent-green)]"] {
   color: var(--color-white) !important;
 }
+
+/* Phones: the page still scrolls by touch, but the browser's scrollbar is not drawn. */
+@media (max-width: 767px) {
+  html {
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+}
