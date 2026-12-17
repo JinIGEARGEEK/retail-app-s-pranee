@@ -5,12 +5,24 @@
 // part (the first `free_km` km) or all of it. The mock API charges with the
 // same function, so checkout's preview always matches.
 export const MAX_DELIVERY_ZONES = 30
+export const MAX_DELIVERY_PROMOTIONS = 10
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 // Local calendar day as 'YYYY-MM-DD' (what promotions are dated in).
 export const todayKey = (now: Date = new Date()): string =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
+// The days a delivery can be asked for: today + min_days to today + max_days
+// (null = the branch states no period, any day will do).
+export const deliveryDateWindow = (delivery: BranchDelivery | null | undefined, now: Date = new Date()): { from: string, to: string } | null => {
+  if (delivery?.min_days == null || delivery.max_days == null) return null
+  const day = (days: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
+    return todayKey(d)
+  }
+  return { from: day(delivery.min_days), to: day(delivery.max_days) }
+}
 
 export const deliveryZoneOf = (delivery: BranchDelivery | null | undefined, zoneId: number | null | undefined): DeliveryZone | null =>
   delivery?.zones.find(z => z.id === zoneId) ?? null
@@ -21,13 +33,21 @@ export const deliveryOffered = (delivery: BranchDelivery | null | undefined): bo
 
 export const isPerKm = (delivery: BranchDelivery | null | undefined): boolean => delivery?.rate_per_km != null
 
-// The promotion if it is on today (inside its dates), else null.
+type PromotionDays = Pick<DeliveryPromotion, 'starts_on' | 'ends_on'>
+
+// Whether a promotion runs on a day (dates inclusive, empty = open ended).
+export const promotionRunsOn = (promo: PromotionDays, day: string): boolean =>
+  !(promo.starts_on && day < promo.starts_on) && !(promo.ends_on && day > promo.ends_on)
+
+// Whether two promotions share a day (an empty start or end never closes).
+export const promotionsOverlap = (a: PromotionDays, b: PromotionDays): boolean =>
+  (!a.starts_on || !b.ends_on || a.starts_on <= b.ends_on) && (!b.starts_on || !a.ends_on || b.starts_on <= a.ends_on)
+
+// The promotion that is on today (inside its dates), else null. Dates never
+// overlap, so there is at most one.
 export const activePromotion = (delivery: BranchDelivery | null | undefined, today: string = todayKey()): DeliveryPromotion | null => {
-  const promo = delivery?.promotion
-  if (!delivery?.enabled || !promo) return null
-  if (promo.starts_on && today < promo.starts_on) return null
-  if (promo.ends_on && today > promo.ends_on) return null
-  return promo
+  if (!delivery?.enabled) return null
+  return delivery.promotions?.find(p => promotionRunsOn(p, today)) ?? null
 }
 
 // Km the fee is charged for: the area's distance, less the promotion's free
@@ -71,4 +91,4 @@ export const deliveryFeeRange = (delivery: BranchDelivery | null | undefined): {
   return { min: Math.min(...fees), max: Math.max(...fees) }
 }
 
-export const defaultDelivery = (): BranchDelivery => ({ enabled: false, zones: [], rate_per_km: null, promotion: null })
+export const defaultDelivery = (): BranchDelivery => ({ enabled: false, zones: [], rate_per_km: null, min_days: null, max_days: null, promotions: [] })

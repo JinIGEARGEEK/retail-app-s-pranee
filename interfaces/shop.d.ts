@@ -51,6 +51,8 @@ interface DeliveryZone {
 // `min_subtotal` or more, the first `free_km` km are free and the rest at
 // the normal rate; `free_km` null = everything ships free.
 interface DeliveryPromotion {
+  // The branch's own number (kept on edit, a new one takes the next).
+  id: number
   name: string
   min_subtotal: number
   free_km: number | null
@@ -60,12 +62,17 @@ interface DeliveryPromotion {
 
 // Delivery: on/off, the areas it reaches (at least one when on), and how
 // it is priced: `rate_per_km` (฿ per km to the picked area, the branch's own truck)
-// or, when null, each area's flat fee. `promotion` waives part or all of it.
+// or, when null, each area's flat fee. `promotions` waive part or all of it;
+// a branch can set up several, but their dates never overlap (so at most one
+// runs on any day).
 interface BranchDelivery {
   enabled: boolean
   zones: DeliveryZone[]
   rate_per_km: number | null
-  promotion: DeliveryPromotion | null
+  // Delivery period in days (min to max after the order), null = not stated.
+  min_days: number | null
+  max_days: number | null
+  promotions: DeliveryPromotion[]
 }
 
 interface Branch {

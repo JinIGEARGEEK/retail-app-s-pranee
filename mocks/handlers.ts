@@ -6,7 +6,7 @@ import { demoLineProfileForCode } from './lineDemo'
 import type { MockOrder, MockProduct, MockSlip, MockStock, MockUser } from './db'
 import { verifySlip } from './easyslip'
 import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/utils/useOpeningHours'
-import { deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_ZONES } from '~/composables/utils/useDeliveryFee'
+import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES, promotionsOverlap } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
 import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
@@ -306,18 +306,16 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
         distance_km: z?.distance_km == null || z.distance_km === '' ? 0 : Number(z.distance_km),
       })) as DeliveryZone[],
       rate_per_km: delivery.rate_per_km == null || delivery.rate_per_km === '' ? null : Number(delivery.rate_per_km),
-      promotion: delivery.promotion == null
-        ? null
-        : (() => {
-            const p = delivery.promotion as Record<string, unknown>
-            return {
-              name: text(p.name),
-              min_subtotal: p.min_subtotal == null || p.min_subtotal === '' ? Number.NaN : Number(p.min_subtotal),
-              free_km: p.free_km == null || p.free_km === '' ? null : Number(p.free_km),
-              starts_on: text(p.starts_on) || null,
-              ends_on: text(p.ends_on) || null,
-            }
-          })() as DeliveryPromotion,
+      min_days: delivery.min_days == null || delivery.min_days === '' ? null : Number(delivery.min_days),
+      max_days: delivery.max_days == null || delivery.max_days === '' ? null : Number(delivery.max_days),
+      promotions: (Array.isArray(delivery.promotions) ? delivery.promotions : []).map((p: Record<string, unknown>) => ({
+        id: Number(p?.id),
+        name: text(p?.name),
+        min_subtotal: p?.min_subtotal == null || p.min_subtotal === '' ? Number.NaN : Number(p.min_subtotal),
+        free_km: p?.free_km == null || p.free_km === '' ? null : Number(p.free_km),
+        starts_on: text(p?.starts_on) || null,
+        ends_on: text(p?.ends_on) || null,
+      })) as DeliveryPromotion[],
     },
   }
   const errors: Record<string, string[]> = {}
@@ -378,17 +376,31 @@ const parseBranchForm = (body: unknown, existing?: Branch) => {
   // Per-km rate (whole baht or satang), when the branch prices by distance.
   const rate = values.delivery.rate_per_km
   if (rate != null && (!Number.isFinite(rate) || rate < 0 || Math.round(rate * 100) !== rate * 100)) errors['delivery.rate_per_km'] = ['invalid']
-  // The promotion: a spend to reach, km free (empty = all free) and its days.
-  const promo = values.delivery.promotion
-  if (promo) {
-    const day = /^\d{4}-\d{2}-\d{2}$/
-    if (promo.name.length > 60) errors['delivery.promotion.name'] = ['too_long']
-    if (!Number.isFinite(promo.min_subtotal) || promo.min_subtotal < 0) errors['delivery.promotion.min_subtotal'] = ['invalid']
-    if (promo.free_km != null && (!Number.isFinite(promo.free_km) || promo.free_km <= 0)) errors['delivery.promotion.free_km'] = ['invalid']
-    if (promo.starts_on && !day.test(promo.starts_on)) errors['delivery.promotion.starts_on'] = ['invalid']
-    if (promo.ends_on && !day.test(promo.ends_on)) errors['delivery.promotion.ends_on'] = ['invalid']
-    else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors['delivery.promotion.ends_on'] = ['before_start']
-  }
+  // Delivery period: whole days after the order (0-60), both or neither, min not above max.
+  const { min_days: minDays, max_days: maxDays } = values.delivery
+  const wholeDays = (n: number | null) => n == null || (Number.isInteger(n) && n >= 0 && n <= 60)
+  if (!wholeDays(minDays)) errors['delivery.min_days'] = ['invalid']
+  if (!wholeDays(maxDays)) errors['delivery.max_days'] = ['invalid']
+  if (values.delivery.enabled && (minDays == null) !== (maxDays == null)) errors[minDays == null ? 'delivery.min_days' : 'delivery.max_days'] = ['required']
+  else if (minDays != null && maxDays != null && !errors['delivery.min_days'] && !errors['delivery.max_days'] && maxDays < minDays) errors['delivery.max_days'] = ['before_min']
+  // The promotions: each a spend to reach, km free (empty = all free) and its
+  // days. Several are fine as long as their days never overlap.
+  const promos = values.delivery.promotions
+  const day = /^\d{4}-\d{2}-\d{2}$/
+  if (promos.length > MAX_DELIVERY_PROMOTIONS) errors['delivery.promotions'] = ['too_many']
+  promos.forEach((promo, i) => {
+    const key = (field: string) => `delivery.promotions.${i}.${field}`
+    if (!Number.isInteger(promo.id) || promo.id <= 0 || promos.findIndex(p => p.id === promo.id) !== i) errors[key('id')] = ['invalid']
+    if (promo.name.length > 60) errors[key('name')] = ['too_long']
+    if (!Number.isFinite(promo.min_subtotal) || promo.min_subtotal < 0) errors[key('min_subtotal')] = ['invalid']
+    if (promo.free_km != null && (!Number.isFinite(promo.free_km) || promo.free_km <= 0)) errors[key('free_km')] = ['invalid']
+    if (promo.starts_on && !day.test(promo.starts_on)) errors[key('starts_on')] = ['invalid']
+    if (promo.ends_on && !day.test(promo.ends_on)) errors[key('ends_on')] = ['invalid']
+    else if (promo.starts_on && promo.ends_on && day.test(promo.starts_on) && promo.ends_on < promo.starts_on) errors[key('ends_on')] = ['before_start']
+    // A promotion clashes with an earlier one that shares a day.
+    const datesOk = !errors[key('starts_on')] && !errors[key('ends_on')]
+    if (datesOk && promos.slice(0, i).some((other, j) => !errors[`delivery.promotions.${j}.starts_on`] && !errors[`delivery.promotions.${j}.ends_on`] && promotionsOverlap(promo, other))) errors[key('starts_on')] = ['overlap']
+  })
   // Customers need somewhere to order from.
   if (existing?.is_active && !values.is_active && !others.some(b => b.is_active)) errors.is_active = ['last_active']
   return { errors, values }
@@ -1570,6 +1582,9 @@ const routes: [string, RegExp, Handler][] = [
     if (fulfillment === 'delivery' && !field(req.body, 'delivery_address').trim()) errors.delivery_address = ['required']
     if (preferredDate && preferredDate < todayDateOnly()) errors.preferred_date = ['past_date']
     else if (preferredDate && !isOpenOnDate(branch.opening_hours, preferredDate)) errors.preferred_date = ['branch_closed']
+    // Customers can only ask for a delivery inside the branch's delivery period (Staff may schedule any day).
+    const period = fulfillment === 'delivery' && !byStaff ? deliveryDateWindow(branch.delivery) : null
+    if (preferredDate && period && !errors.preferred_date && (preferredDate < period.from || preferredDate > period.to)) errors.preferred_date = ['outside_period']
     if (fulfillment === 'delivery' && !branch.delivery?.enabled) errors.fulfillment = ['delivery_unavailable']
     // Delivery goes to one of the branch's areas, at that area's fee.
     const zoneId = Number(field(req.body, 'delivery_zone_id')) || null

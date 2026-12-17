@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { crc16, promptPayPayload } from '~/composables/utils/promptpay'
-import { deliveryFeeFor, deliveryFeeRange, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { deliveryFeeFor, deliveryFeeRange, promotionsOverlap, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate, openStateAt, openingDay } from '~/composables/utils/useOpeningHours'
 import { planReorder } from '~/composables/utils/useReorder'
 import { orderHasReceipt } from '~/composables/utils/useOrderStatus'
@@ -31,8 +31,8 @@ describe('delivery fee', () => {
   const delivery: BranchDelivery = {
     enabled: true,
     zones: [{ id: 1, name: 'Near', fee: 0, distance_km: 2 }, { id: 2, name: 'Mid', fee: 150, distance_km: 12 }, { id: 4, name: 'Far', fee: 250, distance_km: 45 }],
-    rate_per_km: null,
-    promotion: { name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null },
+    rate_per_km: null, min_days: null, max_days: null,
+    promotions: [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null }],
   }
   it('charges the picked area\'s fee, nothing for pickup, and waives it from the threshold', () => {
     expect(deliveryFeeFor(delivery, 1000, 'delivery', 2)).toBe(150)
@@ -50,7 +50,7 @@ describe('delivery fee', () => {
     expect(untilFreeDelivery(delivery, 2500, 150)).toBe(500)
     expect(untilFreeDelivery(delivery, 3200, 150)).toBeNull()
     expect(untilFreeDelivery(delivery, 100, 0)).toBeNull()
-    expect(untilFreeDelivery({ ...delivery, promotion: null }, 100, 150)).toBeNull()
+    expect(untilFreeDelivery({ ...delivery, promotions: [] }, 100, 150)).toBeNull()
   })
 
   describe('by distance, with a monthly promotion', () => {
@@ -61,8 +61,8 @@ describe('delivery fee', () => {
         { id: 1, name: 'Near', fee: 999, distance_km: 12 },
         { id: 2, name: 'Far', fee: 999, distance_km: 45 },
       ],
-      rate_per_km: 20,
-      promotion: { name: 'Monthly', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' },
+      rate_per_km: 20, min_days: null, max_days: null,
+      promotions: [{ id: 1, name: 'Monthly', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' }],
     }
     const fee = (subtotal: number, zone: number, today = '2026-12-15', d = truck) => deliveryFeeFor(d, subtotal, 'delivery', zone, today)
 
@@ -84,12 +84,32 @@ describe('delivery fee', () => {
       expect(fee(12000, 2, '2027-01-01')).toBe(900)
       expect(fee(12000, 2, '2026-12-31')).toBe(300)
       expect(fee(12000, 2, '2026-12-01')).toBe(300)
-      expect(fee(12000, 2, '2030-01-01', { ...truck, promotion: { ...truck.promotion!, starts_on: null, ends_on: null } })).toBe(300)
-      expect(fee(12000, 2, '2026-12-15', { ...truck, promotion: null })).toBe(900)
+      expect(fee(12000, 2, '2030-01-01', { ...truck, promotions: [{ ...truck.promotions[0]!, starts_on: null, ends_on: null }] })).toBe(300)
+      expect(fee(12000, 2, '2026-12-15', { ...truck, promotions: [] })).toBe(900)
+    })
+
+    it('runs the promotion whose dates hold today when a branch has several', () => {
+      const two: BranchDelivery = { ...truck, promotions: [
+        { id: 1, name: 'Dec', min_subtotal: 10000, free_km: 30, starts_on: '2026-12-01', ends_on: '2026-12-31' },
+        { id: 2, name: 'Jan', min_subtotal: 5000, free_km: null, starts_on: '2027-01-01', ends_on: null },
+      ] }
+      expect(fee(12000, 2, '2026-12-15', two)).toBe(300)
+      expect(fee(6000, 2, '2026-12-15', two)).toBe(900)
+      expect(fee(6000, 2, '2027-01-05', two)).toBe(0)
+      expect(fee(4000, 2, '2027-01-05', two)).toBe(900)
+    })
+
+    it('knows when two promotions share a day', () => {
+      const days = (starts_on: string | null, ends_on: string | null) => ({ starts_on, ends_on })
+      expect(promotionsOverlap(days('2026-12-01', '2026-12-31'), days('2027-01-01', '2027-01-31'))).toBe(false)
+      expect(promotionsOverlap(days('2026-12-01', '2026-12-31'), days('2026-12-31', '2027-01-31'))).toBe(true)
+      expect(promotionsOverlap(days('2026-12-01', null), days('2030-01-01', '2030-02-01'))).toBe(true)
+      expect(promotionsOverlap(days(null, '2026-11-30'), days('2026-12-01', null))).toBe(false)
+      expect(promotionsOverlap(days(null, null), days('2026-12-01', '2026-12-02'))).toBe(true)
     })
 
     it('ships everything free when the promotion names no km limit', () => {
-      expect(fee(12000, 2, '2026-12-15', { ...truck, promotion: { ...truck.promotion!, free_km: null } })).toBe(0)
+      expect(fee(12000, 2, '2026-12-15', { ...truck, promotions: [{ ...truck.promotions[0]!, free_km: null }] })).toBe(0)
     })
 
     it('says how much more to spend while the promotion is on and still to be earned', () => {

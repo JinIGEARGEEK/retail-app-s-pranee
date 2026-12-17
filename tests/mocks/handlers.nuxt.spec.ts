@@ -612,23 +612,35 @@ describe('mock API', () => {
     it('lets staff change the rate and the promotion, and validates them', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: Partial<BranchDelivery>) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, ...delivery } }, STAFF)
-      const promo = { name: 'โปรเดือนหน้า', min_subtotal: 5000, free_km: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
+      const promo = { id: 2, name: 'โปรเดือนหน้า', min_subtotal: 5000, free_km: 50, starts_on: '2027-01-01', ends_on: '2027-01-31' }
       expect(fields(await save({ rate_per_km: -1 }))['delivery.rate_per_km']).toEqual(['invalid'])
-      const bad = fields(await save({ promotion: { ...promo, min_subtotal: Number.NaN, free_km: 0, ends_on: '2026-12-31' } }))
-      expect(bad['delivery.promotion.min_subtotal']).toEqual(['invalid'])
-      expect(bad['delivery.promotion.free_km']).toEqual(['invalid'])
-      expect(bad['delivery.promotion.ends_on']).toEqual(['before_start'])
-      const saved = data<Branch>(await save({ rate_per_km: 25, promotion: promo }))
-      expect(saved.delivery).toMatchObject({ rate_per_km: 25, promotion: promo })
+      const bad = fields(await save({ promotions: [{ ...promo, min_subtotal: Number.NaN, free_km: 0, ends_on: '2026-12-31' }] }))
+      expect(bad['delivery.promotions.0.min_subtotal']).toEqual(['invalid'])
+      expect(bad['delivery.promotions.0.free_km']).toEqual(['invalid'])
+      expect(bad['delivery.promotions.0.ends_on']).toEqual(['before_start'])
+      const saved = data<Branch>(await save({ rate_per_km: 25, promotions: [promo] }))
+      expect(saved.delivery).toMatchObject({ rate_per_km: 25, promotions: [promo] })
       // The promotion is for next month, so today's orders pay the plain rate.
       const order = data<Order>(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x', delivery_zone_id: '4', items: JSON.stringify([{ product_id: 13, quantity: 12 }]) })))
       expect(order.delivery_fee).toBe(1125)
     })
 
+    it('keeps several promotions as long as their dates never overlap', async () => {
+      const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
+      const save = (promotions: unknown[]) => call('PUT', '/branches/1', { ...branch, delivery: { ...branch.delivery, promotions } }, STAFF)
+      const promo = (id: number, starts_on: string | null, ends_on: string | null) => ({ id, name: `P${id}`, min_subtotal: 1000, free_km: null, starts_on, ends_on })
+      const ok = data<Branch>(await save([promo(1, '2027-01-01', '2027-01-31'), promo(2, '2027-02-01', '2027-02-28'), promo(3, '2027-03-01', null)]))
+      expect(ok.delivery.promotions.map(p => p.id)).toEqual([1, 2, 3])
+      // Sharing a day (the end day counts) is refused on the later one, and so is an open-ended clash.
+      expect(fields(await save([promo(1, '2027-01-01', '2027-01-31'), promo(2, '2027-01-31', '2027-02-28')]))['delivery.promotions.1.starts_on']).toEqual(['overlap'])
+      expect(fields(await save([promo(1, null, null), promo(2, '2027-02-01', '2027-02-28')]))['delivery.promotions.1.starts_on']).toEqual(['overlap'])
+      expect(fields(await save([promo(1, '2027-01-01', '2027-01-31'), promo(1, '2027-02-01', '2027-02-28')]))['delivery.promotions.1.id']).toEqual(['invalid'])
+    })
+
     it('needs at least one named delivery area with a fee while delivery is on', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
       const save = (delivery: unknown) => call('PUT', '/branches/1', { ...branch, delivery }, STAFF)
-      const flat = { rate_per_km: null, promotion: null }
+      const flat = { rate_per_km: null, promotions: [] }
       expect(fields(await save({ enabled: true, zones: [], ...flat }))['delivery.zones']).toEqual(['required'])
       const bad = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 50 }, { id: 2, name: 'a', fee: -1 }, { id: 3, name: '', fee: 10 }], ...flat }))
       expect(bad['delivery.zones.1.name']).toEqual(['duplicate'])
@@ -637,7 +649,7 @@ describe('mock API', () => {
       const saved = data<Branch>(await save({ enabled: true, zones: [{ id: 1, name: 'ในเมือง', fee: 0 }, { id: 5, name: 'นอกเมือง', fee: 80 }], ...flat }))
       expect(saved.delivery.zones).toEqual([{ id: 1, name: 'ในเมือง', fee: 0, distance_km: 0 }, { id: 5, name: 'นอกเมือง', fee: 80, distance_km: 0 }])
       // Priced per km, every area needs a distance.
-      const perKm = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 0, distance_km: 0 }, { id: 2, name: 'B', fee: 0, distance_km: -3 }], rate_per_km: 20, promotion: null }))
+      const perKm = fields(await save({ enabled: true, zones: [{ id: 1, name: 'A', fee: 0, distance_km: 0 }, { id: 2, name: 'B', fee: 0, distance_km: -3 }], rate_per_km: 20, promotions: [] }))
       expect(perKm['delivery.zones.0.distance_km']).toEqual(['required'])
       expect(perKm['delivery.zones.1.distance_km']).toEqual(['invalid'])
     })
@@ -661,7 +673,7 @@ describe('mock API', () => {
 
     it('refuses delivery where the branch doesn\'t deliver', async () => {
       const branch = data<Branch>(await call('GET', '/branches/1', null, STAFF))
-      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], rate_per_km: null, promotion: null } }, STAFF)
+      await call('PUT', '/branches/1', { ...branch, delivery: { enabled: false, zones: [], rate_per_km: null, promotions: [] } }, STAFF)
       expect(fields(await call('POST', '/orders', orderForm({ fulfillment: 'delivery', delivery_address: 'x' }))).fulfillment).toEqual(['delivery_unavailable'])
     })
 

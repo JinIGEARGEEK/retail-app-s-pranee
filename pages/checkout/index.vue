@@ -91,6 +91,7 @@
                   data-cy="checkout-zone"
                 />
                 <p class="mt-1 text-xs text-(--color-gray)">{{ t('checkout.fields.deliveryZoneHint') }}</p>
+                <p v-if="deliveryPeriod" class="mt-2 rounded-lg bg-(--color-primary-bg) px-3 py-2 text-xs text-(--color-primary)" data-cy="checkout-delivery-period">{{ deliveryPeriod }}</p>
               </div>
               <InputTextarea
                 v-if="form.fulfillment === 'delivery'"
@@ -113,6 +114,7 @@
                   :is-date-unavailable="closedOn"
                   data-cy="checkout-date"
                 />
+                <p v-if="dateWindow" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-date-window">{{ t('checkout.fields.dateWindowHint', { from: dateLabel(dateWindow.from), to: dateLabel(dateWindow.to) }) }}</p>
                 <p v-if="closedDaysText" class="mt-1 text-xs text-(--color-gray)" data-cy="checkout-closed-days">{{ closedDaysText }}</p>
               </div>
               <InputTextarea
@@ -249,7 +251,7 @@
 import { CUSTOMER_CARD_UI } from '~/constants/ui'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionContext } from 'vee-validate'
-import { activePromotion, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
+import { activePromotion, deliveryDateWindow, deliveryFeeFor, deliveryFeeRange, deliveryOffered, deliveryZoneOf, isPerKm, untilFreeDelivery } from '~/composables/utils/useDeliveryFee'
 import { isOpenOnDate } from '~/composables/utils/useOpeningHours'
 
 // Step 3: key in contact/fulfillment details, transfer to the branch's
@@ -259,7 +261,8 @@ const { t } = useI18n()
 definePageMeta({ hideTabBar: true })
 useHead({ title: t('checkout.pageTitle') })
 
-const { currency } = useFormatter()
+const { currency, dateFormat } = useFormatter()
+const dateLabel = (day: string) => dateFormat(day)
 const { error } = useNotify()
 const { notifyApiError } = useApiErrorNotifier()
 const showFieldErrors = useApiFieldErrors()
@@ -302,6 +305,15 @@ watch(() => delivery.value?.zones, (zones) => {
 const deliveryFee = computed(() => deliveryFeeFor(delivery.value, cartStore.total, form.fulfillment, form.delivery_zone_id))
 const toFree = computed(() => (zone.value ? untilFreeDelivery(delivery.value, cartStore.total, deliveryFee.value) : null))
 const promoFreeKm = computed(() => activePromotion(delivery.value)?.free_km ?? null)
+// How long delivery takes, as the branch states it (min to max days after the order).
+const deliveryPeriod = computed(() => {
+  const min = delivery.value?.min_days
+  const max = delivery.value?.max_days
+  if (min == null || max == null) return ''
+  if (max === 0) return t('checkout.fields.deliveryPeriodSameDay')
+  if (min === max) return t('checkout.fields.deliveryPeriodOne', { days: max })
+  return t('checkout.fields.deliveryPeriod', { from: min, to: max })
+})
 const grandTotal = computed(() => roundSatang(cartStore.total + deliveryFee.value))
 
 const deliveryHint = computed(() => {
@@ -319,7 +331,15 @@ const fulfillmentOptions = computed(() => [
 ])
 
 // The branch's closed days can't be picked for pickup/delivery.
-const closedOn = (date: string) => !!branch.value && !isOpenOnDate(branch.value.opening_hours, date)
+// A delivery can only be asked for inside the branch's delivery period.
+const dateWindow = computed(() => (form.fulfillment === 'delivery' ? deliveryDateWindow(delivery.value) : null))
+const closedOn = (date: string) =>
+  (!!branch.value && !isOpenOnDate(branch.value.opening_hours, date))
+  || (!!dateWindow.value && (date < dateWindow.value.from || date > dateWindow.value.to))
+// A date picked earlier may fall outside the period after switching to delivery.
+watch(dateWindow, (w) => {
+  if (w && form.preferred_date && (form.preferred_date < w.from || form.preferred_date > w.to)) form.preferred_date = ''
+})
 const closedDaysText = computed(() => {
   const closed = (branch.value?.opening_hours ?? []).filter(d => !d.is_open).map(d => dayShort(d.day))
   return closed.length ? t('checkout.hours.closedDays', { days: closed.join(', ') }) : ''

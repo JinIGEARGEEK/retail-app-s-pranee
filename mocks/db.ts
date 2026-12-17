@@ -65,7 +65,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 19
+const VERSION = 20
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -111,7 +111,10 @@ const BPL_DELIVERY: BranchDelivery = {
   enabled: true,
   zones: BPL_ZONES,
   rate_per_km: 20,
-  promotion: {
+  min_days: 1,
+  max_days: 3,
+  promotions: [{
+    id: 1,
     name: 'โปรโมชั่นประจำเดือน',
     min_subtotal: 10000,
     free_km: 30,
@@ -122,7 +125,7 @@ const BPL_DELIVERY: BranchDelivery = {
       const last = new Date(y!, m! - 1, 0)
       return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
     })(),
-  },
+  }],
 }
 const NNK_DELIVERY: BranchDelivery = {
   enabled: true,
@@ -132,7 +135,9 @@ const NNK_DELIVERY: BranchDelivery = {
     { id: 3, name: 'ต.คำบง', fee: 150, distance_km: 22 },
   ],
   rate_per_km: null,
-  promotion: null,
+  min_days: 2,
+  max_days: 5,
+  promotions: [],
 }
 const deliveryOf = (branchId: number) => (branchId === 1 ? BPL_DELIVERY : NNK_DELIVERY)
 // The demo orders below (open ones and 120 days of history) were priced
@@ -141,7 +146,9 @@ const legacyDeliveryOf = (branchId: number): BranchDelivery => ({
   enabled: true,
   zones: deliveryOf(branchId).zones,
   rate_per_km: null,
-  promotion: branchId === 1 ? { name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null } : null,
+  min_days: null,
+  max_days: null,
+  promotions: branchId === 1 ? [{ id: 1, name: '', min_subtotal: 3000, free_km: null, starts_on: null, ends_on: null }] : [],
 })
 // The area an address falls in (by its ตำบล), else the branch's first one.
 const zoneFor = (branchId: number, address: string) => {
@@ -629,6 +636,12 @@ export const db = (): MockDb => {
     // Data saved before branches could be closed: they were all open.
     for (const b of cache.branches) {
       b.is_active ??= true
+      // Data saved before a branch could have several promotions: one `promotion`.
+      const legacyDelivery = b.delivery as BranchDelivery & { promotion?: Omit<DeliveryPromotion, 'id'> | null }
+      if (legacyDelivery && !Array.isArray(legacyDelivery.promotions)) {
+        legacyDelivery.promotions = legacyDelivery.promotion ? [{ id: 1, ...legacyDelivery.promotion }] : []
+        delete legacyDelivery.promotion
+      }
       // Data saved before per-day hours: start from the seed's week.
       // …and before multiple breaks: one break_start/break_end pair per day.
       for (const d of b.opening_hours ?? []) {
