@@ -16,6 +16,7 @@ import payments from './payments/en'
 import trips from './trips/en'
 import help from './help/en'
 import roadmap from './roadmap/en'
+import guide from './guide/en'
 
 // One folder per area, mirroring pages/ — t('checkout.slip.label') etc.
 export default {
@@ -37,4 +38,5 @@ export default {
   trips,
   help,
   roadmap,
+  guide,
 }

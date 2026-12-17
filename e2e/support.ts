@@ -20,6 +20,8 @@ export const SLIP_PNG = {
 export async function useEnglish (page: Page) {
   // The app is Thai only; this test-only key keeps the suite in English.
   await page.addInitScript(() => window.localStorage.setItem('e2e-lang', 'en'))
+  // The demo helper bar floats over a page corner; tests that use it show it again.
+  await page.addInitScript(() => window.localStorage.setItem('e2e-hide-demo-bar', '1'))
 }
 
 export async function login (page: Page, email: string) {

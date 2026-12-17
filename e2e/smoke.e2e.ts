@@ -794,3 +794,38 @@ test('staff export the filtered lists', async ({ page }) => {
   await page.getByTestId('customers-export-xlsx').click()
   expect((await customers).suggestedFilename()).toMatch(/^spranee-customers-.*\.xlsx$/)
 })
+
+test('after picking a role the contents page lists what to try, and a button leads back to it', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.removeItem('e2e-hide-demo-bar'))
+  await page.goto('/welcome')
+  await page.getByTestId('role-staff').click()
+  await expect(page).toHaveURL(/\/guide$/)
+  await expect(page.getByTestId('guide-role')).toBeVisible()
+  await expect(page.getByTestId('guide-item-slips')).toBeVisible()
+  // Sub-flows: tap a name to read its steps, the button opens the page.
+  await expect(page.getByTestId('guide-flow-orders-ship')).toBeVisible()
+  await page.getByTestId('guide-flow-toggle-orders-ship').click()
+  await expect(page.getByTestId('guide-flow-orders-ship').getByText('Tap LINE preview to see', { exact: false })).toBeVisible()
+  await page.getByTestId('guide-go-orders-pickup').click()
+  await expect(page).toHaveURL(/\/orders$/)
+  await page.getByTestId('guide-button').click()
+  await expect(page).toHaveURL(/\/guide$/)
+
+  // A customer sees their own list (desktop view: no phone frame).
+  await page.getByTestId('guide-change-role').click()
+  await page.getByTestId('role-customer-desktop').click()
+  await expect(page).toHaveURL(/\/guide$/)
+  await expect(page.getByTestId('guide-item-order')).toBeVisible()
+  await expect(page.getByTestId('guide-item-slips')).toHaveCount(0)
+})
+
+test('a guide sub-flow can sign in as the contractor and open the shop', async ({ page }) => {
+  await page.goto('/welcome')
+  await page.getByTestId('role-customer-desktop').click()
+  await expect(page).toHaveURL(/\/guide$/)
+  await page.getByTestId('guide-go-order-contractor').click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
+  await page.goto('/account')
+  await expect(page.getByTestId('account-contractor')).toBeVisible()
+})

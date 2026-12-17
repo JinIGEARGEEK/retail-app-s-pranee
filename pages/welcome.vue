@@ -13,7 +13,7 @@
             :disabled="busy"
             class="cursor-pointer rounded-lg bg-(--color-brand-orange) py-3 text-sm font-medium text-[#15164a] transition hover:bg-(--color-secondary-hover) disabled:cursor-not-allowed disabled:opacity-60"
             data-cy="role-customer-mobile"
-            @click="enter(CUSTOMER, onPhone ? '/' : '/phone')"
+            @click="enter(CUSTOMER, onPhone ? '/guide' : '/guide?view=phone')"
           >
             {{ t('global.welcome.mobile') }}
           </button>
@@ -22,7 +22,7 @@
             :disabled="busy"
             class="cursor-pointer rounded-lg bg-white py-3 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
             data-cy="role-customer-desktop"
-            @click="enter(CUSTOMER, '/')"
+            @click="enter(CUSTOMER, '/guide')"
           >
             {{ t('global.welcome.desktop') }}
           </button>
@@ -54,7 +54,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-// First page (demo): pick a role and go straight in with its demo account.
+// First page (demo): pick a role and sign in with its demo account; the
+// contents page (/guide) comes next.
 // Customer can be seen as a phone (inside a phone-sized frame, /phone) or as
 // a desktop window. Outside demo mode there is no role picker: use /login.
 definePageMeta({ layout: 'blank' })
@@ -66,8 +67,8 @@ if (!useRuntimeConfig().public.MOCK_API) await navigateTo('/login', { replace: t
 
 const CUSTOMER = 'customer@spranee.demo'
 const BACK_OFFICE = [
-  { key: 'admin', email: 'admin@spranee.demo', to: '/dashboard' },
-  { key: 'staff', email: 'bpl@spranee.demo', to: '/orders' },
+  { key: 'admin', email: 'admin@spranee.demo', to: '/guide' },
+  { key: 'staff', email: 'bpl@spranee.demo', to: '/guide' },
 ]
 
 const { setAccessToken } = useAuth()
