@@ -312,6 +312,20 @@ const paymentsItem = computed<NavItem>(() => ({
   badge: alertsStore.pendingReview,
   badgeLabel: t('layout.badges.pendingReview', { count: alertsStore.pendingReview }),
 }))
+const tripsItem = computed<NavItem>(() => ({
+  key: 'trips',
+  icon: 'material-symbols:local-shipping-outline',
+  activeIcon: 'material-symbols:local-shipping',
+  label: t('layout.nav.trips'),
+  path: '/trips',
+}))
+const vehiclesItem = computed<NavItem>(() => ({
+  key: 'vehicles',
+  icon: 'material-symbols:airport-shuttle-outline',
+  activeIcon: 'material-symbols:airport-shuttle',
+  label: t('layout.nav.vehicles'),
+  path: '/vehicles',
+}))
 const dashboardItem = computed<NavItem>(() => ({
   key: 'dashboard',
   icon: 'material-symbols:monitoring',
@@ -355,19 +369,19 @@ const homeItem = computed<NavItem>(() => ({
 const navItems = computed(() => {
   if (!isStaff.value) return [homeItem.value, ordersItem.value]
   return isAdmin.value
-    ? [dashboardItem.value, ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value, branchesItem.value, staffItem.value]
-    : [ordersItem.value, paymentsItem.value, dashboardItem.value, itemsItem.value, customersItem.value]
+    ? [dashboardItem.value, ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value, tripsItem.value, branchesItem.value, vehiclesItem.value, staffItem.value]
+    : [ordersItem.value, paymentsItem.value, dashboardItem.value, itemsItem.value, customersItem.value, tripsItem.value]
 })
 // Sidebar sections (desktop). The flat `navItems` order still drives the
 // mobile tab bar.
 const navGroups = computed(() => isAdmin.value
   ? [
       { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
-      { key: 'sales', label: t('layout.navGroups.sales'), items: [ordersItem.value, paymentsItem.value, customersItem.value, itemsItem.value] },
-      { key: 'settings', label: t('layout.navGroups.settings'), items: [branchesItem.value, staffItem.value] },
+      { key: 'sales', label: t('layout.navGroups.sales'), items: [ordersItem.value, paymentsItem.value, customersItem.value, itemsItem.value, tripsItem.value] },
+      { key: 'settings', label: t('layout.navGroups.settings'), items: [branchesItem.value, vehiclesItem.value, staffItem.value] },
     ]
   : [
-      { key: 'work', label: t('layout.navGroups.work'), items: [ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value] },
+      { key: 'work', label: t('layout.navGroups.work'), items: [ordersItem.value, paymentsItem.value, itemsItem.value, customersItem.value, tripsItem.value] },
       { key: 'overview', label: t('layout.navGroups.overview'), items: [dashboardItem.value] },
     ])
 // Staff screens are mostly wide tables: give them the room the narrow

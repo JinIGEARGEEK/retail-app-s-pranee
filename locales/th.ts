@@ -13,6 +13,7 @@ import customers from './customers/th'
 import line from './line/th'
 import imports from './imports/th'
 import payments from './payments/th'
+import trips from './trips/th'
 import help from './help/th'
 import roadmap from './roadmap/th'
 
@@ -33,6 +34,7 @@ export default {
   line,
   imports,
   payments,
+  trips,
   help,
   roadmap,
 }

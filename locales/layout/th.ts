@@ -13,6 +13,8 @@ export default {
     dashboard: 'แดชบอร์ด',
     customers: 'ลูกค้า',
     payments: 'การชำระเงิน',
+    trips: 'เที่ยวส่ง',
+    vehicles: 'ประเภทรถ',
     help: 'คู่มือพนักงาน',
     roadmap: 'แผนพัฒนาระบบ',
   },

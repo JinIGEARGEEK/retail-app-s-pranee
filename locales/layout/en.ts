@@ -13,6 +13,8 @@ export default {
     dashboard: 'Dashboard',
     customers: 'Customers',
     payments: 'Payments',
+    trips: 'Delivery trips',
+    vehicles: 'Vehicle types',
     help: 'Staff guide',
     roadmap: 'Roadmap',
   },

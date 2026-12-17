@@ -108,6 +108,22 @@ Every stock change (orders, cancellations, receipts, counts, item form) writes a
 
 Every status change appends `{ status, note, created_at, created_by_name }` to `status_history`.
 
+## Delivery trips (Staff; vehicle types written by Admin only)
+Item weight and size feed the load: `weight_kg`, `length_cm`, `width_cm`, `height_cm` (all optional, > 0, weight ≤ 100000, sizes ≤ 5000, ≤ 3 decimals; errors `invalid`) and `needs_crane` (bool) on `POST/PUT /products` (multipart) and on `ManagedProduct`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/vehicle-types` | Staff. `VehicleType[]` `{ id, name, count, trips_per_day, max_weight_kg, max_volume_m3 \| null, max_length_m \| null, has_crane, branch_id \| null }`. `branch_id` null = shared by every branch (today); a branch id keeps the type for that branch, and only that branch's staff see and use it |
+| POST / PUT | `/vehicle-types`, `/vehicle-types/:id` | Admin. JSON `VehicleTypeSavePayload` (same fields without `id`). Errors `name: required\|too_long (60)\|duplicate`, `count: required\|invalid` (whole 0-200; 0 = out of use), `trips_per_day: required\|invalid` (whole 1-20), `max_weight_kg: required\|invalid` (> 0, ≤ 100000), `max_volume_m3: invalid` (> 0, ≤ 1000), `max_length_m: invalid` (> 0, ≤ 50), `branch_id: not_an_option\|in_use` |
+| DELETE | `/vehicle-types/:id` | Admin. 422 `id: in_use` while any trip uses it. → 204 |
+| GET | `/vehicle-types/availability` | Staff. `date` (YYYY-MM-DD, 422 `required\|invalid`), optional `branch_id` → `VehicleAvailability[]` `{ vehicle_type_id, capacity (count × trips_per_day), booked (trips of that type that day, every branch), free }` |
+| GET | `/trips` | Staff, their branches. Filters `date`, `branch_id`, `status` (`planned` \| `out` \| `done`) → `Trip[]` `{ id, number (T<yymmdd>-<id>), branch_id, branch_name, date, vehicle_type_id, vehicle_type_name, plate, driver_name, note, status, stops[], load, capacity, warnings[], created_at, started_at, finished_at }`. A stop is `{ order_id, order_number, order_status, contact_name, delivery_zone, delivery_address, lines[] { line, product_id, name, unit, quantity }, load, is_whole_order }`; `load` = `{ weight_kg, volume_m3 (items with all three sizes), longest_cm, needs_crane, unknown_items (lines with no weight) }`; `warnings` = `weight` \| `volume` \| `length` \| `crane` against the vehicle. A warning never blocks. Cancelled orders drop out of stops and the load |
+| GET | `/trips/unassigned` | Staff. Optional `branch_id` → `TripCandidate[]`: delivery orders in `confirmed` / `preparing` with units still to put on a trip (`lines[] { …, ordered, remaining, unit_load }`, `load` of the remaining), by wanted day |
+| GET | `/trips/:id` | Staff. 404 outside the user's branches |
+| POST / PUT | `/trips`, `/trips/:id` | Staff (their branch, 403 else). `{ branch_id (create only), date (≥ today), vehicle_type_id, plate (≤ 20), driver_name (≤ 60), note (≤ 300) }`. Errors `branch_id: required\|not_found`, `date: required\|invalid\|past_date`, `vehicle_type_id: required\|not_an_option\|fully_booked` (the day holds count × trips_per_day trips of a type, shared by all branches), `plate\|driver_name\|note: too_long`. PUT and DELETE only while `planned` (409) |
+| PUT | `/trips/:id/stops` | Staff, `planned` only. `{ stops: [{ order_id, lines: [{ line, quantity }] }] }` replaces the load. An order may be split over trips: a line's quantity across all trips never exceeds what was ordered (`stops.<i>.lines: invalid\|too_many`); `stops.<i>.order_id: not_found\|not_delivery\|other_branch\|not_ready\|duplicate` (delivery order of the trip's branch, `confirmed` or `preparing`) |
+| PATCH | `/trips/:id/status` | Staff. `{ status: 'out' }` from `planned`: needs a stop (422 `stops: required`) and every order `preparing` (422 `stops: not_ready`); an order whose units are all on trips that have left moves to `out_for_delivery` with `shipment` `{ method: 'store', driver_name: '<plate> · <driver>' }` and the customer is notified. `{ status: 'done' }` from `out`: an order whose trips are all done moves to `completed`. Anything else 409 |
+
 ## Notifications (customer)
 | Method | Path | Notes |
 |---|---|---|

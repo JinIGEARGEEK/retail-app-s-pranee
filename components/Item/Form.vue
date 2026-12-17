@@ -121,6 +121,57 @@
           </div>
         </UCard>
 
+        <!-- Weight and size of one unit: what the delivery trips plan their loads with. -->
+        <UCard data-cy="item-load-card">
+          <template #header>
+            <p class="font-medium">{{ t('items.form.sections.load') }}</p>
+            <p class="text-xs text-(--color-gray)">{{ t('items.form.fields.loadHint') }}</p>
+          </template>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <InputText
+              v-model="form.weight_kg"
+              class="sm:col-span-2"
+              :label="t('items.form.fields.weight')"
+              :placeholder="t('items.form.fields.weightPlaceholder')"
+              name="weight_kg"
+              :rules="isBlank(form.weight_kg) ? '' : 'positive_amount'"
+              inputmode="decimal"
+              thousands
+              :decimals="3"
+              size="lg"
+              data-cy="item-weight"
+            >
+              <template #trailing>
+                <span class="text-sm text-(--color-gray)">{{ t('items.form.fields.kgPerUnit', { unit: form.unit || t('items.form.fields.unitFallback') }) }}</span>
+              </template>
+            </InputText>
+            <InputText
+              v-for="side in SIZE_SIDES"
+              :key="side.key"
+              v-model="form[side.key]"
+              :label="t(`items.form.fields.${side.label}`)"
+              :name="side.key"
+              :rules="isBlank(form[side.key]) ? '' : 'positive_amount'"
+              inputmode="decimal"
+              thousands
+              :decimals="2"
+              size="lg"
+              :data-cy="`item-${side.key.replace('_cm', '').replace('_', '-')}`"
+            >
+              <template #trailing>
+                <span class="text-sm text-(--color-gray)">{{ t('items.form.fields.cm') }}</span>
+              </template>
+            </InputText>
+            <div class="flex items-start justify-between gap-3 sm:col-span-2">
+              <div>
+                <p class="text-sm">{{ t('items.form.fields.needsCrane') }}</p>
+                <p class="mt-0.5 text-xs text-(--color-gray)">{{ t('items.form.fields.needsCraneHint') }}</p>
+              </div>
+              <USwitch v-model="form.needs_crane" :aria-label="t('items.form.fields.needsCrane')" data-cy="item-needs-crane" />
+            </div>
+          </div>
+        </UCard>
+
         <!-- Stock per branch: one block per branch, each with its own numbers. -->
         <UCard>
           <template #header>
@@ -294,10 +345,21 @@ const form = reactive({
   description: props.product?.description ?? '',
   price: (props.product?.price ?? '') as number | string,
   contractor_price: (props.product?.contractor_price ?? '') as number | string,
+  // Per unit, for delivery trips (empty = not set).
+  weight_kg: (props.product?.weight_kg ?? '') as number | string,
+  length_cm: (props.product?.length_cm ?? '') as number | string,
+  width_cm: (props.product?.width_cm ?? '') as number | string,
+  height_cm: (props.product?.height_cm ?? '') as number | string,
+  needs_crane: props.product?.needs_crane ?? false,
   // Per branch: opening quantity (create only) and the alert level.
   stock: Object.fromEntries((props.product?.stock ?? []).map(s => [s.branch_id, { quantity: s.quantity, low_stock_at: s.low_stock_at }])) as Record<number, { quantity: number | string, low_stock_at: number | string }>,
   is_active: props.product?.is_active ?? true,
 })
+const SIZE_SIDES = [
+  { key: 'length_cm', label: 'length' },
+  { key: 'width_cm', label: 'width' },
+  { key: 'height_cm', label: 'height' },
+] as const
 const photo = ref<File | null>(null)
 const removePhoto = ref(false)
 const photoError = ref('')
@@ -312,6 +374,7 @@ watch(() => form.sku, (value) => {
 
 // Contractor price: how much below the general price, live as it's typed.
 const isBlank = (v: unknown) => String(v ?? '').trim() === ''
+const orNull = (v: unknown) => (isBlank(v) ? null : toNumber(v))
 const contractorAbove = computed(() => !isBlank(form.contractor_price) && !isBlank(form.price) && toNumber(form.contractor_price) > toNumber(form.price))
 const contractorHint = computed(() => {
   if (isBlank(form.contractor_price)) return t('items.form.fields.contractorPriceEmpty')
@@ -371,6 +434,11 @@ const onSubmit = async (values: Record<string, unknown>, context: SubmissionCont
     price: toNumber(form.price),
     contractor_price: String(form.contractor_price ?? '').trim() === '' ? null : toNumber(form.contractor_price),
     is_active: form.is_active,
+    weight_kg: orNull(form.weight_kg),
+    length_cm: orNull(form.length_cm),
+    width_cm: orNull(form.width_cm),
+    height_cm: orNull(form.height_cm),
+    needs_crane: form.needs_crane,
     // Alert level per branch; the opening quantity on create only (an edit
     // never changes stock — that goes through the stock panel).
     stock: branchStore.items.map(b => ({

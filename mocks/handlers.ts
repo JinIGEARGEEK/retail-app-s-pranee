@@ -9,6 +9,8 @@ import { isOpenOnDate, openingHoursProblems, sortBreaks } from '~/composables/ut
 import { deliveryDateWindow, deliveryFeeFor, deliveryZoneOf, MAX_DELIVERY_PROMOTIONS, MAX_DELIVERY_ZONES, promotionsOverlap } from '~/composables/utils/useDeliveryFee'
 import { isStaffRole } from '~/constants/roles'
 import { shipmentProblems } from '~/composables/utils/useShipment'
+import { MAX_ITEM_SIZE_CM, MAX_ITEM_WEIGHT_KG } from '~/composables/utils/useTrips'
+import { tripRoutes } from './trips'
 import { MAX_IMPORT_ROWS } from '~/composables/utils/dataImport'
 import type { ImportResult, ImportRowError } from '~/composables/utils/dataImport'
 import { TERMINAL_ORDER_STATUSES, orderHasReceipt, staffNextStatuses, statusRequiresNote, customerCanCancel, customerCanSendSlip, staffCanEditOrder } from '~/composables/utils/useOrderStatus'
@@ -241,6 +243,22 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
     if (!Number.isFinite(contractorPrice) || contractorPrice <= 0) errors.contractor_price = ['invalid']
     else if (Number.isFinite(price) && contractorPrice > price) errors.contractor_price = ['above_price']
   }
+  // Weight and size per unit, for delivery trips: all optional, more than 0.
+  const sizeOf = (name: string, max: number) => {
+    const raw = field(body, name).trim()
+    if (!raw) return null
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0 || n > max || Math.round(n * 1000) !== n * 1000) {
+      errors[name] = ['invalid']
+      return null
+    }
+    return n
+  }
+  const weightKg = sizeOf('weight_kg', MAX_ITEM_WEIGHT_KG)
+  const lengthCm = sizeOf('length_cm', MAX_ITEM_SIZE_CM)
+  const widthCm = sizeOf('width_cm', MAX_ITEM_SIZE_CM)
+  const heightCm = sizeOf('height_cm', MAX_ITEM_SIZE_CM)
+  const needsCrane = field(body, 'needs_crane') === 'true' || field(body, 'needs_crane') === '1'
   for (const row of stock) {
     const bad = (n: unknown) => n !== undefined && (!Number.isInteger(n) || (n as number) < 0)
     if (!db().branches.some(b => b.id === row.branch_id) || bad(row.quantity) || bad(row.low_stock_at)) errors.stock = ['invalid']
@@ -250,7 +268,7 @@ const parseProductForm = (body: unknown, existing?: MockProduct) => {
 
   return {
     errors,
-    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive },
+    values: { sku, name, unit, description, category_id: categoryId, price: Math.round(price * 100) / 100, contractor_price: contractorPrice === null ? null : Math.round(contractorPrice * 100) / 100, is_active: isActive, weight_kg: weightKg, length_cm: lengthCm, width_cm: widthCm, height_cm: heightCm, needs_crane: needsCrane },
     stock,
     image: image instanceof File && image.size > 0 ? image : null,
     removeImage: field(body, 'remove_image') === '1',
@@ -1172,7 +1190,7 @@ const importProduct = (raw: Record<string, unknown>, user: MockUser, result: Imp
     result.updated++
     return
   }
-  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, image_url: null, created_at: now, updated_at: now }
+  const product: MockProduct = { id: Math.max(0, ...db().products.map(p => p.id)) + 1, ...values, weight_kg: null, length_cm: null, width_cm: null, height_cm: null, needs_crane: false, image_url: null, created_at: now, updated_at: now }
   db().products.push(product)
   for (const s of stock) setStock(s.branch_id, product.id, s.quantity, 'opening', by, IMPORT_NOTE)
   result.created++
@@ -1332,6 +1350,8 @@ const importOrder = (raw: Record<string, unknown>, user: MockUser, result: Impor
 }
 
 const routes: [string, RegExp, Handler][] = [
+  // Vehicle types and delivery trips (เที่ยวส่ง).
+  ...tripRoutes({ authed, ok, fail, validation, staffOnly, adminOnly, canAccessBranch, pushStatus, notifyCustomer }),
   // Staff: their branches only; Admin: every branch.
   ['GET', /^\/reports\/sales$/, authed((req, _m, user) => {
     const denied = staffOnly(user)

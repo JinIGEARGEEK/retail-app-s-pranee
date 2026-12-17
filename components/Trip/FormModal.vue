@@ -1,0 +1,149 @@
+<template>
+  <UModal v-model:open="open" :title="trip ? t('trips.form.editTitle', { number: trip.number }) : t('trips.form.createTitle')">
+    <template #body>
+      <p v-if="!types.length && !loadingTypes" class="rounded-lg bg-(--color-light-gray-1) px-3 py-2 text-sm text-(--color-dark-gray)" data-cy="trip-no-vehicles">{{ t('trips.form.noVehicles') }}</p>
+      <Form id="trip-form" class="grid gap-4 sm:grid-cols-2" @submit="onSubmit">
+        <InputSelect
+          v-if="!trip && branches.length > 1"
+          v-model="form.branch_id"
+          class="sm:col-span-2"
+          :label="t('trips.form.branch')"
+          :options="branches.map(b => ({ label: b.name, value: String(b.id) }))"
+          name="branch_id"
+          rules="required"
+          size="lg"
+          data-cy="trip-branch"
+        />
+        <InputDatePicker
+          v-model="form.date"
+          :label="t('trips.form.date')"
+          name="date"
+          rules="required|not_past_date"
+          data-cy="trip-date"
+        />
+        <InputSelect
+          v-model="form.vehicle_type_id"
+          class="sm:col-span-2"
+          :label="t('trips.form.vehicle')"
+          :placeholder="t('trips.form.vehiclePlaceholder')"
+          :options="vehicleOptions"
+          name="vehicle_type_id"
+          rules="required"
+          size="lg"
+          data-cy="trip-vehicle"
+        />
+        <InputText v-model="form.plate" :label="t('trips.form.plate')" :placeholder="t('trips.form.platePlaceholder')" name="plate" rules="max:20" size="lg" data-cy="trip-plate" />
+        <InputText v-model="form.driver_name" :label="t('trips.form.driver')" name="driver_name" rules="max:60" size="lg" data-cy="trip-driver" />
+        <InputTextarea v-model="form.note" class="sm:col-span-2" :label="t('trips.form.note')" name="note" rows="2" maxlength="300" data-cy="trip-note" />
+      </Form>
+    </template>
+    <template #footer>
+      <div class="grid w-full grid-cols-2 gap-3">
+        <ButtonPrimary cancel block :label="t('trips.form.cancel')" :loading-auto="false" @click="open = false" />
+        <ButtonPrimary type="submit" form="trip-form" block :label="trip ? t('trips.form.save') : t('trips.form.create')" :loading="saving" :loading-auto="false" data-cy="trip-save" />
+      </div>
+    </template>
+  </UModal>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import type { SubmissionContext } from 'vee-validate'
+
+// Create a trip (branch, day, vehicle type, plate, driver) or edit one still
+// being loaded. The vehicle list shows how many trips of each type are free
+// that day: vehicles are shared, so other branches' trips count too.
+const props = defineProps<{ trip?: Trip | null, defaultDate: string, defaultBranchId?: number | null }>()
+const emit = defineEmits<{ saved: [trip: Trip] }>()
+const open = defineModel<boolean>('open', { default: false })
+
+const { t } = useI18n()
+const { success, error } = useNotify()
+const { notifyApiError } = useApiErrorNotifier()
+const showFieldErrors = useApiFieldErrors()
+const tripsStore = useTripsStore()
+const branchStore = useBranchStore()
+const userStore = useUserStore()
+
+const branches = computed(() => branchStore.items.filter(b => userStore.canAccessBranch(b.id)))
+const types = ref<VehicleType[]>([])
+const availability = ref<VehicleAvailability[]>([])
+const loadingTypes = ref(true)
+const saving = ref(false)
+
+const form = reactive({ branch_id: '' as string, date: '', vehicle_type_id: null as string | null, plate: '', driver_name: '', note: '' })
+const branchId = computed(() => Number(form.branch_id) || null)
+
+const fill = () => {
+  form.branch_id = String(props.trip?.branch_id ?? props.defaultBranchId ?? branches.value[0]?.id ?? '')
+  form.date = props.trip?.date ?? props.defaultDate
+  form.vehicle_type_id = props.trip ? String(props.trip.vehicle_type_id) : null
+  form.plate = props.trip?.plate ?? ''
+  form.driver_name = props.trip?.driver_name ?? ''
+  form.note = props.trip?.note ?? ''
+}
+
+const refresh = async () => {
+  if (!form.date || !branchId.value) return
+  try {
+    availability.value = await tripsStore.fetchAvailability(form.date, branchId.value)
+  } catch (err) {
+    notifyApiError(err)
+  }
+}
+
+watch(open, async (isOpen) => {
+  if (!isOpen) return
+  fill()
+  loadingTypes.value = true
+  try {
+    await branchStore.ensureLoaded()
+    types.value = await tripsStore.fetchVehicleTypes()
+    if (!form.branch_id) form.branch_id = String(branches.value[0]?.id ?? '')
+    await refresh()
+  } catch (err) {
+    notifyApiError(err)
+  } finally {
+    loadingTypes.value = false
+  }
+})
+watch(() => [form.date, form.branch_id], refresh)
+
+// A type shows its free trips; a full day's type stays listed but off.
+const vehicleOptions = computed(() => types.value
+  .filter(v => v.branch_id === null || v.branch_id === branchId.value)
+  .map((v) => {
+    const row = availability.value.find(a => a.vehicle_type_id === v.id)
+    const own = props.trip?.vehicle_type_id === v.id && props.trip.date === form.date
+    // Editing: the trip's own seat is not counted against it.
+    const free = (row?.free ?? 0) + (own ? 1 : 0)
+    return {
+      value: String(v.id),
+      disabled: !!row && free <= 0,
+      label: row && free <= 0 ? t('trips.form.vehicleFull', { name: v.name }) : row ? t('trips.form.vehicleOption', { name: v.name, free, capacity: row.capacity }) : v.name,
+    }
+  }))
+
+const onSubmit = async (values: Record<string, unknown>, context: SubmissionContext) => {
+  if (saving.value) return
+  saving.value = true
+  const payload: TripSavePayload = {
+    branch_id: Number(form.branch_id),
+    date: form.date,
+    vehicle_type_id: Number(form.vehicle_type_id),
+    plate: form.plate.trim(),
+    driver_name: form.driver_name.trim(),
+    note: form.note.trim(),
+  }
+  try {
+    const saved = props.trip ? await tripsStore.updateTrip(props.trip.id, payload) : await tripsStore.createTrip(payload)
+    success(t(props.trip ? 'trips.form.updated' : 'trips.form.created'))
+    emit('saved', saved)
+    open.value = false
+  } catch (err) {
+    if (!showFieldErrors(err, context.setErrors, values)) error(getApiErrorMessage(err, t('global.genericError')))
+  } finally {
+    saving.value = false
+  }
+}
+</script>

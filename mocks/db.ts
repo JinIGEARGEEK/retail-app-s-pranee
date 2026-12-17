@@ -26,6 +26,12 @@ export interface MockStock {
 
 export type MockProduct = Omit<Product, 'in_stock' | 'stock' | 'general_price'> & {
   contractor_price: number | null
+  // Per unit, for planning delivery trips (null = not set).
+  weight_kg: number | null
+  length_cm: number | null
+  width_cm: number | null
+  height_cm: number | null
+  needs_crane: boolean
   is_active: boolean
   created_at: string
   updated_at: string
@@ -40,6 +46,23 @@ export type MockOrder = Omit<Order, 'created_at' | 'updated_at' | 'slip' | 'earl
   slip: MockSlip | null
   earlier_slips: MockSlip[]
   status_history: { status: OrderStatus, note: string, created_at: string, created_by_name: string }[]
+}
+
+// A trip stores what rides on it as order lines; names, loads and warnings
+// are worked out when it is read.
+export interface MockTrip {
+  id: number
+  branch_id: number
+  date: string
+  vehicle_type_id: number
+  plate: string
+  driver_name: string
+  note: string
+  status: TripStatus
+  stops: { order_id: number, lines: { line: number, quantity: number }[] }[]
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
 }
 
 export interface MockDb {
@@ -62,6 +85,9 @@ export interface MockDb {
   // Hand-made customer tags (Admin) and who carries which (customer id → segment ids).
   segments: CustomerSegment[]
   customer_segments: Record<number, number[]>
+  // Delivery trips (เที่ยวส่ง): the vehicles the shop has, and the trips planned.
+  vehicle_types: VehicleType[]
+  trips: MockTrip[]
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
@@ -163,8 +189,28 @@ const SAMPLE_TAX_INVOICE: TaxInvoiceRequest = {
   address: '99 หมู่ 9 ต.บ้านผือ อ.บ้านผือ จ.อุดรธานี 41160 (ตัวอย่าง)',
 }
 
+// Weight (kg) and size (cm, length x width x height) of one unit of each
+// seeded item, for the delivery trip planner. Fictional but plausible.
+const ITEM_SIZES: Record<number, [number, number, number, number]> = {
+  1: [50, 60, 40, 12], 2: [40, 55, 35, 10], 3: [1500, 100, 100, 100], 4: [1.6, 19, 9, 6.5],
+  5: [5, 1000, 1, 1], 6: [8.9, 1000, 2, 2], 7: [1, 12, 12, 6], 8: [5.5, 17, 17, 20], 9: [5.2, 17, 17, 20],
+  10: [0.7, 400, 2, 2], 11: [0.02, 3, 3, 3], 12: [0.35, 12, 6, 6], 13: [4.5, 30, 30, 12], 14: [0.06, 6, 6, 12],
+  15: [0.4, 22, 7, 5], 16: [0.5, 32, 10, 4], 17: [0.2, 8, 8, 4], 18: [1.8, 28, 24, 8],
+}
+const itemSize = (id: number) => {
+  const [weight, length, width, height] = ITEM_SIZES[id] ?? [null, null, null, null]
+  return { weight_kg: weight, length_cm: length, width_cm: width, height_cm: height, needs_crane: false }
+}
+
+// The shop's vehicles, shared by every branch for now (branch_id null).
+const seedVehicleTypes = (): VehicleType[] => [
+  { id: 1, name: 'รถกระบะ 4 ล้อ', count: 2, trips_per_day: 4, max_weight_kg: 1000, max_volume_m3: 2, max_length_m: 2, has_crane: false, branch_id: null },
+  { id: 2, name: 'รถบรรทุก 6 ล้อ', count: 1, trips_per_day: 3, max_weight_kg: 5000, max_volume_m3: 12, max_length_m: 10, has_crane: false, branch_id: null },
+  { id: 3, name: 'รถเฮี๊ยบ 6 ล้อ (ติดเครน)', count: 1, trips_per_day: 2, max_weight_kg: 4000, max_volume_m3: 10, max_length_m: 7, has_crane: true, branch_id: null },
+]
+
 const seed = (): MockDb => {
-  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price'>[] = [
+  const baseProducts: Omit<MockProduct, 'is_active' | 'created_at' | 'updated_at' | 'contractor_price' | 'weight_kg' | 'length_cm' | 'width_cm' | 'height_cm' | 'needs_crane'>[] = [
     { id: 1, sku: 'CEM-50', name: 'ปูนซีเมนต์ปอร์ตแลนด์ 50 กก.', description: 'ปูนซีเมนต์สำหรับงานโครงสร้าง เทพื้น เสา คาน', category_id: 1, unit: 'ถุง', price: 145, image_url: '/images/products/cem-50.jpg' },
     { id: 2, sku: 'MOR-40', name: 'ปูนฉาบสำเร็จรูป 40 กก.', description: 'ผสมน้ำใช้งานได้ทันที เนื้อเนียน', category_id: 1, unit: 'ถุง', price: 120, image_url: '/images/products/mor-40.jpg' },
     { id: 3, sku: 'SAND-C', name: 'ทรายหยาบ', description: 'สำหรับงานคอนกรีตและก่อ', category_id: 1, unit: 'คิว', price: 450, image_url: '/images/products/sand-c.jpg' },
@@ -199,7 +245,7 @@ const seed = (): MockDb => {
       ? null
       // Whole baht, except cheap items (bricks at ฿1.50) keep satang.
       : (p.price < 10 ? Math.round(p.price * (p.category_id <= 2 ? 0.93 : 0.95) * 100) / 100 : Math.floor(p.price * (p.category_id <= 2 ? 0.93 : 0.95)))
-  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
+  const products: MockProduct[] = baseProducts.map(p => ({ ...p, contractor_price: contractorPrice(p), ...itemSize(p.id), is_active: true, created_at: daysAgo(60), updated_at: daysAgo(60) }))
 
   // Opening stock (units) per branch; 0 = sold out there.
   const OPENING_STOCK: Record<number, number[]> = {
@@ -552,6 +598,8 @@ const seed = (): MockDb => {
       { id: 3, name: 'ต้องติดตาม', description: 'เคยซื้อแต่เงียบไป โทรหรือส่งโปรโมชั่นให้' },
     ],
     customer_segments: { 1: [1], 10: [1], 11: [1, 2], 13: [2], 14: [3], 15: [3] },
+    vehicle_types: seedVehicleTypes(),
+    trips: [],
     order_comments: [
       { id: 1, order_id: 2, body: 'หลอดไฟ LED เหลือในคลังแค่ 6 หลอด กันไว้ให้ออเดอร์นี้แล้ว', created_at: daysAgo(1, 13), author_id: 3, author_name: 'สมศรี ขยันดี' },
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'ผู้ดูแลระบบ ส.ปราณี' },
@@ -632,6 +680,13 @@ export const db = (): MockDb => {
     cache.customer_notes ??= []
     cache.segments ??= []
     cache.customer_segments ??= {}
+    // Data saved before delivery trips: the seed's vehicles, no trips, and
+    // sizes for the seeded items.
+    cache.vehicle_types ??= seedVehicleTypes()
+    cache.trips ??= []
+    for (const p of cache.products) {
+      if (p.weight_kg === undefined) Object.assign(p, itemSize(p.id), p.id > 18 ? { weight_kg: null, length_cm: null, width_cm: null, height_cm: null } : {})
+    }
     for (const o of cache.orders) o.shipment ??= null
     // Data saved before branches could be closed: they were all open.
     for (const b of cache.branches) {

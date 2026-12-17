@@ -23,6 +23,8 @@ const productForm = (payload: ProductSavePayload, image: File | null, removeImag
   form.append('price', String(payload.price))
   form.append('contractor_price', payload.contractor_price == null ? '' : String(payload.contractor_price))
   form.append('is_active', payload.is_active ? 'true' : 'false')
+  for (const key of ['weight_kg', 'length_cm', 'width_cm', 'height_cm'] as const) form.append(key, payload[key] == null ? '' : String(payload[key]))
+  form.append('needs_crane', payload.needs_crane ? 'true' : 'false')
   form.append('stock', JSON.stringify(payload.stock))
   if (image) form.append('image', image)
   else if (removeImage) form.append('remove_image', '1')

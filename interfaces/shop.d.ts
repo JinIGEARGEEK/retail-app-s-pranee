@@ -147,6 +147,13 @@ interface ManagedProduct {
   image_url: string | null
   // Hidden from the shop when false (kept for order history).
   is_active: boolean
+  // For planning delivery trips: per unit, all optional (null = not set).
+  weight_kg: number | null
+  length_cm: number | null
+  width_cm: number | null
+  height_cm: number | null
+  // Heavy or bulky: only a vehicle with a crane can carry it.
+  needs_crane: boolean
   // Per branch: on hand and that branch's low-stock alert level.
   stock: ProductBranchStock[]
   created_at: Date
@@ -165,6 +172,11 @@ interface ProductSavePayload {
   price: number
   contractor_price: number | null
   is_active: boolean
+  weight_kg: number | null
+  length_cm: number | null
+  width_cm: number | null
+  height_cm: number | null
+  needs_crane: boolean
   // Per branch: the low-stock alert level, plus the opening quantity when
   // creating. An edit sends no quantity: stock then changes only through
   // PATCH …/stock (received / counted, with a note).
@@ -539,4 +551,122 @@ interface SalesReport {
   by_branch: (SalesFigures & { branch_id: number, branch_name: string })[]
   by_fulfillment: Record<FulfillmentMethod, SalesFigures>
   top_products: { product_id: number, sku: string, name: string, unit: string, quantity: number, sales: number }[]
+}
+
+// ── Delivery trips (เที่ยวส่ง) ──────────────────────────────────────────
+// A kind of vehicle the shop owns. `count` vehicles of it exist and each can
+// make `trips_per_day` trips, so a day holds count × trips_per_day trips of
+// this type. `branch_id` null = shared by every branch (today's setup); a
+// branch id keeps the type for that branch alone.
+interface VehicleType {
+  id: number
+  name: string
+  count: number
+  trips_per_day: number
+  max_weight_kg: number
+  max_volume_m3: number | null
+  // Longest item it can carry, in metres (null = no limit set).
+  max_length_m: number | null
+  has_crane: boolean
+  branch_id: number | null
+}
+
+type VehicleTypeSavePayload = Omit<VehicleType, 'id'>
+
+// Free trips of one vehicle type on one day (all branches share a type).
+interface VehicleAvailability {
+  vehicle_type_id: number
+  capacity: number
+  booked: number
+  free: number
+}
+
+// What a set of items weighs and takes up. Volume counts only items with
+// all three sizes; `unknown_items` = lines with no weight set.
+interface TripLoad {
+  weight_kg: number
+  volume_m3: number
+  longest_cm: number
+  needs_crane: boolean
+  unknown_items: number
+}
+
+type TripWarning = 'weight' | 'volume' | 'length' | 'crane'
+// planned = being loaded; out = on the road; done = delivered.
+type TripStatus = 'planned' | 'out' | 'done'
+
+interface TripStopLine {
+  // Index of the line in the order's items.
+  line: number
+  product_id: number
+  name: string
+  unit: string
+  quantity: number
+}
+
+// One order (or part of one) on a trip.
+interface TripStop {
+  order_id: number
+  order_number: string
+  order_status: OrderStatus
+  contact_name: string
+  delivery_zone: string | null
+  delivery_address: string | null
+  lines: TripStopLine[]
+  load: TripLoad
+  // False when only part of the order rides on this trip.
+  is_whole_order: boolean
+}
+
+interface Trip {
+  id: number
+  number: string
+  branch_id: number
+  branch_name: string
+  // 'YYYY-MM-DD'
+  date: string
+  vehicle_type_id: number
+  vehicle_type_name: string
+  plate: string
+  driver_name: string
+  note: string
+  status: TripStatus
+  stops: TripStop[]
+  load: TripLoad
+  capacity: { max_weight_kg: number, max_volume_m3: number | null, max_length_m: number | null, has_crane: boolean }
+  warnings: TripWarning[]
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+interface TripSavePayload {
+  branch_id: number
+  date: string
+  vehicle_type_id: number
+  plate: string
+  driver_name: string
+  note: string
+}
+
+interface TripStopInput {
+  order_id: number
+  lines: { line: number, quantity: number }[]
+}
+
+// A delivery order with something still to put on a trip.
+interface TripCandidate {
+  order_id: number
+  number: string
+  status: OrderStatus
+  branch_id: number
+  branch_name: string
+  contact_name: string
+  delivery_zone: string | null
+  delivery_address: string | null
+  preferred_date: string | null
+  // `unit_load` = what one unit weighs and fills, for previews.
+  lines: (TripStopLine & { ordered: number, remaining: number, unit_load: TripLoad })[]
+  // What is still to ship.
+  load: TripLoad
 }
