@@ -119,7 +119,7 @@ const SLIPS = '/payments?state=to_check'
 const TRIPS = '/trips'
 const ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
   Customer: [
-    { key: 'order', flows: [{ key: 'pickup', to: '/' }, { key: 'delivery', to: '/' }, { key: 'later', to: '/' }, { key: 'contractor', to: '/', as: CONTRACTOR }] },
+    { key: 'order', flows: [{ key: 'pickup', to: '/' }, { key: 'delivery', to: '/' }, { key: 'promo', to: '/' }, { key: 'later', to: '/' }, { key: 'contractor', to: '/', as: CONTRACTOR }] },
     { key: 'track', flows: [{ key: 'pay', to: ORDERS }, { key: 'rejected', to: ORDERS }, { key: 'receipt', to: ORDERS }, { key: 'again', to: ORDERS }] },
     { key: 'account', flows: [{ key: 'branch', to: '/account' }, { key: 'line', to: '/account' }] },
   ],

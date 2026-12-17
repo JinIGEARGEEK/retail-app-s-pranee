@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { handle } from '~/mocks/handlers'
 import { resetDemoData } from '~/mocks/db'
+import { earnedPromotion, promotionStatus } from '~/composables/utils/useDeliveryFee'
 
 // The demo API (mocks/) enforces the same contract the real backend must:
 // auth, scoping, validation and the order status rules.
@@ -1217,5 +1218,37 @@ describe('payments API', () => {
   it('has nothing to check on an order without a slip', async () => {
     const created = data<Order>(await call('POST', '/orders', orderForm({}, null)))
     expect((await call('POST', `/payments/${created.id}/verify`, null, STAFF)).status).toBe(409)
+  })
+})
+
+describe('mock API: demo delivery promotions', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetDemoData()
+  })
+
+  const branch = async (id: number) => data<Branch[]>(await call('GET', '/branches')).find(b => b.id === id)!
+
+  it('gives สาขาบ้านพลับ a promotion in every status, so the list shows them all', async () => {
+    const promos = (await branch(1)).delivery.promotions
+    expect(promos.map(p => promotionStatus(p))).toEqual(['running', 'running', 'ended', 'upcoming'])
+    expect(promos.every(p => Array.isArray(p.excluded_product_ids))).toBe(true)
+  })
+
+  it('does not count cement and rebar toward the running promotions, but counts everything else', async () => {
+    const { delivery } = await branch(1)
+    // ฿14,500 of cement alone earns nothing...
+    expect(earnedPromotion(delivery, 14500, undefined, [{ product_id: 1, amount: 14500 }])).toBeNull()
+    // ...but the same cement plus ฿10,350 of paint reaches the monthly promotion (30 km free).
+    const mixed = [{ product_id: 1, amount: 14500 }, { product_id: 8, amount: 10350 }]
+    expect(earnedPromotion(delivery, 24850, undefined, mixed)).toMatchObject({ id: 1, free_km: 30 })
+    // ฿30,000 of other items earns the free-for-all one.
+    expect(earnedPromotion(delivery, 30000, undefined, [{ product_id: 8, amount: 30000 }])).toMatchObject({ id: 2, free_km: null })
+  })
+
+  it('gives หนองนกเขียน a flat-fee promotion that leaves out sand and bricks', async () => {
+    const { delivery } = await branch(2)
+    expect(earnedPromotion(delivery, 6000, undefined, [{ product_id: 3, amount: 6000 }])).toBeNull()
+    expect(earnedPromotion(delivery, 6000, undefined, [{ product_id: 1, amount: 6000 }])).toMatchObject({ id: 1 })
   })
 })

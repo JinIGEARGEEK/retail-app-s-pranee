@@ -24,7 +24,8 @@ export default {
         hint: "Several ways, try them one by one",
         flows: {
           pickup: { title: "Order and pick up at the branch", steps: ["Pick a branch and tap Add on an item", "Open the cart and choose pickup", "Transfer the amount (scan the QR) and attach the slip"] },
-          delivery: { title: "Have it delivered", steps: ["Put items in the cart and choose Delivery", "Pick the delivery area; see the fee and the branch delivery period", "Pick the day you want it (optional); days when every vehicle is booked cannot be picked", "Spend enough to earn a promotion and watch the fee drop"] },
+          delivery: { title: "Have it delivered", steps: ["Put items in the cart and choose Delivery", "Pick the delivery area; see the fee and the branch delivery period", "Pick the day you want it (optional); days when every vehicle is booked cannot be picked", "Read the \"Spend … more for free delivery\" line and try to reach the promotion"] },
+          promo: { title: "Try a delivery promotion (some items do not count)", steps: ["Pick สาขาบ้านพลับ, put cement or rebar in the cart until it passes ฿10,000, then choose Delivery", "The fee does not drop, because cement and rebar do not count toward the promotion", "Add other items, such as paint or cable, until what counts reaches ฿10,000; the fee drops with the first 30 km free"] },
           later: { title: "Order now, pay later", steps: ["Order without attaching a slip", "The order shows Awaiting payment and the shop holds the items", "Open the order and send the slip when ready"] },
           contractor: { title: "Contractor price (signs in as a contractor)", steps: ["The demo signs in as a contractor customer", "The same items cost less than for a general customer", "The order is labelled as charged at the contractor price"] },
         },
@@ -160,7 +161,7 @@ export default {
         flows: {
           hours: { title: "Set opening hours", steps: ["Pick a branch, the Hours tab", "Set open, close and breaks for each day"] },
           delivery: { title: "Delivery settings", steps: ["Delivery tab: price per km or per area", "Set the branch delivery period (fastest to slowest, in days)", "Add the delivery areas and each one's distance or fee"] },
-          promo: { title: "Set a delivery promotion", steps: ["Pick a branch, the Delivery promotions tab; tap Add promotion", "Enter the spend, how many km are free and the days (optional)", "Add several; when a customer qualifies for more than one, the farthest free delivery wins"] },
+          promo: { title: "Set a delivery promotion", steps: ["Pick a branch, the Delivery promotions tab; see the examples: running, not started and ended", "Tap Add promotion; enter the spend, how many km are free and the days (optional)", "Under \"Leave some items out of the spend\" pick items that should not count, such as cement or rebar (customers can still buy them)", "Add several; when a customer qualifies for more than one, the farthest free delivery wins"] },
           accounts: { title: "Transfer accounts and PromptPay", steps: ["Payment tab: add several accounts", "One is active at a time; customers see that one"] },
         },
       },
