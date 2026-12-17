@@ -11,7 +11,7 @@
           <button
             type="button"
             :disabled="busy"
-            class="cursor-pointer rounded-lg bg-(--color-brand-orange) py-2.5 text-sm font-medium text-[#15164a] transition hover:bg-(--color-secondary-hover) disabled:cursor-not-allowed disabled:opacity-60"
+            class="cursor-pointer rounded-lg bg-(--color-brand-orange) py-3 text-sm font-medium text-[#15164a] transition hover:bg-(--color-secondary-hover) disabled:cursor-not-allowed disabled:opacity-60"
             data-cy="role-customer-mobile"
             @click="enter(CUSTOMER, onPhone ? '/' : '/phone')"
           >
@@ -20,7 +20,7 @@
           <button
             type="button"
             :disabled="busy"
-            class="cursor-pointer rounded-lg bg-white py-2.5 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+            class="cursor-pointer rounded-lg bg-white py-3 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
             data-cy="role-customer-desktop"
             @click="enter(CUSTOMER, '/')"
           >
@@ -39,7 +39,7 @@
             :key="role.key"
             type="button"
             :disabled="busy"
-            class="cursor-pointer rounded-lg bg-white py-2.5 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
+            class="cursor-pointer rounded-lg bg-white py-3 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
             :data-cy="`role-${role.key}`"
             @click="enter(role.email, role.to)"
           >

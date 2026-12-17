@@ -5,7 +5,7 @@
         icon="material-symbols:arrow-back"
         variant="ghost"
         color="neutral"
-        class="cursor-pointer p-0 hover:bg-transparent"
+        class="relative cursor-pointer p-0 before:absolute before:-inset-3 hover:bg-transparent"
         :aria-label="t('global.back')"
         @click="emit('back')"
       />

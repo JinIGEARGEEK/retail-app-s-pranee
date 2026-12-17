@@ -162,7 +162,7 @@
           <button
             v-if="!isStaff"
             type="button"
-            class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
+            class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) before:absolute before:-inset-0.5 shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
             :aria-label="t('layout.openCart', { count: cartStore.lineCount })"
             data-cy="header-cart"
             @click="() => { cartStore.drawerOpen = true }"
@@ -178,7 +178,7 @@
 
           <UDropdownMenu v-if="!isStaff" :items="userMenu" :content="{ align: 'end' }">
             <UButton variant="ghost" color="neutral" class="hidden rounded-lg md:inline-flex" :aria-label="t('layout.userMenu')" data-cy="header-user">
-              <UAvatar :text="userInitials" size="sm" class="bg-(--color-primary-bg) text-(--color-primary)" />
+              <UAvatar :text="userInitials" size="sm" class="bg-(--color-primary-bg)" :ui="{ fallback: 'text-(--color-brand-ink)' }" />
               <span class="hidden max-w-32 truncate text-sm lg:inline">{{ userDisplayName }}</span>
             </UButton>
           </UDropdownMenu>

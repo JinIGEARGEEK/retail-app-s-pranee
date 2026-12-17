@@ -2,7 +2,7 @@
   <UPopover v-model:open="open" :content="{ align: 'end', sideOffset: 8 }">
     <button
       type="button"
-      class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
+      class="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-brand-blue) before:absolute before:-inset-0.5 shadow-soft ring-1 ring-(--color-brand-blue)/30 transition-colors hover:bg-(--color-primary-50)"
       :aria-label="t('layout.bell.open', { count: alertsStore.unread })"
       data-cy="header-bell"
     >

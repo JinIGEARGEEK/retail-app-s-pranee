@@ -12,7 +12,7 @@
       'min-w-24 justify-center px-5',
       // Customer app: a pill; the solid main action brand blue, lifting
       // slightly lighter to the right, with a light shadow.
-      props.pill ? 'rounded-full' : 'rounded-lg',
+      props.pill ? 'min-h-11 rounded-full' : 'rounded-lg',
       props.pill && buttonVariant === 'solid' && buttonColor === 'primary'
         ? 'bg-linear-to-r from-(--color-brand-blue) to-(--color-chart-1) shadow-md shadow-(--color-brand-blue)/15 hover:brightness-110'
         : '',

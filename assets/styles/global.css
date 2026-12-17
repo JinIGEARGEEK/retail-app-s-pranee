@@ -280,7 +280,7 @@ summary {
    * for body-size text. --color-card-border is mixed from this token, so card
    * edges got slightly firmer with it.
    */
-  --color-gray: #5F6B88;
+  --color-gray: #4F5A77;
   --color-dark-gray: #4B5875;
   --color-black: #1B2233;
 
@@ -380,8 +380,8 @@ summary {
    */
   --ui-success: var(--ui-color-success-700);
   --ui-info: var(--ui-color-info-700);
-  --ui-warning: var(--ui-color-warning-700);
-  --ui-error: var(--ui-color-error-600);
+  --ui-warning: var(--ui-color-warning-800);
+  --ui-error: var(--ui-color-error-700);
 
   /*
    * Focus/Hover Color Kit. The focus ring must reach 3:1 against what's

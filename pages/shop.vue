@@ -79,7 +79,7 @@
             <button
               v-if="canScrollRight"
               type="button"
-              class="absolute top-1/2 right-0 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white text-(--color-dark-gray) shadow-md ring-1 ring-(--color-brand-blue)/8 hover:text-(--color-primary)"
+              class="absolute top-1/2 right-0 flex size-7 -translate-y-1/2 cursor-pointer before:absolute before:-inset-2 items-center justify-center rounded-full bg-white text-(--color-dark-gray) shadow-md ring-1 ring-(--color-brand-blue)/8 hover:text-(--color-primary)"
               :aria-label="t('shop.scrollCategoriesRight')"
               data-cy="shop-category-more"
               @click="scrollCategories(1)"
@@ -197,7 +197,7 @@ const chipFade = computed(() => {
 })
 
 const chipClass = (value: string) => [
-  'flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-sm whitespace-nowrap transition-colors',
+  'flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-sm whitespace-nowrap transition-colors',
   category.value === value
     ? 'bg-linear-to-r from-(--color-brand-ink) to-(--color-brand-blue) text-white shadow-md shadow-(--color-brand-blue)/25'
     : 'bg-white/85 text-(--color-dark-gray) shadow-xs ring-1 ring-(--color-brand-blue)/8 hover:bg-white hover:text-(--color-primary)',

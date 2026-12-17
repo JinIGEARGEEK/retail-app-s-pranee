@@ -102,6 +102,7 @@
       outline
       color="error"
       block
+      class="min-h-11"
       icon="material-symbols:logout"
       :label="t('account.logout')"
       :loading-auto="false"

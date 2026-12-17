@@ -116,7 +116,7 @@
                 color="neutral"
                 variant="ghost"
                 size="lg"
-                class="shrink-0 rounded-lg"
+                class="min-h-11 min-w-11 shrink-0 rounded-lg"
                 icon="material-symbols:info-outline"
                 :aria-label="t('branches.home.detailsOf', { name: branch.name })"
                 :data-cy="`branch-info-${branch.id}`"

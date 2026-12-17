@@ -33,7 +33,7 @@
             <template #header>
               <div class="flex items-center justify-between">
                 <p class="text-lg">{{ t('checkout.sections.items') }}</p>
-                <UButton size="sm" variant="link" class="p-0" :label="t('checkout.editCart')" @click="openCart" />
+                <UButton size="sm" variant="link" class="-my-2 min-h-11 px-1" :label="t('checkout.editCart')" @click="openCart" />
               </div>
             </template>
             <ul class="divide-y divide-(--color-light-gray-2)" data-cy="checkout-items">

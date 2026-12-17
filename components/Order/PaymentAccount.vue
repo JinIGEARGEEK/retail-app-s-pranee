@@ -9,13 +9,13 @@
       <dt class="text-(--color-gray)">{{ t('checkout.payment.accountNumber') }}</dt>
       <dd class="flex items-center gap-1">
         <span class="font-medium tracking-wide">{{ account.account_number }}</span>
-        <UButton icon="material-symbols:content-copy-outline" size="xs" variant="ghost" color="neutral" :aria-label="t('checkout.payment.copy')" @click="copy(account.account_number)" />
+        <UButton icon="material-symbols:content-copy-outline" size="xs" variant="ghost" color="neutral" class="relative before:absolute before:-inset-2.5" :aria-label="t('checkout.payment.copy')" @click="copy(account.account_number)" />
       </dd>
       <template v-if="account.promptpay_id">
         <dt class="text-(--color-gray)">{{ t('checkout.payment.promptpay') }}</dt>
         <dd class="flex items-center gap-1">
           <span class="font-medium tracking-wide">{{ account.promptpay_id }}</span>
-          <UButton icon="material-symbols:content-copy-outline" size="xs" variant="ghost" color="neutral" :aria-label="t('checkout.payment.copy')" @click="copy(account.promptpay_id)" />
+          <UButton icon="material-symbols:content-copy-outline" size="xs" variant="ghost" color="neutral" class="relative before:absolute before:-inset-2.5" :aria-label="t('checkout.payment.copy')" @click="copy(account.promptpay_id)" />
         </dd>
       </template>
     </dl>
