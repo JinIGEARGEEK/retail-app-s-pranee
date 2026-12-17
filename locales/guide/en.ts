@@ -6,6 +6,8 @@ export default {
   roles: { Customer: 'Customer', Staff: 'Branch staff', Admin: 'Admin' },
   go: 'Try this page',
   result: 'What you will see',
+  seeResult: 'See the result',
+  noResult: 'There is no example of this in the demo data yet',
   resultNote: 'No time to try it yourself? Read the "What you will see" line under each topic to know what the system does.',
   here: 'Showing in the phone',
   changeRole: 'Change role',

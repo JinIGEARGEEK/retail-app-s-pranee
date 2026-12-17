@@ -96,7 +96,9 @@ const branchStore = useBranchStore()
 const userStore = useUserStore()
 
 const todayValue = toDateInputValue(new Date())
-const date = ref(todayValue)
+// `?date=YYYY-MM-DD` opens that day's board (the contents page links to it).
+const queryDate = useRoute().query.date
+const date = ref(typeof queryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) ? queryDate : todayValue)
 const branchFilter = ref('all')
 const trips = ref<Trip[]>([])
 const candidates = ref<TripCandidate[]>([])

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { handle } from '~/mocks/handlers'
-import { resetDemoData } from '~/mocks/db'
+import { db, resetDemoData, save } from '~/mocks/db'
 
 // Vehicle types and delivery trips (เที่ยวส่ง) on the demo API.
 const CUSTOMER = 'mock-token-1'
@@ -77,6 +77,9 @@ describe('mock API: trips', () => {
   beforeEach(() => {
     localStorage.clear()
     resetDemoData()
+    // These tests plan their own trips: start without the demo ones.
+    db().trips = []
+    save()
   })
 
   it('creates a trip for a day and counts it against the shared vehicles', async () => {
@@ -336,5 +339,32 @@ describe('mock API: trips', () => {
     expect(data<Trip>(await call('GET', `/trips/${trip.id}`))).toMatchObject({ distance_km: 3, suggested_hours: 0.5, hours: 2 })
     // The suggestion can be taken as the trip's hours.
     expect((await call('PUT', `/trips/${trip.id}`, { date: trip.date, vehicle_type_id: 1, plate: '', driver_name: '', note: '', hours: 0.5 })).status).toBe(200)
+  })
+})
+
+describe('mock API: demo trips', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetDemoData()
+  })
+
+  const day = (offset: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() + offset)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  it('seeds a finished, an on-the-road and a loading trip, so the board shows every stage', async () => {
+    const trips = data<Trip[]>(await call('GET', '/trips', null, ADMIN))
+    expect(new Set(trips.map(t => t.status))).toEqual(new Set(['done', 'out', 'planned']))
+    expect(trips.find(t => t.status === 'out')!.date).toBe(day(0))
+    expect(trips.find(t => t.status === 'planned')!.stops.length).toBeGreaterThan(0)
+  })
+
+  it('puts the demo customer\'s order that is out for delivery on a trip they can see', async () => {
+    const orders = data<Order[]>(await call('GET', '/orders', null, CUSTOMER, { status: 'out_for_delivery' }))
+    expect(orders.length).toBeGreaterThan(0)
+    const order = data<Order>(await call('GET', `/orders/${orders[0]!.id}`, null, CUSTOMER))
+    expect(order.trips).toEqual([expect.objectContaining({ status: 'out', is_part: false, date: day(0) })])
   })
 })

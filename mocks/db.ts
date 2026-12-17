@@ -95,8 +95,37 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 23
+const VERSION = 24
 
+// Delivery trips for the demo, per branch: yesterday's finished one, today's on
+// the road (the customer's own order is on it) and tomorrow's still being
+// loaded, so the board shows every stage. The loading one holds paid orders
+// still being prepared (plus one not ready) on the pickup truck, which is
+// overloaded on purpose to show the warnings. Dates are relative to the seed.
+const dayKey = (offset: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + offset)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const buildDemoTrips = (orders: MockOrder[]): MockTrip[] => {
+  const trips: MockTrip[] = []
+  const whole = (o: MockOrder) => ({ order_id: o.id, lines: o.items.map((it, line) => ({ line, quantity: it.quantity })) })
+  const add = (branchId: number, status: TripStatus, offset: number, typeId: number, plate: string, driver: string, note: string, list: MockOrder[], startedHoursAgo: number | null, finishedHoursAgo: number | null) => {
+    if (!list.length) return
+    trips.push({
+      id: trips.length + 1, branch_id: branchId, date: dayKey(offset), vehicle_type_id: typeId, plate, driver_name: driver, note, hours: 3, status,
+      stops: list.map(whole), created_at: hoursAgo(40),
+      started_at: startedHoursAgo === null ? null : hoursAgo(startedHoursAgo), finished_at: finishedHoursAgo === null ? null : hoursAgo(finishedHoursAgo),
+    })
+  }
+  for (const branchId of [1, 2]) {
+    const mine = (...statuses: OrderStatus[]) => orders.filter(o => o.branch_id === branchId && o.fulfillment === 'delivery' && statuses.includes(o.status))
+    add(branchId, 'done', -1, 2, branchId === 1 ? '1กฎ 5821' : '2ขข 3470', branchId === 1 ? 'สมหมาย ใจดี' : 'ประสิทธิ์ แก้วมณี', 'ส่งครบแล้ว ลูกค้าเซ็นรับ', mine('completed'), 30, 26)
+    add(branchId, 'out', 0, 2, branchId === 1 ? '1กฎ 5821' : '2ขข 3470', branchId === 1 ? 'สมหมาย ใจดี' : 'ประสิทธิ์ แก้วมณี', 'รอบเช้า', mine('out_for_delivery'), 5, null)
+    add(branchId, 'planned', 1, 1, branchId === 1 ? '3คค 9012' : '', '', 'รอบพรุ่งนี้ เช้า', mine('preparing', 'confirmed'), null, null)
+  }
+  return trips
+}
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
 const daysAgo = (days: number, hour = 10) => {
@@ -663,6 +692,9 @@ const seed = (): MockDb => {
       { id: 2, order_id: 2, body: 'รับทราบ รอบส่งบ่ายนี้รถคันที่ 2 ครับ', created_at: daysAgo(1, 14), author_id: 2, author_name: 'ผู้ดูแลระบบ ส.ปราณี' },
     ],
   }
+
+  // ── Demo delivery trips, so /trips and the customer's order page have something to show ──
+  data.trips = buildDemoTrips(data.orders)
 
   // ── Contractor accounts' orders are charged contractor prices ──
   const contractors = new Set(data.users.filter(u => u.price_tier === 'contractor').map(u => u.id))
