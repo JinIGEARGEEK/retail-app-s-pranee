@@ -101,6 +101,7 @@ export default {
           contact: { title: "Fix the contact, address and wanted date", steps: ["Open an order that is not closed and tap Edit", "Change the contact name, delivery address, wanted date, note or tax invoice details", "Save"], result: "The order's details change, but items, prices and totals do not. If they are wrong, cancel and order again." },
           team: { title: "Internal note and team chat", steps: ["Open an order and look at the Team section", "Pin a note or write a message to your colleagues"], result: "Colleagues see the note and messages. The customer never sees this part." },
           receipt: { title: "Print the receipt or tax invoice", steps: ["Open an order the shop has confirmed", "Tap Receipt and print"], result: "You get an A4 document with VAT split out, the short form or the full tax invoice according to what the customer entered." },
+          list: { title: "Read the orders list and the orange number", steps: ["Look at the orange number on the Orders menu: how many wait for a slip check", "Tap a status tile above the table to see the count of each status", "Search by order number or customer name, and filter by branch and the day placed"], result: "You see the orders in the status you picked, the orange number warns when new ones arrive, and search and filters answer at once." },
         },
       },
       create: {
@@ -144,6 +145,7 @@ export default {
           note: { title: "Add a note", steps: ["Open Customers and a customer", "Add a note; the team sees it, the customer does not"], result: "The note is pinned on the customer page; the team sees it, the customer does not." },
           tag: { title: "Tag a group", steps: ["Tap Edit on a customer", "Tick a group and save"], result: "The customer carries the segment tag, and you can filter the list by segment." },
           edit: { title: "Fix a customer's name, phone and email", steps: ["Open the customer page and tap Edit", "Change the name, phone or sign-in email and save"], result: "The customer's details change. Past orders keep the details they had." },
+          insights: { title: "See how a customer buys", steps: ["Open the customer page and scroll to Customer insights", "Pick a period (30 / 90 / 180 / 365 days or custom) and a branch", "Read the buying rhythm, the next expected order, the items bought often and the sales by category"], result: "You see revenue and orders against the period before, the buying rhythm, the next expected order and every item bought, to look after regular customers." },
         },
       },
     },
@@ -232,6 +234,7 @@ export default {
           segments: { title: "Create a segment", steps: ["Tap Manage segments and add one", "Staff can then tag customers with it"], result: "The new segment can tag customers and shows its share on the dashboard." },
           disable: { title: "Disable an account", steps: ["Open a customer and tap Disable", "They can no longer sign in and are signed out"], result: "The customer can no longer sign in or place new orders." },
           import: { title: "Import and export customers", steps: ["Tap Import and download the template to fill in", "Match the columns, check and confirm", "Tap Export to download the list with the filters you chose"], result: "New customers get a one-time password, and existing ones (same email) are updated." },
+          insights: { title: "See how a customer buys", steps: ["Open the customer page and scroll to Customer insights", "Pick a period (30 / 90 / 180 / 365 days or custom) and a branch", "Read the buying rhythm, the next expected order, the items bought often and the sales by category"], result: "You see revenue and orders against the period before, the buying rhythm, the next expected order and every item bought, to look after regular customers." },
         },
       },
     },

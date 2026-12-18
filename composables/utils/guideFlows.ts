@@ -50,6 +50,7 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
   Staff: [
     { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }, { key: 'cash', to: `${ORDERS}?status=awaiting_payment`, result: order('confirmed') }, { key: 'auto', to: SLIPS, result: '/payments' }] },
     { key: 'orders', flows: [
+      { key: 'list', to: ORDERS, result: `${ORDERS}?status=pending_review` },
       { key: 'pickup', to: ORDERS, result: order('completed', 'pickup') },
       { key: 'ship', to: ORDERS, result: order('out_for_delivery', 'delivery') },
       { key: 'cancel', to: ORDERS, result: order('cancelled') },
@@ -62,7 +63,7 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
     { key: 'trips', flows: [{ key: 'plan', to: TRIPS, result: tripsOn(1) }, { key: 'time', to: TRIPS, result: tripsOn(1) }, { key: 'send', to: TRIPS, result: tripsOn(0) }] },
     { key: 'items', flows: [{ key: 'receive', to: '/items', result: '/items/1' }, { key: 'count', to: '/items', result: '/items/1' }] },
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard', result: '/dashboard?range=30d' }, { key: 'customers', to: '/dashboard?tab=customers', result: '/dashboard?tab=customers' }] },
-    { key: 'customers', flows: [{ key: 'note', to: '/customers', result: '/customers/10' }, { key: 'tag', to: '/customers', result: '/customers?segment=1' }, { key: 'edit', to: '/customers', result: '/customers/10' }] },
+    { key: 'customers', flows: [{ key: 'note', to: '/customers', result: '/customers/10' }, { key: 'tag', to: '/customers', result: '/customers?segment=1' }, { key: 'edit', to: '/customers', result: '/customers/10' }, { key: 'insights', to: '/customers', result: '/customers/10?period=180d' }] },
   ],
   Admin: [
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard', result: '/dashboard?range=30d' }, { key: 'customers', to: '/dashboard?tab=customers', result: '/dashboard?tab=customers' }] },
@@ -81,7 +82,7 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
     { key: 'branches', flows: [{ key: 'create', to: '/branches/new', result: '/branches' }, { key: 'hours', to: '/branches', result: '/branches/1?tab=hours' }, { key: 'delivery', to: '/branches', result: '/branches/1?tab=delivery' }, { key: 'promo', to: '/branches', result: '/branches/1?tab=promos' }, { key: 'accounts', to: '/branches', result: '/branches/1?tab=payment' }, { key: 'approval', to: '/branches', result: '/branches/1?tab=approval' }] },
     { key: 'vehicles', flows: [{ key: 'types', to: '/vehicles', result: '/vehicles' }, { key: 'example', to: '/vehicles', result: '/vehicles' }] },
     { key: 'staff', flows: [{ key: 'add', to: '/staff', result: '/staff' }, { key: 'password', to: '/staff', result: '/staff' }] },
-    { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'disable', to: '/customers', result: '/customers' }, { key: 'import', to: '/customers', result: '/customers' }] },
+    { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'insights', to: '/customers', result: '/customers/10?period=180d' }, { key: 'disable', to: '/customers', result: '/customers' }, { key: 'import', to: '/customers', result: '/customers' }] },
   ],
 }
 
@@ -90,7 +91,7 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
 // add-on priced apart from the base (trips, made to order, special orders,
 // staff-made orders and item edits, automatic slip checks).
 export type GuidePackage = 'both' | 'recommended' | 'addon'
-const RECOMMENDED = ['Customer.account.line', 'Staff.dashboard.customers', 'Staff.customers.tag', 'Admin.dashboard.customers', 'Admin.customers.segments']
+const RECOMMENDED = ['Customer.account.line', 'Staff.dashboard.customers', 'Staff.customers.tag', 'Staff.customers.insights', 'Admin.customers.insights', 'Admin.dashboard.customers', 'Admin.customers.segments']
 const ADDON = [
   'Customer.order.custom', 'Customer.order.approval',
   'Staff.slips.auto', 'Staff.orders.edit', 'Staff.create.paid', 'Staff.create.manual', 'Staff.create.custom', 'Staff.items.size',
