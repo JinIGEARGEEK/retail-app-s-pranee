@@ -239,6 +239,13 @@ const toggleSteps = (itemKey: string, flowKey: string) => {
 // ── Signed in as someone other than the role's own demo account (the contractor) ──
 const DEMO_ACCOUNT: Record<Role, string> = { Customer: 'customer@spranee.demo', Staff: 'bpl@spranee.demo', Admin: 'admin@spranee.demo' }
 const signedInAsOther = computed(() => !!userStore.email && userStore.email !== DEMO_ACCOUNT[role.value])
+// Each button runs as the account its flow names, else as the role's own demo
+// account: an earlier flow that signed in as the contractor must not leak into
+// the next one (his orders are not the demo customer's).
+const runAs = async (email?: string): Promise<boolean> => {
+  const wanted = email ?? DEMO_ACCOUNT[role.value]
+  return userStore.email === wanted || await signInAs(wanted)
+}
 const backToDemoAccount = async () => {
   if (busy.value || !await signInAs(DEMO_ACCOUNT[role.value])) return
   if (showFrame.value) frameKey.value++
@@ -275,7 +282,7 @@ const showSeeResult = (flow: GuideFlow) => !!flow.result && !(typeof flow.result
 
 const openFlow = async (itemKey: string, flow: GuideFlow) => {
   if (busy.value) return
-  if (flow.as && !await signInAs(flow.as)) return
+  if (!await runAs(flow.as)) return
   markVisited(itemKey, flow.key)
   await show(flow.to)
 }
@@ -301,8 +308,7 @@ const { $api } = useNuxtApp()
 const openResult = async (itemKey: string, flow: GuideFlow) => {
   const target = flow.result
   if (busy.value || !target) return
-  const as = flow.resultAs ?? flow.as
-  if (as && !await signInAs(as)) return
+  if (!await runAs(flow.resultAs ?? flow.as)) return
   markVisited(itemKey, flow.key)
   if (typeof target === 'string') return show(target)
   busy.value = true
@@ -313,7 +319,9 @@ const openResult = async (itemKey: string, flow: GuideFlow) => {
       return
     }
     const response = await $api.get<ApiResponse<Order[]>>('/orders', { params: { ...(target.order ? { status: target.order } : {}), per_page: 100 } })
-    const found = response.data.data.find(o => (!target.fulfillment || o.fulfillment === target.fulfillment) && (!target.match || target.match(o)))
+    // The best fit first (how it is received, who it is priced for); any order in that status is better than none.
+    const orders = response.data.data
+    const found = orders.find(o => (!target.fulfillment || o.fulfillment === target.fulfillment) && (!target.match || target.match(o))) ?? (target.order ? orders[0] : undefined)
     if (!found) {
       // Nothing in that status (e.g. after a reseed): show the list instead of a dead end.
       error(t('guide.noResult'))

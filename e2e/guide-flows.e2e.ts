@@ -231,4 +231,16 @@ test.describe('result buttons on the contents page', () => {
     await page.getByTestId('confirm-delete-confirm').click()
     await expect(page.getByTestId('guide-progress')).toContainText('Tried 0 of')
   })
+
+  test('a result after the contractor example runs as the demo customer again', async ({ page }) => {
+    await enter(page, 'role-customer-desktop')
+    await page.getByTestId('guide-see-account-line').click()
+    await expect(page).toHaveURL(/\/account/)
+    await page.goto('/guide')
+    await expect(page.getByTestId('guide-back-to-demo')).toBeVisible()
+    await page.getByTestId('guide-see-order-pickup').click()
+    await expect(page).toHaveURL(/\/orders\/\d+/)
+    await page.goto('/guide')
+    await expect(page.getByTestId('guide-back-to-demo')).toHaveCount(0)
+  })
 })
