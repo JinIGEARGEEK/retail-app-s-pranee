@@ -23,8 +23,8 @@
 
         <ul v-if="candidate" class="flex flex-col gap-2" data-cy="assign-lines">
           <li v-for="l in candidate.lines" :key="l.line" class="flex flex-wrap items-center justify-between gap-2 rounded-lg ring ring-(--color-light-gray-2) px-3 py-2">
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium">{{ l.name }}</p>
+            <div class="min-w-0 flex-1 basis-40">
+              <p class="text-sm font-medium">{{ l.name }}</p>
               <p class="text-xs text-(--color-gray)">{{ t('trips.assign.of', { remaining: l.remaining, unit: l.unit }) }}</p>
             </div>
             <UInputNumber v-model="quantities[l.line]" :min="0" :max="l.remaining" :aria-label="`${t('trips.assign.quantity')}: ${l.name}`" :data-cy="`assign-qty-${l.line}`" />
