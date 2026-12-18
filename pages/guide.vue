@@ -65,9 +65,9 @@
                 :class="showFrame && frameSrc === flow.to ? 'ring-2 ring-(--color-brand-orange)' : ''"
                 :data-cy="`guide-flow-${item.key}-${flow.key}`"
               >
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
                   <span class="shrink-0 text-sm text-(--color-gray) tabular-nums">{{ index + 1 }}.{{ n + 1 }}</span>
-                  <h3 class="min-w-0 flex-1 text-base font-medium text-(--color-brand-ink)">{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.title`) }}</h3>
+                  <h3 class="min-w-0 flex-1 basis-40 text-base font-medium text-(--color-brand-ink)">{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.title`) }}</h3>
                   <span
                     v-if="isVisited(item.key, flow.key)"
                     class="rounded-full bg-(--ui-success)/10 px-2 py-0.5 text-sm font-medium text-(--ui-success)"
@@ -76,6 +76,7 @@
                   <ButtonPrimary
                     pill
                     soft
+                    class="w-full sm:w-auto"
                     :label="showFrame && frameSrc === flow.to ? t('guide.here') : t('guide.go')"
                     :loading-auto="false"
                     :loading="busy"
@@ -84,7 +85,7 @@
                   />
                 </div>
                 <!-- The result comes first: what the system does, and a button to see it. -->
-                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-(--ui-success)/40" :data-cy="`guide-result-${item.key}-${flow.key}`">
+                <div class="mt-2 flex flex-col gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-(--ui-success)/40 sm:flex-row sm:items-center sm:justify-between" :data-cy="`guide-result-${item.key}-${flow.key}`">
                   <p class="min-w-0 flex-1 text-base text-(--color-dark-gray)">
                     <span class="mr-1 font-medium text-(--ui-success)">{{ t('guide.result') }}:</span>{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.result`) }}
                   </p>
@@ -92,6 +93,7 @@
                     v-if="showSeeResult(flow)"
                     pill
                     soft
+                    class="w-full sm:w-auto"
                     color="success"
                     :label="resultLabel(flow.result!)"
                     :loading-auto="false"
