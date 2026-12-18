@@ -49,6 +49,7 @@ export default {
           delivery: { title: "Have it delivered", steps: ["Put items in the cart and choose Delivery", "Pick the delivery area; see the fee and the branch delivery period", "Pick the day you want it (optional); days when every vehicle is booked cannot be picked", "Read the \"Spend … more for free delivery\" line and try to reach the promotion"], result: "You see the delivery fee for the area, the delivery period and the days you can pick; the fee drops once the promotion is reached." },
           promo: { title: "Try a delivery promotion (some items do not count)", steps: ["Pick สาขาบ้านพลับ, put cement or rebar in the cart until it passes ฿10,000, then choose Delivery", "The fee does not drop, because cement and rebar do not count toward the promotion", "Add other items, such as paint or cable, until what counts reaches ฿10,000; the fee drops with the first 30 km free"], result: "Cement and rebar do not count toward the promotion; other items must reach the spend to get the first 30 km free." },
           later: { title: "Order now, pay later", steps: ["Order without attaching a slip", "The order shows Awaiting payment and the shop holds the items", "Open the order and send the slip when ready"], result: "The order shows Awaiting payment, the shop holds the items, and you can pay later from the order page." },
+          custom: { title: "Order a cut-to-size item (made to order)", steps: ["Pick a branch, open the Made to order category and tap Choose size on the glass or the angle iron", "Enter the width, height or length, pick the options (such as thickness) and the quantity: the price works out at once", "Add to cart: each size or pick is its own line. Then check out as usual"], result: "You see a price for the size you entered, there is no stock to wait for, and the order shows a line with the size and options picked." },
           contractor: { title: "Contractor price (signs in as a contractor)", steps: ["The demo signs in as a contractor customer", "The same items cost less than for a general customer", "The order is labelled as charged at the contractor price"], result: "You see the contractor price, lower than the general one, and the order is marked as contractor pricing." },
         },
       },
@@ -96,6 +97,7 @@ export default {
         flows: {
           paid: { title: "Paid at the shop", steps: ["Tap Create order and search for the customer", "Pick items, quantity and how it is received", "Choose Paid at the shop and save; it starts as Confirmed"], result: "An order in the customer's name, already Confirmed and ready to prepare." },
           manual: { title: "An item not in the list", steps: ["On the create page tap Add manual line", "Enter name, unit and price", "It does not use stock and is not in item reports"], result: "The order carries your hand-typed line, with no stock deducted." },
+          custom: { title: "A made-to-order item in the order", steps: ["On the create page search for glass or angle iron and tap Choose size", "Enter the size and options: the price follows the customer's price list", "Save the order. Made-to-order items do not use stock"], result: "The order carries a cut-to-size item with its size and options line, and no stock is deducted." },
         },
       },
       trips: {
@@ -175,6 +177,7 @@ export default {
           price: { title: "Change a price", steps: ["Open an item and change the price", "The contractor price cannot be above the general one"], result: "Customers see the new price at once; contractors see their own price." },
           stock: { title: "Set the low-stock alert", steps: ["In the item form set an alert level per branch", "Low items show a badge on the menu"], result: "Items running low show a warning badge on that branch's menu." },
           size: { title: "Add weight and size to an item", steps: ["In the item form, Weight and size card: enter what one unit weighs and measures", "If it needs a crane truck, switch on Needs a crane truck", "The trips board uses it to see whether a vehicle is full"], result: "Trips work out this item's weight and size and warn when a vehicle is not enough." },
+          custom: { title: "Add a made-to-order item (cut to size)", steps: ["Open the Made to order tab and tap Add made-to-order item", "Choose how it is priced: per piece, per metre or per square metre, with the smallest and largest size (cm)", "Add options such as thickness, the extra price of each, and the days it takes to make", "Tap Try it to enter a size and see the price before saving"], result: "The item appears in its own tab with no stock and no stock alerts, and customers can choose a size straight away." },
         },
       },
       branches: {
