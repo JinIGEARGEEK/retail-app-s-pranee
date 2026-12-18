@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { GUIDE_ITEMS } from '~/composables/utils/guideFlows'
+import { GUIDE_ITEMS, guidePackage } from '~/composables/utils/guideFlows'
 import { db, resetDemoData } from '~/mocks/db'
 import th from '~/locales/guide/th'
 import en from '~/locales/guide/en'
@@ -46,5 +46,13 @@ describe('guide contents page', () => {
     const match = (flow.result as { match: (o: Order) => boolean }).match
     const owner = db().users.find(u => u.email === flow.as)!
     expect(db().orders.some(o => o.customer_id === owner.id && match(o as unknown as Order))).toBe(true)
+  })
+
+  it('every flow names its package, and add-on flows are the quotation\'s priced extras', () => {
+    const pkgs = Object.entries(GUIDE_ITEMS).flatMap(([role, items]) => items.flatMap(i => i.flows.map(f => guidePackage(role as Role, i.key, f.key))))
+    expect(pkgs.every(p => ['both', 'recommended', 'addon'].includes(p))).toBe(true)
+    expect(guidePackage('Staff', 'trips', 'plan')).toBe('addon')
+    expect(guidePackage('Customer', 'account', 'line')).toBe('recommended')
+    expect(guidePackage('Customer', 'order', 'pickup')).toBe('both')
   })
 })

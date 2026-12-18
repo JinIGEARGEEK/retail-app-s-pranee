@@ -11,7 +11,7 @@ export type ResultTarget =
 // `as` signs in as another demo account before the flow opens; `resultAs`
 // does that for the result button only (a finished example that lives on a
 // different account than the one that starts the flow).
-export interface GuideFlow { key: string, to: string, as?: string, resultAs?: string, result?: ResultTarget }
+export interface GuideFlow { key: string, to: string, as?: string, resultAs?: string, signOutFirst?: boolean, result?: ResultTarget }
 const CONTRACTOR = 'prasert@example.com'
 export const ORDERS = '/orders'
 const SLIPS = '/payments?state=to_check'
@@ -27,39 +27,47 @@ const contractorOrder: ResultTarget = { match: (o: Order) => o.price_tier === 'c
 export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
   Customer: [
     { key: 'order', flows: [
+      { key: 'browse', to: '/', result: '/shop' },
       { key: 'pickup', to: '/', result: order('pending_review', 'pickup') },
       { key: 'delivery', to: '/', result: order('out_for_delivery', 'delivery') },
       { key: 'promo', to: '/', result: { cart: 'promo' } },
       { key: 'later', to: '/', result: order('awaiting_payment') },
+      { key: 'tax', to: '/', result: { cart: 'promo' } },
       { key: 'custom', to: '/', result: '/shop?category=7' },
+      { key: 'approval', to: '/', result: order('pending_approval') },
       { key: 'contractor', to: '/', as: CONTRACTOR, result: contractorOrder },
     ] },
     { key: 'track', flows: [
       { key: 'pay', to: ORDERS, result: order('awaiting_payment') },
       { key: 'rejected', to: ORDERS, result: order('payment_rejected') },
       { key: 'receipt', to: ORDERS, result: order('out_for_delivery', 'delivery') },
+      { key: 'cancel', to: ORDERS, result: order('cancelled') },
+      { key: 'bell', to: '/', result: '/' },
       { key: 'again', to: ORDERS, result: order('completed') },
     ] },
-    { key: 'account', flows: [{ key: 'branch', to: '/account', resultAs: CONTRACTOR, result: '/' }, { key: 'line', to: '/account', resultAs: CONTRACTOR, result: '/account' }] },
+    { key: 'account', flows: [{ key: 'register', to: '/register', signOutFirst: true, result: '/register' }, { key: 'branch', to: '/account', resultAs: CONTRACTOR, result: '/' }, { key: 'line', to: '/account', resultAs: CONTRACTOR, result: '/account' }] },
   ],
   Staff: [
-    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }] },
+    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }, { key: 'cash', to: `${ORDERS}?status=awaiting_payment`, result: order('confirmed') }, { key: 'auto', to: SLIPS, result: '/payments' }] },
     { key: 'orders', flows: [
       { key: 'pickup', to: ORDERS, result: order('completed', 'pickup') },
       { key: 'ship', to: ORDERS, result: order('out_for_delivery', 'delivery') },
       { key: 'cancel', to: ORDERS, result: order('cancelled') },
       { key: 'edit', to: ORDERS, result: order('confirmed') },
+      { key: 'contact', to: ORDERS, result: order('confirmed') },
+      { key: 'team', to: ORDERS, result: order('preparing') },
+      { key: 'receipt', to: ORDERS, result: order('completed') },
     ] },
     { key: 'create', flows: [{ key: 'paid', to: '/orders/new', result: ORDERS }, { key: 'manual', to: '/orders/new', result: ORDERS }, { key: 'custom', to: '/orders/new', result: ORDERS }] },
     { key: 'trips', flows: [{ key: 'plan', to: TRIPS, result: tripsOn(1) }, { key: 'time', to: TRIPS, result: tripsOn(1) }, { key: 'send', to: TRIPS, result: tripsOn(0) }] },
     { key: 'items', flows: [{ key: 'receive', to: '/items', result: '/items/1' }, { key: 'count', to: '/items', result: '/items/1' }] },
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard', result: '/dashboard?range=30d' }, { key: 'customers', to: '/dashboard?tab=customers', result: '/dashboard?tab=customers' }] },
-    { key: 'customers', flows: [{ key: 'note', to: '/customers', result: '/customers/10' }, { key: 'tag', to: '/customers', result: '/customers?segment=1' }] },
+    { key: 'customers', flows: [{ key: 'note', to: '/customers', result: '/customers/10' }, { key: 'tag', to: '/customers', result: '/customers?segment=1' }, { key: 'edit', to: '/customers', result: '/customers/10' }] },
   ],
   Admin: [
     { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard', result: '/dashboard?range=30d' }, { key: 'customers', to: '/dashboard?tab=customers', result: '/dashboard?tab=customers' }] },
-    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }] },
-    { key: 'orders', flows: [{ key: 'status', to: ORDERS, result: `${ORDERS}?status=confirmed` }, { key: 'export', to: ORDERS, result: ORDERS }, { key: 'import', to: ORDERS, result: ORDERS }] },
+    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }, { key: 'auto', to: SLIPS, result: '/payments' }] },
+    { key: 'orders', flows: [{ key: 'status', to: ORDERS, result: `${ORDERS}?status=confirmed` }, { key: 'export', to: ORDERS, result: ORDERS }, { key: 'import', to: ORDERS, result: ORDERS }, { key: 'approve', to: `${ORDERS}?status=pending_approval`, result: order('pending_approval') }] },
     { key: 'trips', flows: [{ key: 'plan', to: TRIPS, result: tripsOn(1) }, { key: 'time', to: TRIPS, result: tripsOn(1) }, { key: 'send', to: TRIPS, result: tripsOn(0) }] },
     { key: 'items', flows: [
       { key: 'create', to: '/items/new', result: '/items' },
@@ -67,10 +75,30 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
       { key: 'stock', to: '/items', result: '/items?stock=low' },
       { key: 'size', to: '/items/new', result: '/items/5' },
       { key: 'custom', to: '/items/new?kind=custom', result: '/items?kind=custom' },
+      { key: 'initial', to: '/items/new', result: '/items/1' },
+      { key: 'import', to: '/items', result: '/items' },
     ] },
-    { key: 'branches', flows: [{ key: 'hours', to: '/branches', result: '/branches/1?tab=hours' }, { key: 'delivery', to: '/branches', result: '/branches/1?tab=delivery' }, { key: 'promo', to: '/branches', result: '/branches/1?tab=promos' }, { key: 'accounts', to: '/branches', result: '/branches/1?tab=payment' }] },
+    { key: 'branches', flows: [{ key: 'create', to: '/branches/new', result: '/branches' }, { key: 'hours', to: '/branches', result: '/branches/1?tab=hours' }, { key: 'delivery', to: '/branches', result: '/branches/1?tab=delivery' }, { key: 'promo', to: '/branches', result: '/branches/1?tab=promos' }, { key: 'accounts', to: '/branches', result: '/branches/1?tab=payment' }, { key: 'approval', to: '/branches', result: '/branches/1?tab=approval' }] },
     { key: 'vehicles', flows: [{ key: 'types', to: '/vehicles', result: '/vehicles' }, { key: 'example', to: '/vehicles', result: '/vehicles' }] },
     { key: 'staff', flows: [{ key: 'add', to: '/staff', result: '/staff' }, { key: 'password', to: '/staff', result: '/staff' }] },
-    { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'disable', to: '/customers', result: '/customers' }] },
+    { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'disable', to: '/customers', result: '/customers' }, { key: 'import', to: '/customers', result: '/customers' }] },
   ],
+}
+
+// Which package of the quotation a flow belongs to (2026-12-spranee-scope-user-journey):
+// in both packages, only in Recommended (LINE, customer reports and care), or an
+// add-on priced apart from the base (trips, made to order, special orders,
+// staff-made orders and item edits, automatic slip checks).
+export type GuidePackage = 'both' | 'recommended' | 'addon'
+const RECOMMENDED = ['Customer.account.line', 'Staff.dashboard.customers', 'Staff.customers.tag', 'Admin.dashboard.customers', 'Admin.customers.segments']
+const ADDON = [
+  'Customer.order.custom', 'Customer.order.approval',
+  'Staff.slips.auto', 'Staff.orders.edit', 'Staff.create.paid', 'Staff.create.manual', 'Staff.create.custom', 'Staff.items.size',
+  'Admin.slips.auto', 'Admin.orders.approve', 'Admin.items.custom', 'Admin.items.size', 'Admin.branches.approval',
+]
+const ADDON_ITEMS = ['Staff.trips', 'Admin.trips', 'Admin.vehicles']
+export const guidePackage = (role: Role, item: string, flow: string): GuidePackage => {
+  const id = `${role}.${item}.${flow}`
+  if (ADDON.includes(id) || ADDON_ITEMS.includes(`${role}.${item}`)) return 'addon'
+  return RECOMMENDED.includes(id) ? 'recommended' : 'both'
 }

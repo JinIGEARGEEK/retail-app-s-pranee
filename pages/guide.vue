@@ -69,6 +69,11 @@
                   <span class="shrink-0 text-sm text-(--color-gray) tabular-nums">{{ index + 1 }}.{{ n + 1 }}</span>
                   <h3 class="min-w-0 flex-1 basis-40 text-base font-medium text-(--color-brand-ink)">{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.title`) }}</h3>
                   <span
+                    class="rounded-full px-2 py-0.5 text-sm font-medium"
+                    :class="PKG_CLASS[guidePackage(role, item.key, flow.key)]"
+                    :data-cy="`guide-pkg-${item.key}-${flow.key}`"
+                  >{{ t(`guide.pkg.${guidePackage(role, item.key, flow.key)}`) }}</span>
+                  <span
                     v-if="isVisited(item.key, flow.key)"
                     class="rounded-full bg-(--ui-success)/10 px-2 py-0.5 text-sm font-medium text-(--ui-success)"
                     :data-cy="`guide-visited-${item.key}-${flow.key}`"
@@ -148,7 +153,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { GUIDE_ITEMS, ORDERS, type GuideFlow, type ResultTarget } from '~/composables/utils/guideFlows'
+import { GUIDE_ITEMS, ORDERS, guidePackage, type GuideFlow, type GuidePackage, type ResultTarget } from '~/composables/utils/guideFlows'
 
 // Demo only: a contents page (สารบัญ) shown after the role is picked, so
 // someone who is not technical can try the system on their own: each task has
@@ -208,6 +213,13 @@ const show = async (path: string) => {
   } else {
     await navigateTo(path)
   }
+}
+
+// Package badge colours: base = quiet gray, Recommended = blue, add-on = amber (priced apart).
+const PKG_CLASS: Record<GuidePackage, string> = {
+  both: 'bg-(--color-light-gray-2) text-(--color-dark-gray)',
+  recommended: 'bg-(--color-brand-blue)/10 text-(--color-brand-blue)',
+  addon: 'bg-(--ui-warning)/15 text-(--ui-warning)',
 }
 
 // ── Progress: which flows this browser has opened (kept per role) ──
@@ -284,6 +296,12 @@ const showSeeResult = (flow: GuideFlow) => !!flow.result && !(typeof flow.result
 
 const openFlow = async (itemKey: string, flow: GuideFlow) => {
   if (busy.value) return
+  if (flow.signOutFirst) {
+    markVisited(itemKey, flow.key)
+    await logout()
+    await navigateTo(flow.to)
+    return
+  }
   if (!await runAs(flow.as)) return
   markVisited(itemKey, flow.key)
   await show(flow.to)
