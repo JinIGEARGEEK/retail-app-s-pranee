@@ -74,7 +74,7 @@ export default {
     Staff: {
       slips: {
         title: "Check transfer slips",
-        hint: "The system checks first (to see other results, have a customer attach an image named fake, wrong or short)",
+        hint: "See the slip beside the amount due, then confirm or reject",
         flows: {
           confirm: { title: "Confirm a payment", steps: ["Open Payments; slips to check are on top", "Tap a row to see the slip beside the amount due", "Tap Confirm payment"], result: "The order moves to Confirmed and the customer is notified at once." },
           reject: { title: "Reject a short slip", steps: ["Tap Reject on a waiting slip", "Edit the reason and the missing amount", "The customer sees what still needs paying"], result: "The customer sees the reason and the amount still to pay, then sends a new slip." },

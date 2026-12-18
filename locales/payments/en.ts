@@ -1,7 +1,7 @@
 export default {
   pageTitle: 'Payments',
   heading: 'Payments',
-  description: 'Check transfer slips and see the money received on every order. Slips are checked with EasySlip automatically when the customer attaches them.',
+  description: 'Check transfer slips and see the money received on every order.',
   searchPlaceholder: 'Search order number, customer or slip reference',
   allBranches: 'All branches',
   placedPlaceholder: 'Order date',

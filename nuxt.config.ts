@@ -17,6 +17,10 @@ export default defineNuxtConfig({
       // LINE Login channel id (LINE Developers console). Without it, and
       // outside demo mode, the LINE buttons are hidden.
       LINE_CHANNEL_ID: process.env.LINE_CHANNEL_ID || '',
+      // Automatic slip check (EasySlip result, flagged slips, "saved by the
+      // system"). Off by default: staff check every slip by hand. Set
+      // SLIP_AUTOCHECK=true to show it again (the mock still simulates it).
+      SLIP_AUTOCHECK: process.env.SLIP_AUTOCHECK === 'true',
       SENTRY_DSN: process.env.SENTRY_DSN || '',
       APP_ENV: process.env.APP_ENV || 'development',
     },

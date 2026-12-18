@@ -7,7 +7,7 @@ export default {
       title: 'Working in this demo',
       items: [
         'Customers order online and attach a transfer slip',
-        'Slip check with auto-verification (simulated EasySlip)',
+        'Slips checked by staff against the amount due',
         'General and contractor price lists, per customer',
         'Branches, stock, delivery zones, per km fees and promotions',
         'Dashboard for sales, customers and what needs doing',
@@ -18,7 +18,6 @@ export default {
       title: 'To go live',
       items: [
         'Real server and database, following the written API contract',
-        'Real EasySlip account for slip checks',
         'Send LINE messages for real (LINE Official Account)',
         'Hosting, daily backups and monitoring',
         'Train staff with the in-app guide, then pilot at one branch',
@@ -28,6 +27,7 @@ export default {
       title: 'To grow',
       items: [
         'Order inside LINE (LIFF mini app or menu in the Official Account)',
+        'Automatic slip check through a slip-verification service (quoted separately)',
         'Stock sync with the POS or accounting system',
         'Contractor credit terms, minimum order and bulk prices',
         'Accounting export and tax invoice automation',

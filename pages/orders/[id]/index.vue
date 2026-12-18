@@ -327,6 +327,7 @@
           </dl>
           <!-- The EasySlip result gets its own column on a wide screen. -->
           <PaymentCheckResult
+            v-if="autoCheck"
             class="border-t border-(--color-light-gray-2) pt-4 sm:col-span-2 lg:col-span-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
             :order-id="order.id"
             :verification="order.slip.verification"
@@ -502,6 +503,7 @@ import { openStateAt } from '~/composables/utils/useOpeningHours'
 // Order tracking: progress, details and slip for the customer; Staff also
 // verify the slip and move the order through its statuses here.
 const { t } = useI18n()
+const autoCheck = useRuntimeConfig().public.SLIP_AUTOCHECK
 const route = useRoute()
 
 const { currency, dateFormat, dateTimeFormat, phoneFormat } = useFormatter()

@@ -40,7 +40,7 @@
           </dl>
 
           <PaymentCheckResult
-            v-if="order.slip"
+            v-if="order.slip && autoCheck"
             :order-id="order.id"
             :verification="order.slip.verification"
             @checked="onChecked"
@@ -148,6 +148,7 @@ const emit = defineEmits<{ changed: [order: Order], decided: [order: Order] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
+const autoCheck = useRuntimeConfig().public.SLIP_AUTOCHECK
 const { currency } = useFormatter()
 const { success, error } = useNotify()
 const { notifyApiError } = useApiErrorNotifier()
@@ -166,7 +167,7 @@ const due = computed(() => (order.value ? orderAmountDue(order.value) : 0))
 const next = computed(() => (order.value ? staffNextStatuses(order.value) : []))
 const canConfirm = computed(() => next.value.includes('confirmed'))
 const canReject = computed(() => next.value.includes('payment_rejected'))
-const problem = computed(() => slipHasProblem(order.value?.slip?.verification))
+const problem = computed(() => autoCheck && slipHasProblem(order.value?.slip?.verification))
 
 const load = async () => {
   loading.value = true
@@ -203,7 +204,7 @@ const onChecked = (checked: Order) => {
 
 // What a slip's check says to tell the customer, and how much is still missing.
 const startReject = () => {
-  const check = order.value?.slip?.verification
+  const check = autoCheck ? order.value?.slip?.verification : null
   rejectForm.note = ''
   rejectForm.amount_due = undefined
   suggested.value = false

@@ -99,7 +99,7 @@
       </section>
 
       <!-- What the slip check did for the team (all time, from the payments summary). -->
-      <section v-if="paymentSummary" :aria-label="t('dashboard.saved.title')" data-cy="dashboard-saved">
+      <section v-if="paymentSummary && autoCheck" :aria-label="t('dashboard.saved.title')" data-cy="dashboard-saved">
         <h3 class="mb-2 text-lg font-medium">{{ t('dashboard.saved.title') }}</h3>
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <DashboardStatTile :label="t('dashboard.saved.checked')" :value="numberFormat(paymentSummary.slips_checked)" :hint="t('dashboard.saved.checkedHint')" data-cy="saved-checked" />
@@ -355,6 +355,7 @@ import type { StatTrend } from '~/components/Dashboard/StatTile.vue'
 // orders, best sellers and customers for a period, per branch, against the
 // period before.
 const { t } = useI18n()
+const autoCheck = useRuntimeConfig().public.SLIP_AUTOCHECK
 
 useHead({ title: t('dashboard.pageTitle') })
 

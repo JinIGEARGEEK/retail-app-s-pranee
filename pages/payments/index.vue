@@ -21,6 +21,7 @@
         data-cy="payments-to-check"
       />
       <DashboardStatTile
+        v-if="autoCheck"
         :label="t('payments.summary.flagged')"
         :value="String(summary?.flagged ?? 0)"
         :hint="(summary?.flagged ?? 0) > 0 ? t('payments.summary.flaggedHint') : t('payments.summary.flaggedNone')"
@@ -128,6 +129,7 @@ import { PAYMENT_STATES, paymentStateColor, paymentStateLabel, slipCheckColor, s
 
 // Staff + Admin: every order's payment, the slip check and today's money.
 const { t } = useI18n()
+const autoCheck = useRuntimeConfig().public.SLIP_AUTOCHECK
 useHead({ title: t('payments.pageTitle') })
 
 const { currency, dateTimeFormat } = useFormatter()
@@ -231,7 +233,7 @@ const displayRows = computed(() => rows.value.map((row) => {
     checkText: !row.slip ? t('payments.noSlip') : check ? slipCheckLabel(check.status) : row.state === 'paid' ? t('payments.method.none') : t('payments.notChecked'),
     checkColor: check ? slipCheckColor(check.status) : 'neutral',
     // The check column: a coloured badge, or a dash when there is no slip.
-    showCheck: !!row.slip && (!!check || row.state !== 'paid'),
+    showCheck: autoCheck && !!row.slip && (!!check || row.state !== 'paid'),
     checkBadge: row.slip && (check || row.state !== 'paid')
       ? { title: check ? slipCheckLabel(check.status) : t('payments.notChecked'), color: check ? slipCheckColor(check.status) : 'neutral', isNoData: false }
       : { title: '', color: 'neutral', isNoData: true },
@@ -246,7 +248,7 @@ const columns = computed<TableDataColumn[]>(() => [
   { label: t('payments.columns.branch'), align: 'left', field: 'branch_name', wrap: true },
   { label: t('payments.columns.method'), align: 'left', field: 'methodText' },
   { label: t('payments.columns.amount'), align: 'right', field: 'amountText', isSort: true },
-  { label: t('payments.columns.check'), align: 'left', field: 'checkBadge', type: TABLE_CARD_TYPE.STATUS },
+  ...(autoCheck ? [{ label: t('payments.columns.check'), align: 'left' as const, field: 'checkBadge', type: TABLE_CARD_TYPE.STATUS }] : []),
   { label: t('payments.columns.state'), align: 'left', field: 'stateBadge', type: TABLE_CARD_TYPE.STATUS },
   {
     label: t('global.table.actions'),
