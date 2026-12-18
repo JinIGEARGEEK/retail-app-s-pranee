@@ -109,6 +109,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { GUIDE_ITEMS, ORDERS, type GuideFlow } from '~/composables/utils/guideFlows'
 
 // Demo only: a contents page (สารบัญ) shown after the role is picked, so
 // someone who is not technical can try the system on their own: each task has
@@ -117,7 +118,6 @@ import { useI18n } from 'vue-i18n'
 definePageMeta({ layout: 'blank' })
 
 const { t, tm, rt } = useI18n()
-const { toDateInputValue } = useFormatter()
 useHead({ title: t('guide.pageTitle') })
 
 if (!useRuntimeConfig().public.MOCK_API) await navigateTo('/', { replace: true })
@@ -128,73 +128,7 @@ const userStore = useUserStore()
 
 const role = computed(() => userStore.role)
 
-// Each task and its sub-flows: where a flow opens (and, for one, which demo
-// account it signs in as first). Keys match locales/guide.
-// Where a flow ends: a page that already shows the finished result, so someone
-// who does not walk the steps can still see it. A string is a path; `order`
-// finds a demo order in that status (and fulfillment) and opens it.
-type ResultTarget = string | { order: OrderStatus, fulfillment?: FulfillmentMethod }
-interface GuideFlow { key: string, to: string, as?: string, result?: ResultTarget }
-const CONTRACTOR = 'prasert@example.com'
-const ORDERS = '/orders'
-const SLIPS = '/payments?state=to_check'
-const TRIPS = '/trips'
-// The trips board of a day (0 = today, 1 = tomorrow): the demo has trips on both.
-const tripsOn = (offset: number): ResultTarget => {
-  const d = new Date()
-  d.setDate(d.getDate() + offset)
-  return `${TRIPS}?date=${toDateInputValue(d)}`
-}
-const order = (status: OrderStatus, fulfillment?: FulfillmentMethod): ResultTarget => ({ order: status, fulfillment })
-const ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
-  Customer: [
-    { key: 'order', flows: [
-      { key: 'pickup', to: '/', result: order('pending_review') },
-      { key: 'delivery', to: '/', result: order('out_for_delivery') },
-      { key: 'promo', to: '/' },
-      { key: 'later', to: '/', result: order('awaiting_payment') },
-      { key: 'contractor', to: '/', as: CONTRACTOR, result: ORDERS },
-    ] },
-    { key: 'track', flows: [
-      { key: 'pay', to: ORDERS, result: order('awaiting_payment') },
-      { key: 'rejected', to: ORDERS, result: order('payment_rejected') },
-      { key: 'receipt', to: ORDERS, result: order('out_for_delivery') },
-      { key: 'again', to: ORDERS, result: order('completed') },
-    ] },
-    { key: 'account', flows: [{ key: 'branch', to: '/account' }, { key: 'line', to: '/account' }] },
-  ],
-  Staff: [
-    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }] },
-    { key: 'orders', flows: [
-      { key: 'pickup', to: ORDERS, result: order('completed', 'pickup') },
-      { key: 'ship', to: ORDERS, result: order('out_for_delivery') },
-      { key: 'cancel', to: ORDERS, result: order('cancelled') },
-      { key: 'edit', to: ORDERS, result: order('confirmed') },
-    ] },
-    { key: 'create', flows: [{ key: 'paid', to: '/orders/new', result: ORDERS }, { key: 'manual', to: '/orders/new' }] },
-    { key: 'trips', flows: [{ key: 'plan', to: TRIPS, result: tripsOn(1) }, { key: 'time', to: TRIPS, result: tripsOn(1) }, { key: 'send', to: TRIPS, result: tripsOn(0) }] },
-    { key: 'items', flows: [{ key: 'receive', to: '/items', result: '/items/1' }, { key: 'count', to: '/items', result: '/items/1' }] },
-    { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard' }, { key: 'customers', to: '/dashboard?tab=customers' }] },
-    { key: 'customers', flows: [{ key: 'note', to: '/customers', result: '/customers/10' }, { key: 'tag', to: '/customers', result: '/customers?segment=1' }] },
-  ],
-  Admin: [
-    { key: 'dashboard', flows: [{ key: 'period', to: '/dashboard' }, { key: 'customers', to: '/dashboard?tab=customers' }] },
-    { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }] },
-    { key: 'orders', flows: [{ key: 'status', to: ORDERS, result: `${ORDERS}?status=confirmed` }, { key: 'export', to: ORDERS }, { key: 'import', to: ORDERS }] },
-    { key: 'trips', flows: [{ key: 'plan', to: TRIPS, result: tripsOn(1) }, { key: 'time', to: TRIPS, result: tripsOn(1) }, { key: 'send', to: TRIPS, result: tripsOn(0) }] },
-    { key: 'items', flows: [
-      { key: 'create', to: '/items/new', result: '/items' },
-      { key: 'price', to: '/items', result: '/items/1' },
-      { key: 'stock', to: '/items', result: '/items?stock=low' },
-      { key: 'size', to: '/items/new', result: '/items/5' },
-    ] },
-    { key: 'branches', flows: [{ key: 'hours', to: '/branches' }, { key: 'delivery', to: '/branches' }, { key: 'promo', to: '/branches' }, { key: 'accounts', to: '/branches' }] },
-    { key: 'vehicles', flows: [{ key: 'types', to: '/vehicles' }, { key: 'example', to: '/vehicles' }] },
-    { key: 'staff', flows: [{ key: 'add', to: '/staff' }, { key: 'password', to: '/staff' }] },
-    { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'disable', to: '/customers' }] },
-  ],
-}
-const items = computed(() => ITEMS[role.value])
+const items = computed(() => GUIDE_ITEMS[role.value])
 
 const steps = (item: string, flow: string) => (tm(`guide.items.${role.value}.${item}.flows.${flow}.steps`) as unknown[]).map(m => rt(m as Parameters<typeof rt>[0]))
 
@@ -256,7 +190,9 @@ const openResult = async (flow: GuideFlow) => {
     const response = await $api.get<ApiResponse<Order[]>>('/orders', { params: { status: target.order, per_page: 100 } })
     const found = response.data.data.find(o => !target.fulfillment || o.fulfillment === target.fulfillment)
     if (!found) {
+      // Nothing in that status (e.g. after a reseed): show the list instead of a dead end.
       error(t('guide.noResult'))
+      await show(ORDERS)
       return
     }
     await show(`/orders/${found.id}`)
