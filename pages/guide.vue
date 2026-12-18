@@ -8,8 +8,18 @@
           <p class="mt-1 text-base text-white/90" data-cy="guide-result-note">{{ t('guide.resultNote') }}</p>
           <div class="mt-3 flex flex-wrap items-center gap-3">
             <span class="rounded-full bg-(--color-brand-yellow) px-3 py-1 text-sm font-medium text-(--color-brand-ink)" data-cy="guide-role">
-              {{ t('guide.playingAs') }} {{ t(`guide.roles.${role}`) }}
+              {{ t('guide.playingAs') }} {{ t(`guide.roles.${role}`) }}<template v-if="signedInAsOther"> ({{ userStore.fullName }})</template>
             </span>
+            <button
+              v-if="signedInAsOther"
+              type="button"
+              class="cursor-pointer rounded-full bg-white px-4 py-1.5 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90 disabled:opacity-60"
+              :disabled="busy"
+              data-cy="guide-back-to-demo"
+              @click="backToDemoAccount"
+            >
+              {{ t('guide.backToDemo', { role: t(`guide.roles.${role}`) }) }}
+            </button>
             <button
               type="button"
               class="cursor-pointer rounded-full bg-white px-4 py-1.5 text-sm font-medium text-(--color-brand-blue) transition hover:bg-white/90"
@@ -18,7 +28,16 @@
             >
               {{ t('guide.changeRole') }}
             </button>
+            <button
+              type="button"
+              class="cursor-pointer rounded-full bg-white/15 px-4 py-1.5 text-sm font-medium text-white ring-1 ring-white/40 transition hover:bg-white/25"
+              data-cy="guide-reset"
+              @click="resetOpen = true"
+            >
+              {{ t('guide.reset.button') }}
+            </button>
           </div>
+          <p class="mt-3 text-sm text-white/90" data-cy="guide-progress">{{ t('guide.progress', { done: doneCount, total: totalCount }) }}</p>
         </header>
 
         <ol class="flex flex-col gap-3">
@@ -46,45 +65,54 @@
                 :class="showFrame && frameSrc === flow.to ? 'ring-2 ring-(--color-brand-orange)' : ''"
                 :data-cy="`guide-flow-${item.key}-${flow.key}`"
               >
-                <UCollapsible>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" class="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" :data-cy="`guide-flow-toggle-${item.key}-${flow.key}`">
-                      <span class="shrink-0 text-sm text-(--color-gray) tabular-nums">{{ index + 1 }}.{{ n + 1 }}</span>
-                      <span class="min-w-0 flex-1 text-base font-medium text-(--color-brand-ink)">{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.title`) }}</span>
-                      <UIcon name="material-symbols:expand-more" class="size-5 shrink-0 text-(--color-gray) transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
-                    </button>
-                    <ButtonPrimary
-                      pill
-                      soft
-                      :label="showFrame && frameSrc === flow.to ? t('guide.here') : t('guide.go')"
-                      :loading-auto="false"
-                      :loading="busy"
-                      :data-cy="`guide-go-${item.key}-${flow.key}`"
-                      @click="openFlow(flow)"
-                    />
-                  </div>
-                  <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-(--ui-success)/40" :data-cy="`guide-result-${item.key}-${flow.key}`">
-                    <p class="min-w-0 flex-1 text-base text-(--color-dark-gray)">
-                      <span class="mr-1 font-medium text-(--ui-success)">{{ t('guide.result') }}:</span>{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.result`) }}
-                    </p>
-                    <ButtonPrimary
-                      v-if="flow.result"
-                      pill
-                      soft
-                      color="success"
-                      :label="t('guide.seeResult')"
-                      :loading-auto="false"
-                      :loading="busy"
-                      :data-cy="`guide-see-${item.key}-${flow.key}`"
-                      @click="openResult(flow)"
-                    />
-                  </div>
-                  <template #content>
-                    <ol class="mt-2 flex flex-col gap-1.5 pl-9">
-                      <li v-for="(step, i) in steps(item.key, flow.key)" :key="i" class="list-decimal text-base text-(--color-dark-gray) marker:text-(--color-gray)">{{ step }}</li>
-                    </ol>
-                  </template>
-                </UCollapsible>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="shrink-0 text-sm text-(--color-gray) tabular-nums">{{ index + 1 }}.{{ n + 1 }}</span>
+                  <h3 class="min-w-0 flex-1 text-base font-medium text-(--color-brand-ink)">{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.title`) }}</h3>
+                  <span
+                    v-if="isVisited(item.key, flow.key)"
+                    class="rounded-full bg-(--ui-success)/10 px-2 py-0.5 text-sm font-medium text-(--ui-success)"
+                    :data-cy="`guide-visited-${item.key}-${flow.key}`"
+                  >{{ t('guide.visited') }}</span>
+                  <ButtonPrimary
+                    pill
+                    soft
+                    :label="showFrame && frameSrc === flow.to ? t('guide.here') : t('guide.go')"
+                    :loading-auto="false"
+                    :loading="busy"
+                    :data-cy="`guide-go-${item.key}-${flow.key}`"
+                    @click="openFlow(item.key, flow)"
+                  />
+                </div>
+                <!-- The result comes first: what the system does, and a button to see it. -->
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-(--ui-success)/40" :data-cy="`guide-result-${item.key}-${flow.key}`">
+                  <p class="min-w-0 flex-1 text-base text-(--color-dark-gray)">
+                    <span class="mr-1 font-medium text-(--ui-success)">{{ t('guide.result') }}:</span>{{ t(`guide.items.${role}.${item.key}.flows.${flow.key}.result`) }}
+                  </p>
+                  <ButtonPrimary
+                    v-if="showSeeResult(flow)"
+                    pill
+                    soft
+                    color="success"
+                    :label="resultLabel(flow.result!)"
+                    :loading-auto="false"
+                    :loading="busy"
+                    :data-cy="`guide-see-${item.key}-${flow.key}`"
+                    @click="openResult(item.key, flow)"
+                  />
+                </div>
+                <button
+                  type="button"
+                  class="mt-2 flex w-full cursor-pointer items-center gap-1 text-left text-sm font-medium text-(--color-brand-blue)"
+                  :aria-expanded="isOpen(item.key, flow.key)"
+                  :data-cy="`guide-flow-toggle-${item.key}-${flow.key}`"
+                  @click="toggleSteps(item.key, flow.key)"
+                >
+                  <UIcon name="material-symbols:expand-more" class="size-5 shrink-0 transition-transform" :class="isOpen(item.key, flow.key) ? 'rotate-180' : ''" aria-hidden="true" />
+                  {{ isOpen(item.key, flow.key) ? t('guide.hideSteps') : t('guide.showSteps', { total: steps(item.key, flow.key).length }) }}
+                </button>
+                <ol v-if="isOpen(item.key, flow.key)" class="mt-2 flex flex-col gap-1.5 pl-9">
+                  <li v-for="(step, i) in steps(item.key, flow.key)" :key="i" class="list-decimal text-base text-(--color-dark-gray) marker:text-(--color-gray)">{{ step }}</li>
+                </ol>
               </li>
             </ul>
           </li>
@@ -104,12 +132,21 @@
         </div>
       </div>
     </div>
+
+    <ConfirmDeleteModal
+      v-model:open="resetOpen"
+      :title="t('guide.reset.title')"
+      :body="t('guide.reset.description')"
+      :confirm-label="t('guide.reset.confirm')"
+      confirm-color="primary"
+      @confirm="resetDemo"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { GUIDE_ITEMS, ORDERS, type GuideFlow } from '~/composables/utils/guideFlows'
+import { GUIDE_ITEMS, ORDERS, type GuideFlow, type ResultTarget } from '~/composables/utils/guideFlows'
 
 // Demo only: a contents page (สารบัญ) shown after the role is picked, so
 // someone who is not technical can try the system on their own: each task has
@@ -171,24 +208,112 @@ const show = async (path: string) => {
   }
 }
 
-const openFlow = async (flow: GuideFlow) => {
+// ── Progress: which flows this browser has opened (kept per role) ──
+const VISITED_KEY = 'guide-visited'
+const visited = ref<string[]>([])
+onMounted(() => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(VISITED_KEY) || '[]')
+    if (Array.isArray(stored)) visited.value = stored.filter((v): v is string => typeof v === 'string')
+  } catch { /* corrupt: start again */ }
+})
+const visitedId = (itemKey: string, flowKey: string) => `${role.value}.${itemKey}.${flowKey}`
+const isVisited = (itemKey: string, flowKey: string) => visited.value.includes(visitedId(itemKey, flowKey))
+const markVisited = (itemKey: string, flowKey: string) => {
+  const id = visitedId(itemKey, flowKey)
+  if (visited.value.includes(id)) return
+  visited.value = [...visited.value, id]
+  localStorage.setItem(VISITED_KEY, JSON.stringify(visited.value))
+}
+const totalCount = computed(() => items.value.reduce((sum, i) => sum + i.flows.length, 0))
+const doneCount = computed(() => items.value.reduce((sum, i) => sum + i.flows.filter(f => isVisited(i.key, f.key)).length, 0))
+
+// ── Steps: folded under the result line ──
+const opened = ref<string[]>([])
+const isOpen = (itemKey: string, flowKey: string) => opened.value.includes(`${itemKey}.${flowKey}`)
+const toggleSteps = (itemKey: string, flowKey: string) => {
+  const id = `${itemKey}.${flowKey}`
+  opened.value = opened.value.includes(id) ? opened.value.filter(v => v !== id) : [...opened.value, id]
+}
+
+// ── Signed in as someone other than the role's own demo account (the contractor) ──
+const DEMO_ACCOUNT: Record<Role, string> = { Customer: 'customer@spranee.demo', Staff: 'bpl@spranee.demo', Admin: 'admin@spranee.demo' }
+const signedInAsOther = computed(() => !!userStore.email && userStore.email !== DEMO_ACCOUNT[role.value])
+const backToDemoAccount = async () => {
+  if (busy.value || !await signInAs(DEMO_ACCOUNT[role.value])) return
+  if (showFrame.value) frameKey.value++
+}
+
+// ── Reset: the seed again, an empty cart, no progress ──
+const resetOpen = ref(false)
+const resetDemo = async () => {
+  const { resetDemoData } = await import('~/mocks/db')
+  resetDemoData()
+  localStorage.removeItem(VISITED_KEY)
+  localStorage.removeItem('cart')
+  resetOpen.value = false
+  reloadNuxtApp({ path: '/guide', persistState: false })
+}
+
+// ── Result buttons ──
+const PATH_LABELS: [RegExp, string][] = [
+  [/^\/orders/, 'orders'], [/^\/dashboard/, 'dashboard'], [/^\/customers/, 'customers'], [/^\/items/, 'items'], [/^\/trips/, 'trips'],
+  [/^\/branches/, 'branches'], [/^\/vehicles/, 'vehicles'], [/^\/staff/, 'staff'], [/^\/payments/, 'payments'], [/^\/shop/, 'shop'],
+  [/^\/account/, 'account'], [/^\/checkout/, 'checkout'], [/^\/$/, 'home'],
+]
+// The button names where it goes, e.g. "ดูออเดอร์ \"ยืนยันแล้ว\"" or "ดูแดชบอร์ด".
+const resultLabel = (target: ResultTarget): string => {
+  if (typeof target === 'string') {
+    const key = PATH_LABELS.find(([re]) => re.test(target.split('?')[0]!))?.[1]
+    return key ? t(`guide.seeAt.${key}`) : t('guide.seeResult')
+  }
+  if ('cart' in target) return t('guide.seeCart')
+  return target.order ? t('guide.seeOrder', { status: orderStatusLabel(target.order) }) : t('guide.seeAt.orders')
+}
+// A result that is the very page the flow already opens needs no second button.
+const showSeeResult = (flow: GuideFlow) => !!flow.result && !(typeof flow.result === 'string' && flow.result === flow.to && !flow.resultAs)
+
+const openFlow = async (itemKey: string, flow: GuideFlow) => {
   if (busy.value) return
   if (flow.as && !await signInAs(flow.as)) return
+  markVisited(itemKey, flow.key)
   await show(flow.to)
 }
 
+// The example cart of the promotion flow: items the promotion leaves out of
+// its spend, and others that carry it past the limit.
+const PROMO_CART = { branchId: 1, lines: [[1, 40], [6, 40], [13, 8], [8, 5]] as [number, number][] }
+const fillPromoCart = async () => {
+  const response = await $api.get<ApiResponse<Product[]>>(`/branches/${PROMO_CART.branchId}/products`)
+  const cart = useCartStore()
+  const products = response.data.data
+  cart.$patch({ branchId: PROMO_CART.branchId, lines: [] })
+  for (const [id, quantity] of PROMO_CART.lines) {
+    const product = products.find(p => p.id === id)
+    if (product) cart.add(PROMO_CART.branchId, product, quantity)
+  }
+  if (cart.isEmpty) throw new Error('no products')
+}
+
 // The page that already shows the flow's result; for an order, the first demo
-// order in that status.
+// order that fits the flow. Nothing fits: the orders list, not a dead end.
 const { $api } = useNuxtApp()
-const openResult = async (flow: GuideFlow) => {
+const openResult = async (itemKey: string, flow: GuideFlow) => {
   const target = flow.result
   if (busy.value || !target) return
-  if (flow.as && !await signInAs(flow.as)) return
+  const as = flow.resultAs ?? flow.as
+  if (as && !await signInAs(as)) return
+  markVisited(itemKey, flow.key)
   if (typeof target === 'string') return show(target)
   busy.value = true
   try {
-    const response = await $api.get<ApiResponse<Order[]>>('/orders', { params: { status: target.order, per_page: 100 } })
-    const found = response.data.data.find(o => !target.fulfillment || o.fulfillment === target.fulfillment)
+    if ('cart' in target) {
+      await fillPromoCart()
+      await show('/checkout')
+      return
+    }
+    const response = await $api.get<ApiResponse<Order[]>>('/orders', { params: { ...(target.order ? { status: target.order } : {}), per_page: 100 } })
+    const found = response.data.data.find(o => (!target.fulfillment || o.fulfillment === target.fulfillment) && (!target.match || target.match(o)))
     if (!found) {
       // Nothing in that status (e.g. after a reseed): show the list instead of a dead end.
       error(t('guide.noResult'))

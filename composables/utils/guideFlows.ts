@@ -3,8 +3,15 @@
 // Where a flow ends: a page that already shows the finished result, so someone
 // who does not walk the steps can still see it. A string is a path; `order`
 // finds a demo order in that status (and fulfillment) and opens it.
-export type ResultTarget = string | { order: OrderStatus, fulfillment?: FulfillmentMethod }
-export interface GuideFlow { key: string, to: string, as?: string, result?: ResultTarget }
+// `cart` fills the signed-in customer's cart with a ready example and opens checkout.
+export type ResultTarget =
+  | string
+  | { order?: OrderStatus, fulfillment?: FulfillmentMethod, match?: (o: Order) => boolean }
+  | { cart: 'promo' }
+// `as` signs in as another demo account before the flow opens; `resultAs`
+// does that for the result button only (a finished example that lives on a
+// different account than the one that starts the flow).
+export interface GuideFlow { key: string, to: string, as?: string, resultAs?: string, result?: ResultTarget }
 const CONTRACTOR = 'prasert@example.com'
 export const ORDERS = '/orders'
 const SLIPS = '/payments?state=to_check'
@@ -16,28 +23,29 @@ const tripsOn = (offset: number): ResultTarget => {
   return `${TRIPS}?date=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const order = (status: OrderStatus, fulfillment?: FulfillmentMethod): ResultTarget => ({ order: status, fulfillment })
+const contractorOrder: ResultTarget = { match: (o: Order) => o.price_tier === 'contractor' }
 export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = {
   Customer: [
     { key: 'order', flows: [
-      { key: 'pickup', to: '/', result: order('pending_review') },
-      { key: 'delivery', to: '/', result: order('out_for_delivery') },
-      { key: 'promo', to: '/', result: '/shop' },
+      { key: 'pickup', to: '/', result: order('pending_review', 'pickup') },
+      { key: 'delivery', to: '/', result: order('out_for_delivery', 'delivery') },
+      { key: 'promo', to: '/', result: { cart: 'promo' } },
       { key: 'later', to: '/', result: order('awaiting_payment') },
-      { key: 'contractor', to: '/', as: CONTRACTOR, result: ORDERS },
+      { key: 'contractor', to: '/', as: CONTRACTOR, result: contractorOrder },
     ] },
     { key: 'track', flows: [
       { key: 'pay', to: ORDERS, result: order('awaiting_payment') },
       { key: 'rejected', to: ORDERS, result: order('payment_rejected') },
-      { key: 'receipt', to: ORDERS, result: order('out_for_delivery') },
+      { key: 'receipt', to: ORDERS, result: order('out_for_delivery', 'delivery') },
       { key: 'again', to: ORDERS, result: order('completed') },
     ] },
-    { key: 'account', flows: [{ key: 'branch', to: '/account', result: '/' }, { key: 'line', to: '/account', result: '/account' }] },
+    { key: 'account', flows: [{ key: 'branch', to: '/account', resultAs: CONTRACTOR, result: '/' }, { key: 'line', to: '/account', resultAs: CONTRACTOR, result: '/account' }] },
   ],
   Staff: [
     { key: 'slips', flows: [{ key: 'confirm', to: SLIPS, result: order('confirmed') }, { key: 'reject', to: SLIPS, result: order('payment_rejected') }] },
     { key: 'orders', flows: [
       { key: 'pickup', to: ORDERS, result: order('completed', 'pickup') },
-      { key: 'ship', to: ORDERS, result: order('out_for_delivery') },
+      { key: 'ship', to: ORDERS, result: order('out_for_delivery', 'delivery') },
       { key: 'cancel', to: ORDERS, result: order('cancelled') },
       { key: 'edit', to: ORDERS, result: order('confirmed') },
     ] },
@@ -58,7 +66,7 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
       { key: 'stock', to: '/items', result: '/items?stock=low' },
       { key: 'size', to: '/items/new', result: '/items/5' },
     ] },
-    { key: 'branches', flows: [{ key: 'hours', to: '/branches', result: '/branches' }, { key: 'delivery', to: '/branches', result: '/branches' }, { key: 'promo', to: '/branches', result: '/branches' }, { key: 'accounts', to: '/branches', result: '/branches' }] },
+    { key: 'branches', flows: [{ key: 'hours', to: '/branches', result: '/branches/1?tab=hours' }, { key: 'delivery', to: '/branches', result: '/branches/1?tab=delivery' }, { key: 'promo', to: '/branches', result: '/branches/1?tab=promos' }, { key: 'accounts', to: '/branches', result: '/branches/1?tab=payment' }] },
     { key: 'vehicles', flows: [{ key: 'types', to: '/vehicles', result: '/vehicles' }, { key: 'example', to: '/vehicles', result: '/vehicles' }] },
     { key: 'staff', flows: [{ key: 'add', to: '/staff', result: '/staff' }, { key: 'password', to: '/staff', result: '/staff' }] },
     { key: 'customers', flows: [{ key: 'segments', to: '/customers', result: '/customers?segment=2' }, { key: 'disable', to: '/customers', result: '/customers' }] },

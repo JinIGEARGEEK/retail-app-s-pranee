@@ -200,3 +200,35 @@ test('admin: importing past orders walks upload, column match and result', async
   await expect(page.getByTestId('import-result')).toBeVisible()
   await expect(page.getByTestId('import-result-created')).toContainText('1')
 })
+
+test.describe('result buttons on the contents page', () => {
+  test('promotion: the example cart opens at checkout, and the flow is marked tried', async ({ page }) => {
+    await enter(page, 'role-customer-desktop')
+    await expect(page.getByTestId('guide-progress')).toContainText('Tried 0 of')
+    await page.getByTestId('guide-see-order-promo').click()
+    await expect(page).toHaveURL(/\/checkout/)
+    await page.goto('/guide')
+    await expect(page.getByTestId('guide-visited-order-promo')).toBeVisible()
+    await expect(page.getByTestId('guide-progress')).toContainText('Tried 1 of')
+  })
+
+  test('regular branch and LINE: the finished example is another account, with a way back', async ({ page }) => {
+    await enter(page, 'role-customer-desktop')
+    await page.getByTestId('guide-see-account-line').click()
+    await expect(page).toHaveURL(/\/account/)
+    await page.goto('/guide')
+    await expect(page.getByTestId('guide-back-to-demo')).toBeVisible()
+    await page.getByTestId('guide-back-to-demo').click()
+    await expect(page.getByTestId('guide-back-to-demo')).toHaveCount(0)
+  })
+
+  test('reset: confirms, then the progress is cleared', async ({ page }) => {
+    await enter(page, 'role-staff')
+    await page.getByTestId('guide-go-orders-pickup').click()
+    await page.goto('/guide')
+    await expect(page.getByTestId('guide-visited-orders-pickup')).toBeVisible()
+    await page.getByTestId('guide-reset').click()
+    await page.getByTestId('confirm-delete-confirm').click()
+    await expect(page.getByTestId('guide-progress')).toContainText('Tried 0 of')
+  })
+})

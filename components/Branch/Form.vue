@@ -530,7 +530,10 @@ const { open: removeOpen, targetName: removeName, request: askRemove, confirm: c
 
 // ── Tabs ──
 type BranchTab = 'details' | 'hours' | 'payment' | 'delivery' | 'promos' | 'approval'
-const tab = ref<BranchTab>('details')
+const BRANCH_TABS: BranchTab[] = ['details', 'hours', 'payment', 'delivery', 'promos', 'approval']
+// `?tab=` opens a tab (the demo guide links straight to one).
+const queryTab = useRoute().query.tab
+const tab = ref<BranchTab>(BRANCH_TABS.find(v => v === queryTab) ?? 'details')
 // The promotions tab only exists while the branch delivers.
 const tabItems = computed(() => (['details', 'hours', 'payment', 'delivery', ...(form.delivery.enabled ? ['promos' as const] : []), 'approval'] as const).map(value => ({ value, label: t(`branches.manage.form.tabs.${value}`) })))
 const tabOf = (field: string): BranchTab =>

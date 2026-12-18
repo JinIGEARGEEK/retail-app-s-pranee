@@ -95,7 +95,7 @@ export interface MockDb {
 }
 
 const STORAGE_KEY = 'spranee-demo-db'
-const VERSION = 25
+const VERSION = 26
 
 // Delivery trips for the demo, per branch: yesterday's finished one, today's on
 // the road (the customer's own order is on it) and tomorrow's still being
@@ -636,7 +636,9 @@ const seed = (): MockDb => {
       { id: 3, first_name: 'สมศรี', last_name: 'ขยันดี', tel: '0811234567', email: 'bpl@spranee.demo', password: 'demo1234', role: 'Staff', branch_ids: [1], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(28) },
       // Other (fictional) customers, so the staff order list has some variety.
       { id: 10, first_name: 'วิภา', last_name: 'ศรีสุข', tel: '0898765432', email: 'wipa@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(70) },
-      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(125) },
+      { id: 11, first_name: 'ประเสริฐ', last_name: 'มั่นคง', tel: '0861112233', email: 'prasert@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(125),
+        // The finished example for the guide's regular branch and LINE flows (the demo customer starts with neither).
+        preferred_branch_id: 2, line_user_id: 'U-demo-prasert', line: { display_name: 'ประเสริฐ (ช่าง)', picture_url: null, linked_at: daysAgo(60) } },
       { id: 12, first_name: 'อนงค์', last_name: 'แก้วมณี', tel: '0954445566', email: 'anong@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'general', created_at: daysAgo(70) },
       // More (fictional) customers, one of each buying pattern for the customer report.
       { id: 13, first_name: 'ธนพล', last_name: 'ก่อสร้างดี', tel: '0823334455', email: 'thanaphon@example.com', password: 'demo1234', role: 'Customer', branch_ids: [], is_active: true, must_change_password: false, price_tier: 'contractor', created_at: daysAgo(115) },
