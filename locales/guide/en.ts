@@ -76,6 +76,7 @@ export default {
           branch: { title: "Set your regular branch", steps: ["Open Profile and tap Regular branch", "Pick a branch; it follows you to any phone", "Go home to see it on top"], result: "The home page lists your branch first, and it is remembered even on another device." },
           line: { title: "Link LINE", steps: ["Tap Link LINE on your profile", "Tap Allow on the simulated LINE page", "The shop then updates you on LINE"], result: "The profile shows LINE is linked, and the shop can tell you the order status on LINE." },
           register: { title: "Sign up as a new customer", steps: ["The demo signs you out and opens the sign-up page", "Enter name, phone, email and password", "Tap Sign up: you are signed in at once"], result: "The email must be new and the phone number well formed, then you are signed in and stay signed in." },
+          password: { title: "Change your own password", steps: ["Open the profile and tap Change password", "Enter the current password, then the new one twice", "Tap Update password"], result: "The new password works right away; sign in with it next time." },
         },
       },
     },
@@ -101,6 +102,7 @@ export default {
           contact: { title: "Fix the contact, address and wanted date", steps: ["Open an order that is not closed and tap Edit", "Change the contact name, delivery address, wanted date, note or tax invoice details", "Save"], result: "The order's details change, but items, prices and totals do not. If they are wrong, cancel and order again." },
           team: { title: "Internal note and team chat", steps: ["Open an order and look at the Team section", "Pin a note or write a message to your colleagues"], result: "Colleagues see the note and messages. The customer never sees this part." },
           receipt: { title: "Print the receipt or tax invoice", steps: ["Open an order the shop has confirmed", "Tap Receipt and print"], result: "You get an A4 document with VAT split out, the short form or the full tax invoice according to what the customer entered." },
+          line: { title: "The LINE message on confirming payment", steps: ["Open an order the shop has confirmed", "Tap LINE preview", "Read the message the customer gets for each status, such as confirmed or out for delivery"], result: "You see the LINE message the customer will get when the shop confirms the payment or starts delivery (a preview of the look; sent for real once the shop's LINE OA is connected)." },
           list: { title: "Read the orders list and the orange number", steps: ["Look at the orange number on the Orders menu: how many wait for a slip check", "Tap a status tile above the table to see the count of each status", "Search by order number or customer name, and filter by branch and the day placed"], result: "You see the orders in the status you picked, the orange number warns when new ones arrive, and search and filters answer at once." },
         },
       },
@@ -173,6 +175,7 @@ export default {
         flows: {
           status: { title: "Browse by status", steps: ["Open Orders and tap a status tile", "Tap an order to move it along or edit it"], result: "Only orders in the chosen status, from every branch, and you can move them on." },
           export: { title: "Export to Excel", steps: ["Filter the list", "Tap Export and choose Excel or CSV"], result: "You get an Excel or CSV file of the filtered list." },
+          line: { title: "The LINE message the customer gets", steps: ["Open an order the shop has confirmed", "Tap LINE preview", "Read the message the customer gets for each status, and copy it to test"], result: "You see the LINE message the customer will get when the shop confirms the payment or starts delivery (a preview of the look; sent for real once the shop's LINE OA is connected)." },
           import: { title: "Import old orders from a file", steps: ["Tap Import and download the template", "Upload, match the columns and read the result"], result: "The old orders come in, with a summary of new, updated and skipped, and a file of the problem rows." },
           approve: { title: "Approve or decline a special order", steps: ["Tap the orange number on the menu, or filter Waiting for approval", "Open the order and see which limit it reached (total or quantity over what the branch set)", "Tap Approve, or Decline with a reason"], result: "Approved: the customer can pay. Declined: the items go back to stock. Only an admin can decide." },
         },
@@ -197,6 +200,7 @@ export default {
           custom: { title: "Add a made-to-order item (cut to size)", steps: ["Open the Made to order tab and tap Add made-to-order item", "Choose how it is priced: per piece, per metre or per square metre, with the smallest and largest size (cm)", "Add options such as thickness, the extra price of each, and the days it takes to make", "Tap Try it to enter a size and see the price before saving"], result: "The item appears in its own tab with no stock and no stock alerts, and customers can choose a size straight away." },
           initial: { title: "Set opening stock and alert level for each branch", steps: ["In the item form, Stock section, enter the opening quantity of each branch", "Enter Alert at for each branch"], result: "When an item is left at that level, a number on the menu warns about it, branch by branch." },
           import: { title: "Import and export items with Excel or CSV", steps: ["Tap Import and download the template to fill in", "Upload the file, match the columns and read the 5-row preview with its checks", "Confirm. Problem rows are not imported and can be downloaded to fix", "Tap Export to download the list with the filters you chose"], result: "A new code creates an item, an existing code updates it, and the exported file can be edited and imported back." },
+          export: { title: "Export items to Excel or CSV", steps: ["Open Items and filter the list if you wish", "Tap Export and choose Excel or CSV", "Edit prices or details in the file and import it back"], result: "You get a file of the items under the chosen filters, with the same column headings as the import file, so an edited copy imports straight back." },
         },
       },
       branches: {
