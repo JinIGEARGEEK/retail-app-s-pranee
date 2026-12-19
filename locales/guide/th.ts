@@ -7,7 +7,7 @@ export default {
   go: 'ไปลองหน้านี้',
   result: 'ผลลัพธ์ที่จะเห็น',
   seeResult: 'ดูผลลัพธ์เลย',
-  pkg: { both: 'ทั้งสองแพ็กเกจ', recommended: 'เฉพาะ Recommended', addon: 'ส่วนเสริม (ไม่รวมในราคาหลัก)' },
+  pkg: { both: 'ทั้งสองแพ็กเกจ', recommended: 'เฉพาะ Recommended', bonus: 'รวมให้ (ไม่คิดค่าใช้จ่ายเพิ่ม)', addon: 'ส่วนเสริม (ไม่รวมในราคาหลัก)' },
   seeOrder: 'ดูออเดอร์ "{status}"',
   seeCart: 'ดูตะกร้าตัวอย่างที่หน้าชำระเงิน',
   seeAt: {

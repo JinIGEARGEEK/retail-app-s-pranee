@@ -7,7 +7,7 @@ export default {
   go: 'Try this page',
   result: 'What you will see',
   seeResult: 'See the result',
-  pkg: { both: 'Both packages', recommended: 'Recommended only', addon: 'Add-on (not in the base price)' },
+  pkg: { both: 'Both packages', recommended: 'Recommended only', bonus: 'Included free (no extra charge)', addon: 'Add-on (not in the base price)' },
   seeOrder: 'See the "{status}" order',
   seeCart: 'See the example cart at checkout',
   seeAt: {

@@ -87,19 +87,21 @@ export const GUIDE_ITEMS: Record<Role, { key: string, flows: GuideFlow[] }[]> = 
 }
 
 // Which package of the quotation a flow belongs to (2026-12-spranee-scope-user-journey):
-// in both packages, only in Recommended (LINE, customer reports and care), or an
-// add-on priced apart from the base (trips, made to order, special orders,
-// staff-made orders and item edits, automatic slip checks).
-export type GuidePackage = 'both' | 'recommended' | 'addon'
+// in both packages, only in Recommended (LINE, customer reports and care), included
+// free ("bonus": trips, made to order, special orders, staff-made orders and item
+// edits, built into the price), or an add-on priced apart (automatic slip checks).
+export type GuidePackage = 'both' | 'recommended' | 'bonus' | 'addon'
 const RECOMMENDED = ['Customer.account.line', 'Staff.dashboard.customers', 'Staff.customers.tag', 'Staff.customers.insights', 'Admin.customers.insights', 'Admin.dashboard.customers', 'Admin.customers.segments']
-const ADDON = [
+const BONUS = [
   'Customer.order.custom', 'Customer.order.approval',
-  'Staff.slips.auto', 'Staff.orders.edit', 'Staff.create.paid', 'Staff.create.manual', 'Staff.create.custom', 'Staff.items.size',
-  'Admin.slips.auto', 'Admin.orders.approve', 'Admin.items.custom', 'Admin.items.size', 'Admin.branches.approval',
+  'Staff.orders.edit', 'Staff.create.paid', 'Staff.create.manual', 'Staff.create.custom', 'Staff.items.size',
+  'Admin.orders.approve', 'Admin.items.custom', 'Admin.items.size', 'Admin.branches.approval',
 ]
-const ADDON_ITEMS = ['Staff.trips', 'Admin.trips', 'Admin.vehicles']
+const BONUS_ITEMS = ['Staff.trips', 'Admin.trips', 'Admin.vehicles']
+const ADDON = ['Staff.slips.auto', 'Admin.slips.auto']
 export const guidePackage = (role: Role, item: string, flow: string): GuidePackage => {
   const id = `${role}.${item}.${flow}`
-  if (ADDON.includes(id) || ADDON_ITEMS.includes(`${role}.${item}`)) return 'addon'
+  if (ADDON.includes(id)) return 'addon'
+  if (BONUS.includes(id) || BONUS_ITEMS.includes(`${role}.${item}`)) return 'bonus'
   return RECOMMENDED.includes(id) ? 'recommended' : 'both'
 }

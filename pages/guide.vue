@@ -215,10 +215,11 @@ const show = async (path: string) => {
   }
 }
 
-// Package badge colours: base = quiet gray, Recommended = blue, add-on = amber (priced apart).
+// Package badge colours: base = quiet gray, Recommended = blue, included free = green, add-on = amber (priced apart).
 const PKG_CLASS: Record<GuidePackage, string> = {
   both: 'bg-(--color-light-gray-2) text-(--color-dark-gray)',
   recommended: 'bg-(--color-brand-blue)/10 text-(--color-brand-blue)',
+  bonus: 'bg-(--ui-success)/15 text-(--ui-success)',
   addon: 'bg-(--ui-warning)/15 text-(--ui-warning)',
 }
 
