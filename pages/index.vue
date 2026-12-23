@@ -7,8 +7,8 @@
       <section class="rounded-xl border border-white/30 bg-[#15164a]/55 p-4" data-cy="role-customer">
         <p class="text-base font-medium text-white">{{ t('global.welcome.customer') }}</p>
         <p class="mb-3 text-sm text-white">{{ t('global.welcome.customerHint') }}</p>
-        <ul class="mb-3 flex flex-wrap gap-1.5" :aria-label="t('global.welcome.canTry')" data-cy="role-customer-topics">
-          <li v-for="topic in customerTopics" :key="topic" class="rounded-full bg-white/15 px-3 py-1 text-sm text-white">{{ t(topic) }}</li>
+        <ul class="mb-4 grid list-disc grid-cols-1 gap-x-4 gap-y-1 pl-5 marker:text-(--color-brand-yellow) sm:grid-cols-2" :aria-label="t('global.welcome.canTry')" data-cy="role-customer-topics">
+          <li v-for="topic in customerTopics" :key="topic" class="text-sm text-white">{{ t(topic) }}</li>
         </ul>
         <div class="grid grid-cols-2 gap-2">
           <button
@@ -36,8 +36,8 @@
       <section class="rounded-xl border border-white/30 bg-[#15164a]/55 p-4" data-cy="role-team">
         <p class="text-base font-medium text-white">{{ t('global.welcome.team') }}</p>
         <p class="mb-3 text-sm text-white">{{ t('global.welcome.teamHint') }}</p>
-        <ul class="mb-3 flex flex-wrap gap-1.5" :aria-label="t('global.welcome.canTry')" data-cy="role-team-topics">
-          <li v-for="topic in teamTopics" :key="topic" class="rounded-full bg-white/15 px-3 py-1 text-sm text-white">{{ t(topic) }}</li>
+        <ul class="mb-4 grid list-disc grid-cols-1 gap-x-4 gap-y-1 pl-5 marker:text-(--color-brand-yellow) sm:grid-cols-2" :aria-label="t('global.welcome.canTry')" data-cy="role-team-topics">
+          <li v-for="topic in teamTopics" :key="topic" class="text-sm text-white">{{ t(topic) }}</li>
         </ul>
         <div class="grid grid-cols-2 gap-2">
           <button
