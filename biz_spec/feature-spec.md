@@ -21,8 +21,8 @@ Nuxt 4 SPA. The backend contract is `api-system-spec.md`; until it exists, the a
 | FR-AUTH-2 | Customer self-registration (name, phone, email, password) | `/register` | ✅ |
 | FR-AUTH-3 | Change password; forced change when `must_change_password` | `/account/change-password`, `/change-password` | ✅ |
 | FR-AUTH-4 | Sign up / sign in with LINE (LINE Login): a new LINE user finishes with name, phone, email (no password); any account links or unlinks LINE on its profile | `/login`, `/register`, `/auth/line/callback`, `/account` | ✅ |
-| FR-BR-1 | Choose the branch to order from (address, hours, phone); remembered across visits | `/` | ✅ |
-| FR-BR-2 | Switching branch with a non-empty cart asks first and empties the cart (prices/stock are per branch) | `/` | ✅ |
+| FR-BR-1 | Choose the branch to order from (address, hours, phone); remembered across visits | `/home` | ✅ |
+| FR-BR-2 | Switching branch with a non-empty cart asks first and empties the cart (prices/stock are per branch) | `/home` | ✅ |
 | FR-SHOP-1 | Browse the branch's products: search (name/SKU), category filter, price/unit, out-of-stock state | `/shop` | ✅ |
 | FR-SHOP-2 | Cart: add with quantity, change quantity, remove, total (VAT-inclusive); persists across reloads | header, `/shop` | ✅ |
 | FR-CO-1 | Key in contact name + phone (prefilled), pickup or delivery, delivery address (required for delivery), preferred date (not past), note | `/checkout` | ✅ |

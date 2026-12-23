@@ -48,7 +48,7 @@ describe('plugins/axios error redirects', () => {
     const push = vi.spyOn(useRouter(), 'push').mockResolvedValue(undefined)
     $api.defaults.adapter = answerWith(403)
     await expect($api.get('/admin/settings')).rejects.toBeInstanceOf(AxiosError)
-    expect(push).toHaveBeenCalledWith('/')
+    expect(push).toHaveBeenCalledWith('/home')
 
     push.mockClear()
     await expect($api.get('/admin/settings', { skipErrorRedirect: true })).rejects.toBeInstanceOf(AxiosError)

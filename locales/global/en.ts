@@ -240,6 +240,7 @@ const lang = {
     desktop: 'Try on desktop',
     team: 'Team',
     teamHint: 'Try the back office: manage orders, check slips, stock and reports',
+    canTry: 'What you can try',
     staff: 'Try as Staff',
     admin: 'Try as Admin',
     failed: 'Could not start the demo. Please try again',

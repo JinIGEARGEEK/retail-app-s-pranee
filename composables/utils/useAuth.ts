@@ -39,7 +39,7 @@ export const useAuth = () => {
       // Staff see closed branches too; the next user loads their own list.
       useBranchStore().$patch({ items: [], loaded: false })
       useAlertsStore().reset()
-      await navigateTo(useRuntimeConfig().public.MOCK_API ? '/welcome' : '/login')
+      await navigateTo(useRuntimeConfig().public.MOCK_API ? '/' : '/login')
     }
   }
 

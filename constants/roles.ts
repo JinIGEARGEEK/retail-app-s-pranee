@@ -10,7 +10,7 @@ export const isStaffRole = (role: Role | string) => role === 'Staff' || role ===
 
 // Pages only a customer uses: branch picker, shop, checkout. Staff landing
 // on one is sent to the order management list instead.
-export const CUSTOMER_ONLY_PATHS = ['/', '/shop', '/checkout', '/checkout/success']
+export const CUSTOMER_ONLY_PATHS = ['/home', '/shop', '/checkout', '/checkout/success']
 
 // Back-office areas (prefix match). A customer landing on one is sent to the
 // shop. Admin-only pages say so with definePageMeta({ adminOnly: true }).

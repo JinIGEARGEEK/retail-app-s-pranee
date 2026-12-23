@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 const enter = async (page: Page, role: 'role-customer-mobile' | 'role-customer-desktop' | 'role-staff' | 'role-admin') => {
-  await page.goto('/welcome')
+  await page.goto('/')
   await page.getByTestId(role).click()
   await expect(page).toHaveURL(/\/guide/)
 }
@@ -59,7 +59,7 @@ test.describe('customer on a phone', () => {
     await page.getByTestId('orders-group-done').locator('[data-cy^="my-order-"]').first().click()
     await expect(page.getByTestId('order-reorder')).toBeVisible()
     await page.getByTestId('order-reorder').click()
-    await expect(page).toHaveURL(/\/shop|\/checkout|\/$/)
+    await expect(page).toHaveURL(/\/shop|\/checkout|\/home$/)
   })
 
   test('the regular branch is saved on the account and a new phone starts there', async ({ page }) => {
@@ -71,12 +71,12 @@ test.describe('customer on a phone', () => {
     await expect(page.getByTestId('account-regular-branch-name')).toContainText('หนองนกเขียน')
 
     // Home lists it first, under "Your branch".
-    await page.goto('/')
+    await page.goto('/home')
     await expect(page.getByTestId('branch-group-mine').getByTestId('branch-card-2')).toBeVisible()
 
     // A new phone (nothing remembered locally) still starts at it.
     await page.evaluate(() => window.localStorage.removeItem('selected_branch_id'))
-    await page.goto('/')
+    await page.goto('/home')
     await expect(page.getByTestId('branch-group-mine').getByTestId('branch-card-2')).toBeVisible()
     await page.goto('/shop')
     await expect(page).toHaveURL(/\/shop/)

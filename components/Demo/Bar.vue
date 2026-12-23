@@ -53,5 +53,6 @@ onMounted(() => {
   visible.value = !!useRuntimeConfig().public.MOCK_API && window.self === window.top && !localStorage.getItem('e2e-hide-demo-bar')
   wide.value = window.innerWidth >= 768
 })
-const shown = computed(() => visible.value && !route.meta.hideTabBar)
+// Not on the welcome page: there is nothing to go back from.
+const shown = computed(() => visible.value && route.path !== '/' && !route.meta.hideTabBar)
 </script>

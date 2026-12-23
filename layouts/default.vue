@@ -370,7 +370,7 @@ const homeItem = computed<NavItem>(() => ({
   activeIcon: 'material-symbols:home',
   label: t('layout.nav.home'),
   path: '/shop',
-  also: ['/', '/checkout'],
+  also: ['/home', '/checkout'],
 }))
 
 // Desktop header links; the profile lives in the avatar menu there.

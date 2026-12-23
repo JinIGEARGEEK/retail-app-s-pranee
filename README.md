@@ -26,7 +26,7 @@ Or register a new customer. "Reset demo data" on the login page restores the sam
 | Step | Page | |
 |---|---|---|
 | Authentication | `/login`, `/register` | Email + password, self-registration, change password |
-| Branch selection | `/` | Remembered; switching with a full cart asks first |
+| Branch selection | `/home` | Remembered; switching with a full cart asks first |
 | Items selection | `/shop` | Search, categories, quantities, per-branch price & stock, cart |
 | Checkout | `/checkout` | Contact, pickup/delivery + address, date, note, bank/PromptPay details, slip upload |
 | Order tracking | `/orders`, `/orders/:id` | Status tracker + history, auto-refresh, re-send slip after rejection, cancel |

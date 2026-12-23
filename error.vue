@@ -42,5 +42,5 @@ const message = computed(() => t(isNotFound.value ? 'global.errorPage.notFoundMe
 
 useHead({ title })
 
-const backToHome = () => clearError({ redirect: '/' })
+const backToHome = () => clearError({ redirect: '/home' })
 </script>

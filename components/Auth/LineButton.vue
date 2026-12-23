@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
   dataCy?: string
 }>(), {
   mode: 'login',
-  redirect: '/',
+  redirect: '/home',
   dataCy: 'line-login',
 })
 

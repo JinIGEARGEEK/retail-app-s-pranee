@@ -41,7 +41,7 @@
           </NuxtLink>
         </li>
         <li v-if="!userStore.isStaff">
-          <NuxtLink to="/" class="account-row">
+          <NuxtLink to="/home" class="account-row">
             <UIcon name="material-symbols:storefront-outline" class="size-5 text-(--color-primary)" />
             <span class="flex-1">{{ t('layout.chooseBranch') }}</span>
             <UIcon name="material-symbols:chevron-right" class="size-5 text-(--color-gray)" />

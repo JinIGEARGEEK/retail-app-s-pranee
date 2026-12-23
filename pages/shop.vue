@@ -173,7 +173,7 @@ const cartStore = useCartStore()
 
 const branch = computed(() => branchStore.selected)
 // Nothing chosen on this device: go straight to step 1, no need to wait for the branch list.
-if (!branchStore.selectedId) navigateTo('/', { replace: true })
+if (!branchStore.selectedId) navigateTo('/home', { replace: true })
 const { first_name, price_tier } = storeToRefs(useUserStore())
 const greeting = computed(() => (first_name.value ? t('shop.greeting', { name: first_name.value }) : t('shop.greetingFallback')))
 
@@ -259,7 +259,7 @@ onMounted(async () => {
     return
   }
   // No branch chosen yet → step 1 first.
-  if (!branch.value) return navigateTo('/', { replace: true })
+  if (!branch.value) return navigateTo('/home', { replace: true })
   catalogStore.fetchCategories().catch(() => {})
   loadProducts()
 })

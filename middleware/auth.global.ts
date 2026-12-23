@@ -1,7 +1,6 @@
 import { CUSTOMER_ONLY_PATHS, STAFF_ONLY_PREFIXES } from '~/constants/roles'
 
 const PUBLIC_URL = [
-  '/welcome',
   '/login',
   '/register',
 ]
@@ -21,17 +20,25 @@ export default defineNuxtRouteMiddleware((to) => {
 
   if (LINE_URL.includes(to.path)) return
 
+  // The role picker's old address.
+  if (to.path === '/welcome') return navigateTo('/', { replace: true })
+
   const authenticated = isAuthenticated()
   const isPublicPage = PUBLIC_URL.includes(to.path)
 
+  // Demo: "/" is the welcome page (pages/index.vue), open signed in or not.
+  // Without the demo API there is nothing to welcome to: home, or sign in.
+  if (to.path === '/') {
+    if (useRuntimeConfig().public.MOCK_API) return
+    return navigateTo(authenticated ? '/home' : '/login', { replace: true })
+  }
+
   if (!authenticated && !isPublicPage) {
-    // Demo: the first page is the role picker (pages/welcome.vue).
-    if (to.fullPath === '/' && useRuntimeConfig().public.MOCK_API) return navigateTo('/welcome')
-    return navigateTo({ path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined })
+    return navigateTo({ path: '/login', query: to.fullPath !== '/home' ? { redirect: to.fullPath } : undefined })
   }
 
   if (authenticated && isPublicPage) {
-    return navigateTo('/')
+    return navigateTo('/home')
   }
 
   // Mirrors a server-side "must change password" block, so the user lands on
@@ -41,7 +48,7 @@ export default defineNuxtRouteMiddleware((to) => {
   }
 
   if (authenticated && !userStore.must_change_password && to.path === CHANGE_PASSWORD_URL) {
-    return navigateTo('/')
+    return navigateTo('/home')
   }
 
   // Staff don't shop; their home is the order management list.

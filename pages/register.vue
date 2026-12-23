@@ -149,7 +149,7 @@ const signedIn = async (response: { data: AuthResponse }) => {
   setAccessToken(response.data.access_token)
   userStore.setUser(response.data.user)
   success(t('global.auth.registerSuccess'))
-  await navigateTo('/')
+  await navigateTo('/home')
 }
 
 const { loading, guard } = useSubmitGuard()

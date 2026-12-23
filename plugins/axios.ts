@@ -79,14 +79,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       // way back to where they were once they sign back in.
       // The stale token MUST be cleared before navigating: middleware/auth.global.ts
       // treats any present token as "authenticated" and immediately bounces an
-      // authenticated visit to '/login' back to '/' — without this, the redirect
+      // authenticated visit to '/login' back to '/home' — without this, the redirect
       // below would be undone instantly (and ?redirect= lost) by that guard.
       removeAccessToken()
       warning(t('global.sessionExpired'))
       const redirect = router.currentRoute.value.fullPath
-      router.push({ path: '/login', query: redirect !== '/' ? { redirect } : undefined })
+      router.push({ path: '/login', query: redirect !== '/home' ? { redirect } : undefined })
     } else if (error.response?.status === 403 && shouldRedirectOnApiError(error.config)) {
-      router.push('/')
+      router.push('/home')
     } else if (error.response?.status === 404 && shouldRedirectOnApiError(error.config)) {
       // Nuxt's own error page (error.vue) — there's no /error404 route.
       showError({ statusCode: 404 })

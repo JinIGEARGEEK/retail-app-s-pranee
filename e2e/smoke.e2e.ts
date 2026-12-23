@@ -745,14 +745,14 @@ test('staff get a guide and a roadmap, and the dashboard has no automatic slip c
 
 test('a customer without LINE is offered to link it from the home page', async ({ page }) => {
   await login(page, CUSTOMER_EMAIL)
-  await page.goto('/')
+  await page.goto('/home')
   await expect(page.getByTestId('home-line-banner')).toBeVisible()
   await page.getByTestId('home-line-link').click()
   await page.getByTestId('line-demo-manee').click()
   await page.getByTestId('line-demo-allow').click()
   // Let the return trip finish linking before leaving the callback page.
   await expect(page).not.toHaveURL(/\/auth\/line/)
-  await page.goto('/')
+  await page.goto('/home')
   await expect(page.getByTestId('home-line-banner')).toHaveCount(0)
 })
 
@@ -796,7 +796,7 @@ test('staff export the filtered lists', async ({ page }) => {
 
 test('after picking a role the contents page lists what to try, and a button leads back to it', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.removeItem('e2e-hide-demo-bar'))
-  await page.goto('/welcome')
+  await page.goto('/')
   await page.getByTestId('role-staff').click()
   await expect(page).toHaveURL(/\/guide$/)
   await expect(page.getByTestId('guide-role')).toBeVisible()
@@ -819,11 +819,11 @@ test('after picking a role the contents page lists what to try, and a button lea
 })
 
 test('a guide sub-flow can sign in as the contractor and open the shop', async ({ page }) => {
-  await page.goto('/welcome')
+  await page.goto('/')
   await page.getByTestId('role-customer-desktop').click()
   await expect(page).toHaveURL(/\/guide$/)
   await page.getByTestId('guide-go-order-contractor').click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/home$/)
   await expect(page.getByRole('heading', { name: 'Choose a branch' })).toBeVisible()
   await page.goto('/account')
   await expect(page.getByTestId('account-contractor')).toBeVisible()

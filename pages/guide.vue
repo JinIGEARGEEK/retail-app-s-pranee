@@ -183,7 +183,7 @@ onMounted(() => window.addEventListener('resize', onResize))
 onBeforeUnmount(() => window.removeEventListener('resize', onResize))
 const showFrame = computed(() => role.value === 'Customer' && route.query.view === 'phone' && wide.value)
 
-const frameSrc = ref('/')
+const frameSrc = ref('/home')
 // A new key reloads the phone, e.g. after signing in as another account.
 const frameKey = ref(0)
 const busy = ref(false)
@@ -281,7 +281,7 @@ const resetDemo = async () => {
 const PATH_LABELS: [RegExp, string][] = [
   [/^\/orders/, 'orders'], [/^\/dashboard/, 'dashboard'], [/^\/customers/, 'customers'], [/^\/items/, 'items'], [/^\/trips/, 'trips'],
   [/^\/branches/, 'branches'], [/^\/vehicles/, 'vehicles'], [/^\/staff/, 'staff'], [/^\/payments/, 'payments'], [/^\/shop/, 'shop'],
-  [/^\/account/, 'account'], [/^\/checkout/, 'checkout'], [/^\/$/, 'home'],
+  [/^\/account/, 'account'], [/^\/checkout/, 'checkout'], [/^\/home$/, 'home'],
 ]
 // The button names where it goes, e.g. "ดูออเดอร์ \"ยืนยันแล้ว\"" or "ดูแดชบอร์ด".
 const resultLabel = (target: ResultTarget): string => {

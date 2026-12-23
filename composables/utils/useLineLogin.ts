@@ -43,7 +43,7 @@ const readJson = <T>(key: string): T | null => {
   }
 }
 
-export const safeRedirect = (target: unknown, fallback = '/'): string =>
+export const safeRedirect = (target: unknown, fallback = '/home'): string =>
   typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') ? target : fallback
 
 export const useLineLogin = () => {
@@ -55,7 +55,7 @@ export const useLineLogin = () => {
 
   const redirectUri = () => `${window.location.origin}${LINE_CALLBACK_PATH}`
 
-  const start = async (mode: LineLoginMode, redirect = '/') => {
+  const start = async (mode: LineLoginMode, redirect = '/home') => {
     const attempt: LineAttempt = { state: randomState(), mode, redirect: safeRedirect(redirect) }
     sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt))
     if (isDemo) {
